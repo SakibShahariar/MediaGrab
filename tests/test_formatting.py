@@ -13,3 +13,13 @@ def test_format_eta(seconds: float, expected: str) -> None:
 @pytest.mark.parametrize("seconds", [None, -1, float("nan"), float("inf")])
 def test_unavailable_eta_returns_none(seconds: float | None) -> None:
     assert format_eta(seconds) is None
+
+
+@pytest.mark.parametrize(("active", "speed", "expected"), [
+    (0, 0, "Idle"),
+    (1, 512, "1 active · 512.0 B/s"),
+    (2, 2 * 1024 * 1024, "2 active · 2.0 MB/s"),
+])
+def test_format_queue_summary(active: int, speed: float, expected: str) -> None:
+    from mediagrab.formatting import format_queue_summary
+    assert format_queue_summary(active, speed) == expected

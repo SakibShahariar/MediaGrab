@@ -3,6 +3,18 @@
 from __future__ import annotations
 
 
+def format_queue_summary(active: int, bytes_per_second: float) -> str:
+    """Compact live summary shown beside the queue footer."""
+    if active <= 0:
+        return "Idle"
+    amount = max(float(bytes_per_second), 0.0)
+    for unit in ("B/s", "KB/s", "MB/s", "GB/s"):
+        if amount < 1024 or unit == "GB/s":
+            return f"{active} active · {amount:.1f} {unit}"
+        amount /= 1024
+    return f"{active} active"
+
+
 def format_eta(seconds: float | None) -> str | None:
     if seconds is None or seconds < 0 or seconds != seconds or seconds == float("inf"):
         return None

@@ -16,7 +16,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
 from mediagrab.downloader import DownloadError, DownloadPaused, DownloadProgress, DownloadTask, filename_from_url
-from mediagrab.formatting import format_eta
+from mediagrab.formatting import format_eta, format_queue_summary
 from mediagrab.media_inspector import ManifestInspection, inspect_manifest, format_dash_representation_label
 from mediagrab.capture import MediaKind, HLSVariant, classify_media
 from mediagrab.task_factory import create_download_task
@@ -106,6 +106,7 @@ class DownloadRow(Adw.ActionRow):
         self.task = task
         self.output_path: Path | None = None
         self.is_active = False
+        self.speed_bps = 0.0
         self._source_url = redact_url(url)
         self._search_text = f"{title} {url}".casefold()
         self.set_activatable(False)
@@ -210,11 +211,16 @@ class DownloadRow(Adw.ActionRow):
             self.status_label.set_text("Completed")
             self.cancel_button.set_visible(False)
             self.pause_button.set_visible(False)
+            self.speed_bps = 0.0
         elif self.is_active:
             self.status_label.set_text(format_bytes(progress.bytes_per_second))
+            self.speed_bps = progress.bytes_per_second
+        self.window._update_summary()
         self.set_subtitle(f"{self._source_url} · {size_text}")
 
     def finish(self, state: str, message: str | None = None) -> None:
+        self.speed_bps = 0.0
+        self.window._update_summary()
         self.status_label.set_text(state)
         self.cancel_button.set_sensitive(False)
         self.cancel_button.set_visible(False)
@@ -363,6 +369,13 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self.footer_label.set_xalign(0)
         self.footer_label.set_ellipsize(Pango.EllipsizeMode.END)
         footer.append(self.footer_label)
+
+        self.summary_label = Gtk.Label(label="Idle")
+        set_accessible_label(self.summary_label, "Download activity summary")
+        self.summary_label.add_css_class("dim-label")
+        self.summary_label.set_hexpand(True)
+        self.summary_label.set_xalign(1)
+        footer.append(self.summary_label)
         view.add_bottom_bar(footer)
 
         narrow = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 560px"))
@@ -437,6 +450,11 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             f"Up to {self.max_concurrent_downloads} simultaneous downloads · "
             "HLS/DASH streams use FFmpeg · browser detections wait for your review"
         )
+
+    def _update_summary(self) -> None:
+        active = [row for row in self._rows if row.is_active]
+        speed = sum(row.speed_bps for row in active)
+        self.summary_label.set_text(format_queue_summary(len(active), speed))
 
     def _on_history_clicked(self, _button: Gtk.Button | None) -> None:
         history_window = Adw.Window(
@@ -1671,6 +1689,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 daemon=True,
                 name="mediagrab-download",
             ).start()
+        self._update_summary()
 
     def cancel_download(self, row: DownloadRow) -> None:
         if row in self._pending_downloads:
