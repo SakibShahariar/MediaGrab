@@ -1,8 +1,10 @@
 # MediaGrab
 
+[![Latest release](https://img.shields.io/github/v/release/SakibShahariar/MediaGrab)](https://github.com/SakibShahariar/MediaGrab/releases/latest)
+
 A native Linux download manager with browser-to-desktop media capture, built with GTK4 and libadwaita.
 
-> **Development status:** MediaGrab is under active development. The desktop queue, direct HTTP(S) downloads, browser handoff, and HLS/DASH inspection are implemented. Real-world browser and desktop validation is still in progress; see the [support matrix](docs/support-matrix.md).
+> **Status:** v0.1.0 (pre-1.0). The desktop queue, direct HTTP(S) downloads, browser handoff, and HLS/DASH inspection are implemented and tested. The Fedora RPM builds in CI and was installed and launched on Fedora 45. Firefox and Brave handoff, crash recovery, and live accessibility names are validated; other browsers, large-queue responsiveness, and full desktop/accessibility validation remain in progress. See the [support matrix](docs/support-matrix.md) and [release notes](CHANGELOG.md).
 
 ## What it does
 
@@ -59,11 +61,13 @@ MediaGrab also supports trusted Python site-extractor plugins through the `media
 
 ## Roadmap
 
-Current priorities include end-to-end validation in Firefox and Chromium, compatibility checks for Brave and Vivaldi, and Fedora packaging:
+Fedora packaging, Firefox/Brave handoff, and crash recovery have been validated on Fedora 45. Remaining priorities:
 
-- [Browser end-to-end validation](https://github.com/SakibShahariar/MediaGrab/issues/14)
-- [Brave and Vivaldi compatibility](https://github.com/SakibShahariar/MediaGrab/issues/12)
-- [Fedora packaging](https://github.com/SakibShahariar/MediaGrab/issues/11)
+- [Complete browser end-to-end validation](https://github.com/SakibShahariar/MediaGrab/issues/14) (other browsers, extension updates, host restarts)
+- [Validate other Chromium-family browsers](https://github.com/SakibShahariar/MediaGrab/issues/12)
+- [Verify large-queue responsiveness](https://github.com/SakibShahariar/MediaGrab/issues/1)
+- [Validate HLS behavior with real-world samples](https://github.com/SakibShahariar/MediaGrab/issues/3)
+- [Finish accessibility and localization validation](https://github.com/SakibShahariar/MediaGrab/issues/40)
 
 ## License
 

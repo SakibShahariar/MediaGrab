@@ -1,0 +1,36 @@
+# Changelog
+
+## v0.1.0 — 2026-11-29
+
+Initial pre-1.0 release of MediaGrab. Version `0.1.0` is intentional: it signals a usable first release while leaving room for compatibility and feature changes before 1.0.
+
+### Added
+
+- GTK4/libadwaita desktop queue with queued, active, completed, failed, cancelled, interrupted, paused, and detected states; persistence across restarts; search, filters, and local history.
+- Native HTTP(S) downloads with progress, ETA, retries, timeouts, redirects, validator-aware range resume, pause/cancel, and safe atomic finalization.
+- Firefox and Chromium-family browser extensions with manual link/page handoff, user-triggered tab scanning, and opt-in background media detection. Detection never starts a download automatically.
+- Native-messaging bridge and per-user installer for Firefox, Chromium, Chrome, Brave, Vivaldi, and Edge, with strict URL/protocol validation and redacted diagnostics.
+- HLS/DASH inspection and optional FFmpeg-backed stream-copy downloads to MKV or MP4, including external audio/subtitle inputs and AES-128 streams when the key is reachable.
+- `mediagrab` CLI and session D-Bus API, checksum verification, settings export/import with backup, keyboard shortcuts, and trusted site-extractor plugins.
+- Fedora RPM packaging, desktop/AppStream metadata, and CI across Python 3.11–3.14 plus a Fedora RPM build.
+
+### Fixed in this release
+
+- Native host name is now lowercase so Chromium-family browsers accept handoff (previously `io.github.SakibShahariar.MediaGrab` was rejected before manifest lookup).
+- Stream downloads now map only audio, video, and subtitle streams, so real-world playlists exposing data streams no longer fail in the MKV/MP4 muxer.
+
+### Validated
+
+- 376 automated tests pass locally and in CI; one test skips when Node.js is unavailable.
+- Fedora 45 RPM built, installed, launched in GNOME, and used for a real browser-to-desktop handoff.
+- Firefox 161 and Brave Nightly 159 handoff to the running app; invalid schemes and credentialed URLs are rejected.
+- Crash during an active transfer: queue restored as `Interrupted`, partial file preserved, resume completed the exact 4 MiB file.
+- Live AT-SPI check found accessible names on all 11 buttons in the main window.
+
+### Known limitations
+
+- No DRM bypass or access to authenticated/cookie-protected streams; browser capture does not transfer cookies or authorization headers.
+- HLS/DASH downloads cannot be paused and depend on FFmpeg and source compatibility; live origins and third-party encrypted streams are not yet validated.
+- Large-queue responsiveness (no GTK row virtualization) and screen-reader/translation/high-contrast validation remain open.
+- Vivaldi Snap/Flatpak and Brave Flatpak native messaging are not supported or validated; only native Linux packages are covered.
+- Plugins run with user permissions and are not sandboxed; install only trusted plugins.
