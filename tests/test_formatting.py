@@ -36,3 +36,14 @@ def test_file_type_helpers(url: str, chip: str, label: str) -> None:
     from mediagrab.formatting import file_type_chip, file_type_label
     assert file_type_chip(url) == chip
     assert file_type_label(url) == label
+
+
+@pytest.mark.parametrize(("url", "title"), [
+    ("https://cdn.test/11186/Ep2.v792_index.ts", "Ep2"),
+    ("https://cdn.test/11186/8034abc.en.srt", "English subtitles"),
+    ("https://kisskh.do/", "Page from kisskh.do"),
+    ("https://cdn.test/master.m3u8", "master"),
+])
+def test_media_title_from_url(url: str, title: str) -> None:
+    from mediagrab.formatting import media_title_from_url
+    assert media_title_from_url(url) == title

@@ -69,3 +69,39 @@ def file_type_label(url: str) -> str:
     suffix = path.rsplit(".", 1)[-1] if "." in path else ""
     return _FILE_TYPE_NAMES.get(suffix, ("WEB", "Web link"))[1]
 
+
+
+_LANGUAGE_NAMES = {
+    "en": "English", "es": "Spanish", "fr": "French", "de": "German",
+    "it": "Italian", "pt": "Portuguese", "ja": "Japanese", "ko": "Korean",
+    "zh": "Chinese", "ru": "Russian", "ar": "Arabic", "hi": "Hindi",
+}
+
+
+def media_title_from_url(url: str) -> str:
+    """Derive a readable media title from a URL when no page title was supplied."""
+    import re
+    from urllib.parse import unquote, urlparse
+
+    parsed = urlparse(url)
+    path = parsed.path.strip("/")
+    if not path:
+        return f"Page from {parsed.netloc}" if parsed.netloc else "Download"
+    leaf = unquote(path.rsplit("/", 1)[-1])
+    subtitle = re.search(r"\.([a-z]{2,3})\.(?:srt|vtt|ass|ssa)$", leaf, re.IGNORECASE)
+    if subtitle:
+        code = subtitle.group(1).lower()
+        return f"{_LANGUAGE_NAMES.get(code, code.upper())} subtitles"
+    stem = re.sub(r"\.[a-z0-9]+$", "", leaf, flags=re.IGNORECASE)
+    stem = re.sub(r"\.v\d+(?:_index)?", "", stem, flags=re.IGNORECASE)
+    stem = re.sub(r"_(?:index|master|playlist|video)$", "", stem, flags=re.IGNORECASE)
+    stem = re.sub(r"[_-]+", " ", stem).strip()
+    if stem and len(stem) < 80 and not re.fullmatch(r"[0-9a-f]{16,}", stem, re.IGNORECASE):
+        return stem
+    if leaf.lower().endswith(".m3u8"):
+        return "HLS stream"
+    if leaf.lower().endswith(".mpd"):
+        return "DASH stream"
+    if re.search(r"\.(?:srt|vtt|ass|ssa)$", leaf, re.IGNORECASE):
+        return "Subtitles"
+    return parsed.netloc or "Download"

@@ -16,7 +16,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
 from mediagrab.downloader import DownloadError, DownloadPaused, DownloadProgress, DownloadTask, filename_from_url, safe_output_filename
-from mediagrab.formatting import file_type_chip, file_type_label, format_eta, format_queue_summary
+from mediagrab.formatting import file_type_chip, file_type_label, format_eta, format_queue_summary, media_title_from_url
 from mediagrab.media_inspector import ManifestInspection, inspect_manifest, format_dash_representation_label
 from mediagrab.capture import MediaKind, HLSVariant, classify_media
 from mediagrab.task_factory import create_download_task
@@ -92,8 +92,8 @@ class DownloadRow(Adw.ActionRow):
 
     def __init__(self, window: "MediaGrabWindow", url: str, task: DownloadTask, *, audio_url: str | None = None, subtitle_url: str | None = None, expected_checksum: str | None = None, replacement_target: str | None = None, replacement_signature: dict[str, int] | None = None, filename: str | None = None) -> None:
         parsed = urlparse(url)
-        self.filename = safe_output_filename(filename) if filename else None
-        title = self.filename or parsed.path.rsplit("/", 1)[-1] or parsed.netloc or url
+        self.filename = safe_output_filename(filename or media_title_from_url(url))
+        title = self.filename
         self.file_type = file_type_label(url)
         super().__init__(title=title, subtitle=self.file_type)
         self.window = window
