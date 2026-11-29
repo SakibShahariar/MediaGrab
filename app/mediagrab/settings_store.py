@@ -11,6 +11,8 @@ from typing import Any
 DEFAULT_MAX_CONCURRENT_DOWNLOADS = 3
 MIN_MAX_CONCURRENT_DOWNLOADS = 1
 MAX_MAX_CONCURRENT_DOWNLOADS = 10
+DEFAULT_RATE_LIMIT_KBPS = 0
+MAX_RATE_LIMIT_KBPS = 1_000_000
 
 
 def default_download_directory() -> Path:
@@ -53,11 +55,19 @@ def load_settings(path: str | Path | None = None) -> dict[str, str | int]:
     notifications_enabled = raw.get("notifications_enabled", True)
     if not isinstance(notifications_enabled, bool):
         notifications_enabled = True
+    rate_limit = raw.get("download_rate_limit_kbps", DEFAULT_RATE_LIMIT_KBPS)
+    if (
+        isinstance(rate_limit, bool)
+        or not isinstance(rate_limit, int)
+        or not 0 <= rate_limit <= MAX_RATE_LIMIT_KBPS
+    ):
+        rate_limit = DEFAULT_RATE_LIMIT_KBPS
     return {
         "download_directory": str(candidate),
         "diagnostics_level": diagnostics_level.upper(),
         "max_concurrent_downloads": max_concurrent,
         "notifications_enabled": notifications_enabled,
+        "download_rate_limit_kbps": rate_limit,
     }
 
 
@@ -86,6 +96,16 @@ def save_settings(settings: dict[str, str | int], path: str | Path | None = None
     notifications_enabled = settings.get("notifications_enabled", True)
     if not isinstance(notifications_enabled, bool):
         raise ValueError("notifications_enabled must be a boolean")
+    rate_limit = settings.get("download_rate_limit_kbps", DEFAULT_RATE_LIMIT_KBPS)
+    if (
+        isinstance(rate_limit, bool)
+        or not isinstance(rate_limit, int)
+        or not 0 <= rate_limit <= MAX_RATE_LIMIT_KBPS
+    ):
+        raise ValueError(
+            "download_rate_limit_kbps must be an integer between 0 and "
+            f"{MAX_RATE_LIMIT_KBPS} (0 means unlimited)"
+        )
     settings_path = Path(path) if path is not None else default_settings_path()
     settings_path.parent.mkdir(parents=True, exist_ok=True)
     payload = json.dumps({
@@ -93,6 +113,7 @@ def save_settings(settings: dict[str, str | int], path: str | Path | None = None
         "diagnostics_level": diagnostics_level.upper(),
         "max_concurrent_downloads": max_concurrent,
         "notifications_enabled": notifications_enabled,
+        "download_rate_limit_kbps": rate_limit,
     }, indent=2) + "\n"
     fd, temporary_name = tempfile.mkstemp(
         prefix=f".{settings_path.name}.", suffix=".tmp", dir=settings_path.parent
@@ -141,11 +162,22 @@ def _validated_settings(settings: dict[str, Any]) -> dict[str, str | int | bool]
     notifications_enabled = settings.get("notifications_enabled", True)
     if not isinstance(notifications_enabled, bool):
         raise ValueError("notifications_enabled must be a boolean")
+    rate_limit = settings.get("download_rate_limit_kbps", DEFAULT_RATE_LIMIT_KBPS)
+    if (
+        isinstance(rate_limit, bool)
+        or not isinstance(rate_limit, int)
+        or not 0 <= rate_limit <= MAX_RATE_LIMIT_KBPS
+    ):
+        raise ValueError(
+            "download_rate_limit_kbps must be an integer between 0 and "
+            f"{MAX_RATE_LIMIT_KBPS} (0 means unlimited)"
+        )
     return {
         "download_directory": str(directory),
         "diagnostics_level": diagnostics_level.upper(),
         "max_concurrent_downloads": max_concurrent,
         "notifications_enabled": notifications_enabled,
+        "download_rate_limit_kbps": rate_limit,
     }
 
 

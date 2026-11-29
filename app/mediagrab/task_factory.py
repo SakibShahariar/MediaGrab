@@ -18,6 +18,7 @@ def create_download_task(
     expected_checksum: str | None = None,
     output_format: str = "mkv",
     dash_video_stream_index: int | None = None,
+    max_bytes_per_second: int = 0,
 ):
     """Create a transfer task, preserving explicitly selected alternate tracks."""
     parsed = urlparse(url)
@@ -45,5 +46,8 @@ def create_download_task(
             dash_video_stream_index=dash_video_stream_index,
         )
     if expected_checksum is None:
-        return DownloadTask(url, destination)
-    return DownloadTask(url, destination, expected_checksum=expected_checksum)
+        return DownloadTask(url, destination, max_bytes_per_second=max_bytes_per_second)
+    return DownloadTask(
+        url, destination, expected_checksum=expected_checksum,
+        max_bytes_per_second=max_bytes_per_second,
+    )

@@ -822,3 +822,19 @@ def test_progress_callbacks_are_throttled_and_completion_is_always_reported(
     assert progress[-1].total == len(payload)
     assert result.read_bytes() == payload
 
+
+
+def test_download_rate_limit_throttles_transfer(server: str, tmp_path: Path) -> None:
+    rate = 16 * 1024
+    started = time.monotonic()
+    path = DownloadTask(
+        f"{server}/payload.bin", tmp_path, max_bytes_per_second=rate
+    ).run()
+    duration = time.monotonic() - started
+    assert path.read_bytes() == PAYLOAD
+    assert duration >= len(PAYLOAD) / rate * 0.8
+
+
+def test_download_rate_limit_rejects_invalid_values(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="max_bytes_per_second"):
+        DownloadTask("https://example.test/a.bin", tmp_path, max_bytes_per_second=-1)

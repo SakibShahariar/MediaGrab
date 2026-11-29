@@ -25,6 +25,7 @@ def test_save_and_load_settings_atomically(tmp_path: Path) -> None:
         "diagnostics_level": "INFO",
         "max_concurrent_downloads": 3,
         "notifications_enabled": True,
+        "download_rate_limit_kbps": 0,
     }
     assert not list(path.parent.glob("*.tmp"))
 
@@ -143,3 +144,25 @@ def test_invalid_notification_preference_is_rejected_when_saving(tmp_path: Path)
             "download_directory": str(tmp_path / "Downloads"),
             "notifications_enabled": "false",
         }, path)
+
+
+@pytest.mark.parametrize("limit", [0, 64, 2048, 1_000_000])
+def test_download_rate_limit_is_persisted(tmp_path: Path, limit: int) -> None:
+    path = tmp_path / "settings.json"
+    save_settings({
+        "download_directory": str(tmp_path),
+        "max_concurrent_downloads": 3,
+        "notifications_enabled": True,
+        "download_rate_limit_kbps": limit,
+    }, path)
+    assert load_settings(path)["download_rate_limit_kbps"] == limit
+
+
+def test_invalid_download_rate_limit_is_rejected_and_defaulted(tmp_path: Path) -> None:
+    path = tmp_path / "settings.json"
+    with pytest.raises(ValueError, match="download_rate_limit_kbps"):
+        save_settings({
+            "download_directory": str(tmp_path), "download_rate_limit_kbps": -1,
+        }, path)
+    path.write_text('{"download_rate_limit_kbps": "fast"}')
+    assert load_settings(path)["download_rate_limit_kbps"] == 0

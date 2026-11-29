@@ -93,6 +93,7 @@ class DownloadTask:
         chunk_size: int = 128 * 1024,
         user_agent: str = "MediaGrab/0.1",
         expected_checksum: str | None = None,
+        max_bytes_per_second: int = 0,
     ) -> None:
         try:
             parsed = urlparse(url)
@@ -107,12 +108,15 @@ class DownloadTask:
             raise ValueError("chunk_size must be positive")
         if timeout <= 0:
             raise ValueError("timeout must be positive")
+        if isinstance(max_bytes_per_second, bool) or not isinstance(max_bytes_per_second, int) or max_bytes_per_second < 0:
+            raise ValueError("max_bytes_per_second must be a non-negative integer")
 
         self.url = url
         self.destination = Path(destination)
         self.timeout = timeout
         self.chunk_size = chunk_size
         self.user_agent = user_agent
+        self.max_bytes_per_second = max_bytes_per_second
         if expected_checksum is not None:
             parse_expected_checksum(expected_checksum)
         self.expected_checksum = expected_checksum
@@ -187,6 +191,8 @@ class DownloadTask:
             raise DownloadError("Download cancelled before start")
 
         started = time.monotonic()
+        throttle_started = started
+        throttle_bytes = 0
         last_progress_at: float | None = None
         received = offset
         total: int | None = None
@@ -319,6 +325,14 @@ class DownloadTask:
                             output.flush()
                             received += len(chunk)
                             segment_received += len(chunk)
+                            if self.max_bytes_per_second:
+                                throttle_bytes += len(chunk)
+                                deadline = throttle_started + throttle_bytes / self.max_bytes_per_second
+                                while True:
+                                    remaining = deadline - time.monotonic()
+                                    if remaining <= 0 or self._cancel.is_set() or self._pause.is_set():
+                                        break
+                                    time.sleep(min(remaining, 0.25))
                             now = time.monotonic()
                             elapsed = max(now - started, 0.001)
                             if on_progress is not None and (

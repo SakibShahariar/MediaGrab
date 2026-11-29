@@ -34,9 +34,10 @@ def test_hls_and_dash_urls_use_stream_task(tmp_path: Path, monkeypatch) -> None:
 
 def test_direct_and_unknown_urls_use_http_task(tmp_path: Path, monkeypatch) -> None:
     class FakeDownloadTask:
-        def __init__(self, url, destination):
+        def __init__(self, url, destination, **kwargs):
             self.url = url
             self.destination = destination
+            self.max_bytes_per_second = kwargs.get("max_bytes_per_second", 0)
 
     monkeypatch.setattr(task_factory, "DownloadTask", FakeDownloadTask)
     monkeypatch.setattr(task_factory, "classify_media", lambda _url: MediaKind.UNKNOWN)
@@ -46,6 +47,11 @@ def test_direct_and_unknown_urls_use_http_task(tmp_path: Path, monkeypatch) -> N
     assert isinstance(task, FakeDownloadTask)
     assert task.url == "https://cdn.test/file"
     assert task.destination == tmp_path
+
+    limited = task_factory.create_download_task(
+        "https://cdn.test/file", tmp_path, max_bytes_per_second=65_536
+    )
+    assert limited.max_bytes_per_second == 65_536
 
 
 def test_missing_ffmpeg_error_is_preserved_for_ui(tmp_path: Path, monkeypatch) -> None:

@@ -19,6 +19,7 @@ def test_export_import_round_trip_supported_preferences(tmp_path: Path) -> None:
         "diagnostics_level": "DEBUG",
         "max_concurrent_downloads": 7,
         "notifications_enabled": False,
+        "download_rate_limit_kbps": 256,
     }
     save_settings(preferences, source_settings)
 
@@ -68,6 +69,7 @@ def test_invalid_exports_are_rejected_without_changing_existing_settings(
         "diagnostics_level": "WARNING",
         "max_concurrent_downloads": 4,
         "notifications_enabled": True,
+        "download_rate_limit_kbps": 0,
     }
     save_settings(original, current)
     exported.write_text(payload, encoding="utf-8")
@@ -87,12 +89,14 @@ def test_import_creates_atomic_backup_of_previous_settings(tmp_path: Path) -> No
         "diagnostics_level": "WARNING",
         "max_concurrent_downloads": 4,
         "notifications_enabled": True,
+        "download_rate_limit_kbps": 0,
     }
     replacement = {
         "download_directory": str(tmp_path / "Replacement"),
         "diagnostics_level": "DEBUG",
         "max_concurrent_downloads": 6,
         "notifications_enabled": False,
+        "download_rate_limit_kbps": 0,
     }
     save_settings(original, current)
     exported.write_text(json.dumps({
@@ -135,12 +139,14 @@ def test_restore_settings_backup_restores_previous_preferences(tmp_path: Path) -
         "diagnostics_level": "WARNING",
         "max_concurrent_downloads": 4,
         "notifications_enabled": True,
+        "download_rate_limit_kbps": 0,
     }
     replacement = {
         "download_directory": str(tmp_path / "Replacement"),
         "diagnostics_level": "DEBUG",
         "max_concurrent_downloads": 6,
         "notifications_enabled": False,
+        "download_rate_limit_kbps": 0,
     }
     save_settings(original, current)
     exported.write_text(json.dumps({
