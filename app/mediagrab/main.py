@@ -1069,10 +1069,13 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         on_response: object,
         *,
         width: int = 480,
+        height: int | None = None,
     ) -> None:
         """Present a complex form as an Adw.Dialog with standard header actions."""
         dialog = Adw.Dialog(title=title)
         dialog.set_content_width(width)
+        if height is not None:
+            dialog.set_content_height(height)
         view = Adw.ToolbarView()
         header = Adw.HeaderBar()
         header.set_show_start_title_buttons(False)
@@ -1388,7 +1391,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             ],
             content,
             response_cb,
-            width=520,
+            width=760,
+            height=620,
         )
         return GLib.SOURCE_REMOVE
 

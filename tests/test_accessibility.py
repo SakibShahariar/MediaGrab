@@ -61,3 +61,12 @@ def test_every_icon_only_button_has_an_explicit_accessible_name() -> None:
             labelled_buttons.add(ast.unparse(node.args[0]))
     assert icon_buttons
     assert icon_buttons <= labelled_buttons
+
+
+def test_media_choices_dialog_uses_large_content_area() -> None:
+    from pathlib import Path
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert "height: int | None = None" in source
+    assert "dialog.set_content_height(height)" in source
+    assert "width=760" in source
+    assert "height=620" in source
