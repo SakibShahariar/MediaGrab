@@ -75,8 +75,35 @@ def write_message(stream: BinaryIO, message: dict[str, object]) -> None:
     stream.flush()
 
 
+def _status_response(executable: str) -> dict[str, object]:
+    """Return only queue counts; never expose URLs to the browser popup."""
+    try:
+        result = subprocess.run(
+            [executable, "--status"],
+            check=False,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=15,
+            env=os.environ.copy(),
+        )
+        status = json.loads(result.stdout.strip()) if result.returncode == 0 else None
+    except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError):
+        status = None
+    if not isinstance(status, dict):
+        return {"version": PROTOCOL_VERSION, "ok": False, "error": "Could not read MediaGrab status"}
+    return {"version": PROTOCOL_VERSION, "ok": True, "status": status}
+
+
 def handle_message(message: object, *, executable: str = "mediagrab") -> dict[str, object]:
-    """Validate a URL handoff or review candidate for the single-instance app."""
+    """Validate a URL handoff, review candidate, or status request."""
+    if (
+        isinstance(message, dict)
+        and message.get("version") == PROTOCOL_VERSION
+        and message.get("type") == "get-status"
+    ):
+        return _status_response(executable)
     url = validate_message(message)
     message_type = message.get("type") if isinstance(message, dict) else None
     argument = "--add-candidate" if message_type == "add-candidate" else "--add-url"

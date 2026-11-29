@@ -159,3 +159,22 @@ with open(os.environ["MEDIAGRAB_CAPTURE"], "w", encoding="utf-8") as output:
         expected_argument,
         url,
     ]
+
+
+def test_status_message_returns_only_queue_counts(tmp_path: Path) -> None:
+    fake = tmp_path / "fake-mediagrab"
+    fake.write_text('#!/bin/sh\nprintf \'{"total":2,"active":1,"completed":1,"failed":0,"queued":0}\'\n')
+    fake.chmod(0o700)
+    response = handle_message(
+        {"version": 1, "type": "get-status"}, executable=str(fake)
+    )
+    assert response["ok"] is True
+    assert response["status"]["active"] == 1
+    assert "url" not in response
+
+
+def test_status_message_fails_safely_when_app_unavailable(tmp_path: Path) -> None:
+    fake = tmp_path / "missing-mediagrab"
+    response = handle_message({"version": 1, "type": "get-status"}, executable=str(fake))
+    assert response["ok"] is False
+    assert "status" not in response

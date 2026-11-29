@@ -114,3 +114,19 @@ def test_popup_filters_detected_candidates_without_reloading_scan() -> None:
         assert 'filterInput.addEventListener("input", applyCandidateFilter)' in source
         assert 'node.dataset.search' in source
         assert 'node.hidden = Boolean(query)' in source
+
+
+def test_popup_shows_rich_candidate_cards_and_queue_status() -> None:
+    for browser in ("firefox", "chromium"):
+        directory = EXT / browser
+        html = (directory / "popup.html").read_text(encoding="utf-8")
+        css = (directory / "popup.css").read_text(encoding="utf-8")
+        js = (directory / "popup.js").read_text(encoding="utf-8")
+        assert 'id="queue-status"' in html
+        assert ".candidate.card" in css
+        assert ".format-chip" in css
+        assert "function formatChip(" in js
+        assert "function readPageMeta(" in js
+        assert 'type: "get-status"' in js
+        assert "document.title" in js
+        assert 'class = "review"' in js or 'className = "review"' in js
