@@ -8,17 +8,11 @@
 </head>
 <body>
   <main>
-    <header><span class="mark">M</span><div><h1>MediaGrab</h1><p>Browser media capture</p></div></header>
-    <section class="detection">
-      <button id="toggle-detection" class="secondary">Enable background detection (all sites)</button>
-      <p id="detection-status" role="status">Background detection is off by default.</p>
-    </section>
+    <header><span class="mark">M</span><div><h1>MediaGrab</h1><p id="queue-status">Idle</p></div></header>
     <button id="scan" class="primary">Scan this tab</button>
-    <p id="queue-status" class="queue-status" role="status">MediaGrab · checking…</p>
-    <p id="status" role="status">Scan the current page for media resources, subtitle tracks, and downloadable links.</p>
-    <input id="candidate-filter" type="search" placeholder="Filter detected media" aria-label="Filter detected media">
+    <p id="status" role="status">Detecting media as you browse.</p>
+    <input id="candidate-filter" type="search" placeholder="Filter media" aria-label="Filter detected media">
     <ul id="candidates" aria-label="Detected media"></ul>
-    <p class="note">Background detection is optional and requires access to all HTTP(S) sites to observe cross-origin media CDNs. It reads response Content-Type only, stores candidates in memory for this browser session, and never reads request headers or response bodies. Scanning remains user-triggered when background detection is off.</p>
   </main>
   <script src="popup.js"></script>
 </body>

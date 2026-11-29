@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Browser popup is now compact and background media detection starts automatically (all-HTTP(S)-sites permission is requested at install instead of via a popup toggle).
+- Added a permanent Zen Browser extension registration helper (`scripts/install_zen_extension.py`).
+
 ## v0.1.0 — 2026-11-29
 
 Initial pre-1.0 release of MediaGrab. Version `0.1.0` is intentional: it signals a usable first release while leaving room for compatibility and feature changes before 1.0.

@@ -6,7 +6,7 @@ MediaGrab is a local application. It has no remote telemetry and does not upload
 
 - **Manual handoff only by default.** Context-menu actions send the clicked link or page URL to MediaGrab after an explicit user action.
 - **Current-tab scan.** Clicking **Scan this tab** lets the popup read page-visible resource timing entries, media elements, subtitle tracks, and media-looking links in that tab. No automatic download starts from a scan.
-- **Optional background observation.** `webRequest.onHeadersReceived` classification is off until the user grants the optional all-HTTP(S)-sites permission. It records response `Content-Type` and URL only, deduplicates per tab, and keeps candidates in `storage.session`. It does not read request headers, request bodies, response bodies, cookies, or authorization headers.
+- **Automatic background observation.** The extension requests all-HTTP(S)-sites access at install, and `webRequest.onHeadersReceived` classification runs automatically. It records response `Content-Type` and URL only, deduplicates per tab, and keeps candidates in `storage.session`. It does not read request headers, request bodies, response bodies, cookies, or authorization headers.
 - **Private windows.** MediaGrab adds no private-window toggle. If the browser's own extension permission allows private-window access, the same flows work there under the same validation and retention rules; otherwise the browser prevents the extension from running.
 - **Limits.** Blob URLs, opaque requests, protected resources, DRM, and authenticated streams are not accessible through these signals. Signatures may appear in signed URLs; those are preserved for download validity but redacted in UI labels and diagnostics.
 

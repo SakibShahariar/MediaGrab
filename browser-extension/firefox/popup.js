@@ -1,16 +1,14 @@
-/* User-triggered page scan plus optional per-session network response detection. */
+/* Page scan + automatic per-session media response detection. */
 const api = typeof browser !== "undefined" ? browser : chrome;
 const HOST_NAME = "io.github.sakibshahariar.mediagrab";
 const STORAGE_KEY = "mediagrabDetectedCandidates";
-const OPTIONAL_ORIGINS = ["*://*/*"];
 const scanButton = document.getElementById("scan");
-const detectionButton = document.getElementById("toggle-detection");
-const detectionStatus = document.getElementById("detection-status");
 const statusNode = document.getElementById("status");
 const list = document.getElementById("candidates");
 const filterInput = document.getElementById("candidate-filter");
 const queueStatus = document.getElementById("queue-status");
 const MAX_CANDIDATES = 40;
+let pageMeta = {title: "", thumbnail: ""};
 
 function classify(url, hint = "", mime = "") {
   let parsed;
@@ -38,34 +36,63 @@ function priorityFor(kind) {
   return 4;
 }
 
-async function refreshDetectionControls() {
-  const enabled = await api.permissions.contains({origins: OPTIONAL_ORIGINS});
-  detectionButton.dataset.enabled = enabled ? "true" : "false";
-  detectionButton.textContent = enabled ? "Disable background detection" : "Enable background detection (all sites)";
-  detectionStatus.textContent = enabled
-    ? "On for HTTP(S) sites. Private-window availability follows your browser extension settings. Only response Content-Type and candidate URLs are observed; request headers and bodies are not read."
-    : "Off by default. Enabling requests optional access to all HTTP(S) sites so cross-origin media CDN requests can be seen.";
+function sendNativeMessage(message) {
+  if (typeof browser !== "undefined") return browser.runtime.sendNativeMessage(HOST_NAME, message);
+  return new Promise((resolve, reject) => {
+    chrome.runtime.sendNativeMessage(HOST_NAME, message, (response) => {
+      const error = chrome.runtime.lastError;
+      if (error) reject(new Error(error.message)); else resolve(response);
+    });
+  });
 }
 
-detectionButton.addEventListener("click", async () => {
-  detectionButton.disabled = true;
+function sendNative(url, type = "add-candidate") {
+  return sendNativeMessage({version: 1, type, url});
+}
+
+async function refreshQueueStatus() {
   try {
-    const enabled = detectionButton.dataset.enabled === "true";
-    if (enabled) {
-      await api.permissions.remove({origins: OPTIONAL_ORIGINS});
-      await api.storage.session.remove(STORAGE_KEY);
-    } else {
-      const granted = await api.permissions.request({origins: OPTIONAL_ORIGINS});
-      if (!granted) detectionStatus.textContent = "Permission was not granted. Manual current-tab scanning still works.";
-    }
-    await refreshDetectionControls();
+    const response = await sendNativeMessage({version: 1, type: "get-status"});
+    const counts = response && response.status;
+    if (!response || response.ok !== true || !counts) throw new Error("status unavailable");
+    const parts = [];
+    if (counts.active) parts.push(counts.active + " active");
+    if (counts.queued) parts.push(counts.queued + " queued");
+    if (counts.completed) parts.push(counts.completed + " done");
+    queueStatus.textContent = parts.length ? parts.join(" · ") : "Idle";
   } catch (error) {
-    detectionStatus.textContent = "Could not change background detection permissions.";
-    console.error("MediaGrab permission update failed:", error.message);
-  } finally {
-    detectionButton.disabled = false;
+    queueStatus.textContent = "Offline";
   }
-});
+}
+
+function formatChip(url, kind) {
+  const path = new URL(url).pathname.toLowerCase();
+  const match = path.match(/\.([a-z0-9]+)$/);
+  if (match) return match[1].toUpperCase();
+  if (kind.includes("HLS")) return "M3U8";
+  if (kind.includes("DASH")) return "MPD";
+  if (kind.includes("Subtitle")) return "SRT";
+  return kind.split(" ")[0].toUpperCase();
+}
+
+function candidateTitle(url, kind) {
+  if (pageMeta.title) return pageMeta.title;
+  const parsed = new URL(url);
+  const leaf = decodeURIComponent(parsed.pathname.split("/").filter(Boolean).pop() || "");
+  return leaf.replace(/[_-]+/g, " ").replace(/\.[a-z0-9]+$/i, "").trim() || parsed.host;
+}
+
+function readPageMeta(tabId) {
+  return api.scripting.executeScript({
+    target: {tabId},
+    func: () => ({
+      title: document.title || "",
+      thumbnail: (document.querySelector('meta[property="og:image"]') || {}).content ||
+        (document.querySelector('meta[name="twitter:image"]') || {}).content ||
+        (document.querySelector("video[poster]") || {}).poster || ""
+    })
+  }).then((results) => (results && results[0] && results[0].result) || {title: "", thumbnail: ""});
+}
 
 function scanTab(tabId) {
   return api.scripting.executeScript({
@@ -107,70 +134,6 @@ async function removeObservedCandidate(tabId, url) {
   await api.storage.session.set({[STORAGE_KEY]: candidates.filter((item) => item.tabId !== tabId || item.url !== url)});
 }
 
-let pageMeta = {title: "", thumbnail: ""};
-
-function formatChip(url, kind) {
-  const path = new URL(url).pathname.toLowerCase();
-  const match = path.match(/\.([a-z0-9]+)$/);
-  if (match) return match[1].toUpperCase();
-  if (kind.includes("HLS")) return "M3U8";
-  if (kind.includes("DASH")) return "MPD";
-  if (kind.includes("Subtitle")) return "SRT";
-  return kind.split(" ")[0].toUpperCase();
-}
-
-function candidateTitle(url, kind) {
-  if (pageMeta.title) return pageMeta.title;
-  const parsed = new URL(url);
-  const leaf = decodeURIComponent(parsed.pathname.split("/").filter(Boolean).pop() || "");
-  const cleaned = leaf.replace(/[_-]+/g, " ").replace(/\.[a-z0-9]+$/i, "").trim();
-  return cleaned || parsed.host;
-}
-
-function readPageMeta(tabId) {
-  return api.scripting.executeScript({
-    target: {tabId},
-    func: () => ({
-      title: document.title || "",
-      thumbnail: (document.querySelector('meta[property="og:image"]') || {}).content ||
-        (document.querySelector('meta[name="twitter:image"]') || {}).content ||
-        (document.querySelector("video[poster]") || {}).poster || ""
-    })
-  }).then((results) => (results && results[0] && results[0].result) || {title: "", thumbnail: ""});
-}
-
-function sendNativeMessage(message) {
-  if (typeof browser !== "undefined") return browser.runtime.sendNativeMessage(HOST_NAME, message);
-  return new Promise((resolve, reject) => {
-    chrome.runtime.sendNativeMessage(HOST_NAME, message, (response) => {
-      const error = chrome.runtime.lastError;
-      if (error) reject(new Error(error.message)); else resolve(response);
-    });
-  });
-}
-
-function sendNative(url, type = "add-candidate") {
-  return sendNativeMessage({version: 1, type, url});
-}
-
-async function refreshQueueStatus() {
-  try {
-    const response = await sendNativeMessage({version: 1, type: "get-status"});
-    const counts = response && response.status;
-    if (!response || response.ok !== true || !counts) throw new Error("status unavailable");
-    const parts = [];
-    if (counts.active) parts.push(counts.active + " active");
-    if (counts.queued) parts.push(counts.queued + " queued");
-    if (counts.completed) parts.push(counts.completed + " done");
-    if (counts.failed) parts.push(counts.failed + " failed");
-    queueStatus.textContent = parts.length ? "MediaGrab · " + parts.join(" · ") : "MediaGrab · idle";
-    queueStatus.dataset.state = "ok";
-  } catch (error) {
-    queueStatus.textContent = "MediaGrab · not running";
-    queueStatus.dataset.state = "offline";
-  }
-}
-
 function applyCandidateFilter() {
   const query = filterInput.value.trim().toLowerCase();
   for (const node of list.children) {
@@ -183,43 +146,38 @@ filterInput.addEventListener("input", applyCandidateFilter);
 function addCandidate(url, item, tabId) {
   const node = document.createElement("li");
   node.className = "candidate card";
+  const parsed = new URL(url);
+  const chipText = formatChip(url, item.kind);
 
   const thumb = document.createElement("div");
   thumb.className = "thumb";
-  const thumbnail = pageMeta.thumbnail;
-  if (/^https?:\/\//.test(thumbnail)) {
+  if (/^https?:\/\//.test(pageMeta.thumbnail)) {
     const image = document.createElement("img");
     image.alt = "";
-    image.src = thumbnail;
-    image.addEventListener("error", () => { image.remove(); thumb.textContent = formatChip(url, item.kind).slice(0, 1); });
+    image.src = pageMeta.thumbnail;
+    image.addEventListener("error", () => { image.remove(); thumb.textContent = chipText.slice(0, 1); });
     thumb.append(image);
   } else {
-    thumb.textContent = formatChip(url, item.kind).slice(0, 1);
+    thumb.textContent = chipText.slice(0, 1);
   }
 
   const body = document.createElement("div");
   body.className = "candidate-body";
-  const titleRow = document.createElement("div");
-  titleRow.className = "title-row";
-  const title = document.createElement("span");
+  const title = document.createElement("div");
   title.className = "title";
   title.textContent = candidateTitle(url, item.kind);
   const chip = document.createElement("span");
   chip.className = "format-chip";
-  chip.textContent = formatChip(url, item.kind);
-  titleRow.append(title, chip);
+  chip.textContent = chipText;
+  title.append(chip);
 
-  const metaRow = document.createElement("div");
-  metaRow.className = "candidate-meta";
-  const parsed = new URL(url);
-  metaRow.textContent = (item.observed ? "Observed network response" : "Page scan") + " · " + parsed.host;
   const display = document.createElement("div");
   display.className = "url";
   display.textContent = parsed.host + parsed.pathname;
 
   const button = document.createElement("button");
   button.className = "review";
-  button.textContent = "Review in MediaGrab";
+  button.textContent = "Review";
   button.addEventListener("click", async () => {
     button.disabled = true;
     button.textContent = "Sending…";
@@ -229,16 +187,16 @@ function addCandidate(url, item, tabId) {
       if (item.observed) removeObservedCandidate(tabId, url).catch((error) => {
         console.error("MediaGrab candidate cleanup failed:", error.message);
       });
-      button.textContent = "Sent for review";
+      button.textContent = "Sent";
     } catch (error) {
       button.disabled = false;
-      button.textContent = "Retry handoff";
-      statusNode.textContent = "Handoff failed. Check that MediaGrab and its native host are installed.";
+      button.textContent = "Retry";
+      statusNode.textContent = "Handoff failed. Is MediaGrab running?";
       console.error("MediaGrab handoff failed:", error.message);
     }
   });
 
-  body.append(titleRow, metaRow, display, button);
+  body.append(title, display, button);
   node.append(thumb, body);
   node.dataset.search = (title.textContent + " " + item.kind + " " + parsed.host + " " + parsed.pathname).toLowerCase();
   list.append(node);
@@ -247,7 +205,7 @@ function addCandidate(url, item, tabId) {
 scanButton.addEventListener("click", async () => {
   scanButton.disabled = true;
   list.replaceChildren();
-  statusNode.textContent = "Scanning this tab and loading observed media responses…";
+  statusNode.textContent = "Scanning…";
   try {
     const [tab] = await api.tabs.query({active: true, currentWindow: true});
     if (!tab || typeof tab.id !== "number") throw new Error("No active tab");
@@ -268,21 +226,15 @@ scanButton.addEventListener("click", async () => {
     }
     const sorted = [...found.entries()].sort((a, b) => a[1].priority - b[1].priority);
     for (const [url, item] of sorted.slice(0, MAX_CANDIDATES)) addCandidate(url, item, tab.id);
-    const networkCount = sorted.filter(([, item]) => item.observed).length;
     statusNode.textContent = sorted.length
-      ? "Found " + sorted.length + " possible resource(s), including " + networkCount + " observed network response(s); showing up to " + MAX_CANDIDATES + "."
-      : "No recognizable media URLs found. This page may use blob URLs, protected streams, or opaque request URLs.";
+      ? sorted.length + " found · " + sorted.filter(([, item]) => item.observed).length + " observed"
+      : "No media found on this page.";
   } catch (error) {
-    statusNode.textContent = "Could not scan this tab. Check that the browser permits MediaGrab to access it.";
+    statusNode.textContent = "Scan unavailable on this page.";
     console.error("MediaGrab scan failed:", error.message);
   } finally {
     scanButton.disabled = false;
   }
-});
-
-refreshDetectionControls().catch((error) => {
-  detectionStatus.textContent = "Background detection permission status is unavailable.";
-  console.error("MediaGrab permission status failed:", error.message);
 });
 
 refreshQueueStatus().catch(() => {});

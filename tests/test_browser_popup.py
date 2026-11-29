@@ -13,8 +13,9 @@ def test_both_extensions_expose_scan_popup_with_opt_in_detection() -> None:
         directory = EXT / browser
         manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
         assert {"activeTab", "scripting", "webRequest", "storage"} <= set(manifest["permissions"])
-        optional_hosts = manifest.get("optional_host_permissions", manifest.get("optional_permissions", []))
-        assert "*://*/*" in optional_hosts
+        assert "*://*/*" in manifest["permissions"]
+        assert "optional_host_permissions" not in manifest
+        assert "optional_permissions" not in manifest
         assert all((directory / name).is_file() for name in ("popup.html", "popup.css", "popup.js"))
         assert "default_popup" in manifest.get("action", manifest.get("browser_action", {}))
 
@@ -60,18 +61,20 @@ def test_background_detection_is_opt_in_session_only_and_header_minimal() -> Non
         assert "filterResponseData" not in source
 
 
-def test_popup_exposes_explicit_background_permission_control() -> None:
+def test_popup_has_compact_layout_and_automatic_detection() -> None:
     source = (EXT / "chromium" / "popup.js").read_text(encoding="utf-8")
     html = (EXT / "chromium" / "popup.html").read_text(encoding="utf-8")
-    assert 'id="toggle-detection"' in html
-    assert 'id="detection-status"' in html
-    assert "api.permissions.request" in source
-    assert 'detectionButton.dataset.enabled === "true"' in source
-    assert "api.permissions.remove" in source
+    css = (EXT / "chromium" / "popup.css").read_text(encoding="utf-8")
+    assert 'id="toggle-detection"' not in html
+    assert 'id="queue-status"' in html
+    assert "api.permissions.request" not in source
+    assert "api.permissions.remove" not in source
     assert "api.storage.session.get" in source
-    assert "Observed network response" in source
-    assert "Review in MediaGrab" in source
-    assert "Sent for review" in source
+    assert "Detecting media as you browse." in html
+    assert "webRequest.onHeadersReceived.addListener" not in source
+    assert ".note" not in css
+    assert "Review" in source
+    assert "Sent" in source
     assert "parsed.host + parsed.pathname" in source
 
 
@@ -103,8 +106,7 @@ def test_popup_does_not_block_browser_permitted_private_windows() -> None:
         assert "tab.incognito === true" not in source
         assert "Private windows are not scanned" not in source
         assert "scanTab(tab.id)" in source
-        assert "Private-window availability follows your browser extension settings." in source
-
+    
 
 def test_popup_filters_detected_candidates_without_reloading_scan() -> None:
     for browser in ("firefox", "chromium"):

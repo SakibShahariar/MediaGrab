@@ -17,7 +17,7 @@ A native Linux download manager with browser-to-desktop media capture, built wit
 
 ## Browser integration
 
-The browser extensions support manual link/page handoff, user-triggered tab scanning, and optional response observation. Detected candidates are reviewed in the browser or the app's inbox; **detection never starts a download automatically**.
+The browser extensions support manual link/page handoff, user-triggered tab scanning, and automatic response observation (the all-HTTP(S)-sites permission is requested at install). Detected candidates are reviewed in the browser or the app's inbox; **detection never starts a download automatically**.
 
 Background observation is off by default and requires a separate all-sites HTTP(S) permission. The extensions do not read cookies, request bodies, or authorization headers. Private-window support follows the browser's own extension permission. See the [browser installation guide](docs/browser-native-host-installer.md).
 
@@ -55,7 +55,7 @@ See [development setup and workflow](docs/development.md), [contributing guideli
 
 ## Privacy and safety
 
-Download history, queue data, settings, and diagnostics are stored locally. Diagnostic logs redact sensitive values and are bounded; no remote telemetry or automatic diagnostics upload is implemented. Browser response observation is opt-in, and candidate URLs remain in browser-session storage. See the browser guide and support matrix for the details and limitations.
+Download history, queue data, settings, and diagnostics are stored locally. Diagnostic logs redact sensitive values and are bounded; no remote telemetry or automatic diagnostics upload is implemented. Browser response observation is automatic with the install-time all-sites permission, and candidate URLs remain in browser-session storage. See the browser guide and support matrix for the details and limitations.
 
 MediaGrab also supports trusted Python site-extractor plugins through the `mediagrab.extractors` entry-point group. Plugins run with the user's permissions and are **not sandboxed**; install only plugins you trust. See the [plugin API documentation](docs/development.md#site-extractor-plugin-api) and the [user-facing privacy guide](docs/privacy.md).
 
