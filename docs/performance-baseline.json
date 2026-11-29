@@ -1,0 +1,10 @@
+{
+  "payload_bytes": 8388608,
+  "idle_seconds": 2.0,
+  "idle_cpu_seconds": 0.0005,
+  "idle_rss_delta_bytes": 0,
+  "active_cpu_seconds": 0.0531,
+  "active_rss_delta_bytes": 1413120,
+  "download_seconds": 0.0458,
+  "throughput_bytes_per_second": 183248460.0
+}

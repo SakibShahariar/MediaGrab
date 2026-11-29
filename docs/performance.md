@@ -1,0 +1,36 @@
+# Performance baselines
+
+`scripts/benchmark_resources.py` provides a reproducible local benchmark for CPU and memory use. It serves an 8 MiB payload from an in-process HTTP server and measures process CPU seconds plus resident-set-size deltas during an idle interval and a real `DownloadTask` transfer. No external network service is required.
+
+```sh
+python scripts/benchmark_resources.py                         # print current measurements
+python scripts/benchmark_resources.py --save-baseline docs/performance-baseline.json
+python scripts/benchmark_resources.py --compare docs/performance-baseline.json
+```
+
+`--compare` exits non-zero when CPU or RSS use exceeds 2x the saved baseline (with a 1.0 absolute floor for near-zero idle CPU), so a committed baseline can catch obvious regressions.
+
+## Baseline observed on Fedora 45 Workstation (2026-11-29)
+
+| Metric | Value |
+|---|---|
+| Idle CPU over 2 s | 0.0005 s |
+| Idle RSS delta | 0 bytes |
+| Active CPU for 8 MiB download | 0.0531 s |
+| Active RSS delta | 1,413,120 bytes (~1.35 MiB) |
+| Transfer duration (loopback) | 0.0458 s |
+| Loopback throughput | ~183 MB/s |
+
+These numbers cover idle time and direct HTTP(S) transfers only. FFmpeg-backed HLS/DASH capture spawns a child process and is not included in the process CPU figures.
+
+## Large-queue observations
+
+Measured in the live GNOME session with 1,000 restored candidate rows:
+
+| Metric | Empty queue | 1,000 rows |
+|---|---|---|
+| App startup to D-Bus readiness | ~0.3 s | ~1.4 s |
+| Settled `mediagrab --status` | ~1.0 s | ~1.4 s |
+| AT-SPI full tree traversal | 0.36 s / 56 nodes | exceeded 30 s timeout |
+
+CLI latency is dominated by process startup, but AT-SPI traversal grows sharply because `Gtk.ListBox` still creates a widget for every restored item. See issue #1 for the remaining virtualization work.
