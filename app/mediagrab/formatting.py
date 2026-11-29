@@ -93,8 +93,8 @@ def media_title_from_url(url: str) -> str:
         code = subtitle.group(1).lower()
         return f"{_LANGUAGE_NAMES.get(code, code.upper())} subtitles"
     stem = re.sub(r"\.[a-z0-9]+$", "", leaf, flags=re.IGNORECASE)
-    stem = re.sub(r"\.v\d+(?:_index)?", "", stem, flags=re.IGNORECASE)
-    stem = re.sub(r"_(?:index|master|playlist|video)$", "", stem, flags=re.IGNORECASE)
+    stem = re.sub(r"\.v\d+(?:_index\d*)?", "", stem, flags=re.IGNORECASE)
+    stem = re.sub(r"_(?:index|master|playlist|video)\d*$", "", stem, flags=re.IGNORECASE)
     stem = re.sub(r"[_-]+", " ", stem).strip()
     if stem and len(stem) < 80 and not re.fullmatch(r"[0-9a-f]{16,}", stem, re.IGNORECASE):
         return stem

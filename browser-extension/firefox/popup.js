@@ -90,8 +90,8 @@ function candidateTitle(url, kind) {
   }
   const stem = leaf
     .replace(/\.[a-z0-9]+$/i, "")
-    .replace(/\.v\d+(?:_index)?/i, "")
-    .replace(/_(?:index|master|playlist|video)$/i, "")
+    .replace(/\.v\d+(?:_index\d*)?/i, "")
+    .replace(/_(?:index|master|playlist|video)\d*$/i, "")
     .replace(/[_-]+/g, " ")
     .trim();
   if (stem && stem.length < 80 && !/^[0-9a-f]{16,}$/i.test(stem)) return stem;

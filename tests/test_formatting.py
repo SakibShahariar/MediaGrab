@@ -43,6 +43,8 @@ def test_file_type_helpers(url: str, chip: str, label: str) -> None:
     ("https://cdn.test/11186/8034abc.en.srt", "English subtitles"),
     ("https://kisskh.do/", "Page from kisskh.do"),
     ("https://cdn.test/master.m3u8", "master"),
+    ("https://cdn.test/Ep2.v792_index0.ts", "Ep2"),
+    ("https://cdn.test/Ep1.v563_index0.ts", "Ep1"),
 ])
 def test_media_title_from_url(url: str, title: str) -> None:
     from mediagrab.formatting import media_title_from_url
