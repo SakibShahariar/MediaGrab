@@ -29,3 +29,43 @@ def format_eta(seconds: float | None) -> str | None:
         return f"{hours}h {minutes:02d}m remaining"
     days, hours = divmod(hours, 24)
     return f"{days}d {hours}h remaining"
+
+_FILE_TYPE_NAMES = {
+    "m3u8": ("M3U8", "HLS playlist"),
+    "mpd": ("MPD", "DASH manifest"),
+    "srt": ("SRT", "Subtitle file"),
+    "vtt": ("VTT", "Subtitle file"),
+    "ass": ("ASS", "Subtitle file"),
+    "ssa": ("SSA", "Subtitle file"),
+    "ts": ("TS", "Video segment"),
+    "m4s": ("M4S", "Video segment"),
+    "mp4": ("MP4", "MP4 video"),
+    "mkv": ("MKV", "MKV video"),
+    "webm": ("WEBM", "WebM video"),
+    "mov": ("MOV", "QuickTime video"),
+    "avi": ("AVI", "AVI video"),
+    "mp3": ("MP3", "Audio file"),
+    "m4a": ("M4A", "Audio file"),
+    "aac": ("AAC", "Audio file"),
+    "flac": ("FLAC", "Audio file"),
+    "ogg": ("OGG", "Audio file"),
+    "opus": ("OPUS", "Audio file"),
+    "wav": ("WAV", "Audio file"),
+}
+
+
+def file_type_chip(url: str) -> str:
+    """Short file-type badge for a URL, e.g. M3U8, SRT or WEB."""
+    from urllib.parse import urlparse
+    path = urlparse(url).path.lower().rsplit("/", 1)[-1]
+    suffix = path.rsplit(".", 1)[-1] if "." in path else ""
+    return _FILE_TYPE_NAMES.get(suffix, ("WEB", "Web link"))[0]
+
+
+def file_type_label(url: str) -> str:
+    """Human-readable file type for a queue row subtitle."""
+    from urllib.parse import urlparse
+    path = urlparse(url).path.lower().rsplit("/", 1)[-1]
+    suffix = path.rsplit(".", 1)[-1] if "." in path else ""
+    return _FILE_TYPE_NAMES.get(suffix, ("WEB", "Web link"))[1]
+

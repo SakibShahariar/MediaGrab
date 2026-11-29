@@ -16,7 +16,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
 from mediagrab.downloader import DownloadError, DownloadPaused, DownloadProgress, DownloadTask, filename_from_url, safe_output_filename
-from mediagrab.formatting import format_eta, format_queue_summary
+from mediagrab.formatting import file_type_chip, file_type_label, format_eta, format_queue_summary
 from mediagrab.media_inspector import ManifestInspection, inspect_manifest, format_dash_representation_label
 from mediagrab.capture import MediaKind, HLSVariant, classify_media
 from mediagrab.task_factory import create_download_task
@@ -94,7 +94,8 @@ class DownloadRow(Adw.ActionRow):
         parsed = urlparse(url)
         self.filename = safe_output_filename(filename) if filename else None
         title = self.filename or parsed.path.rsplit("/", 1)[-1] or parsed.netloc or url
-        super().__init__(title=title, subtitle=redact_url(url))
+        self.file_type = file_type_label(url)
+        super().__init__(title=title, subtitle=self.file_type)
         self.window = window
         self.url = url
         self.audio_url = audio_url
@@ -112,6 +113,11 @@ class DownloadRow(Adw.ActionRow):
         self._search_text = f"{title} {url}".casefold()
         self.set_activatable(False)
         self.add_prefix(Gtk.Image.new_from_icon_name("folder-download-symbolic"))
+
+        self.type_chip = Gtk.Label(label=f"[{file_type_chip(url)}]")
+        self.type_chip.add_css_class("dim-label")
+        set_accessible_label(self.type_chip, f"File type: {file_type_chip(url)}")
+        self.add_suffix(self.type_chip)
 
         self.status_label = Gtk.Label(label="Queued")
         self.status_label.set_width_chars(14)
@@ -188,7 +194,7 @@ class DownloadRow(Adw.ActionRow):
         self.candidate_action_button.set_visible(False)
         self.dismiss_candidate_button.set_visible(False)
         self.progress.set_visible(True)
-        self.set_subtitle(self._source_url)
+        self.set_subtitle(self.file_type)
 
     def _on_cancel(self, _button: Gtk.Button) -> None:
         self.window.cancel_download(self)
@@ -217,7 +223,7 @@ class DownloadRow(Adw.ActionRow):
             self.status_label.set_text(format_bytes(progress.bytes_per_second))
             self.speed_bps = progress.bytes_per_second
         self.window._update_summary()
-        self.set_subtitle(f"{self._source_url} · {size_text}")
+        self.set_subtitle(f"{self.file_type} · {size_text}")
 
     def finish(self, state: str, message: str | None = None) -> None:
         self.speed_bps = 0.0
@@ -237,9 +243,9 @@ class DownloadRow(Adw.ActionRow):
                 "Inspect stream choices" if not isinstance(self.task, DownloadTask) else "Download detected media"
             )
         if state == "Failed" and message:
-            self.set_subtitle(f"{self._source_url} · {message}")
+            self.set_subtitle(message)
         elif state in {"Cancelled", "Interrupted", "Paused"}:
-            self.set_subtitle(f"{self._source_url} · Partial data may remain in Downloads")
+            self.set_subtitle("Partial data may remain in Downloads")
 
 
 class MediaGrabWindow(Adw.ApplicationWindow):

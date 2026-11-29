@@ -23,3 +23,16 @@ def test_unavailable_eta_returns_none(seconds: float | None) -> None:
 def test_format_queue_summary(active: int, speed: float, expected: str) -> None:
     from mediagrab.formatting import format_queue_summary
     assert format_queue_summary(active, speed) == expected
+
+
+@pytest.mark.parametrize(("url", "chip", "label"), [
+    ("https://cdn.test/master.m3u8", "M3U8", "HLS playlist"),
+    ("https://cdn.test/manifest.mpd", "MPD", "DASH manifest"),
+    ("https://cdn.test/en.srt", "SRT", "Subtitle file"),
+    ("https://cdn.test/seg.ts", "TS", "Video segment"),
+    ("https://site.test/page", "WEB", "Web link"),
+])
+def test_file_type_helpers(url: str, chip: str, label: str) -> None:
+    from mediagrab.formatting import file_type_chip, file_type_label
+    assert file_type_chip(url) == chip
+    assert file_type_label(url) == label
