@@ -57,7 +57,7 @@ See [development setup and workflow](docs/development.md), [contributing guideli
 
 Download history, queue data, settings, and diagnostics are stored locally. Diagnostic logs redact sensitive values and are bounded; no remote telemetry or automatic diagnostics upload is implemented. Browser response observation is opt-in, and candidate URLs remain in browser-session storage. See the browser guide and support matrix for the details and limitations.
 
-MediaGrab also supports trusted Python site-extractor plugins through the `mediagrab.extractors` entry-point group. Plugins run with the user's permissions and are **not sandboxed**; install only plugins you trust. See the [plugin API documentation](docs/development.md#site-extractor-plugin-api).
+MediaGrab also supports trusted Python site-extractor plugins through the `mediagrab.extractors` entry-point group. Plugins run with the user's permissions and are **not sandboxed**; install only plugins you trust. See the [plugin API documentation](docs/development.md#site-extractor-plugin-api) and the [user-facing privacy guide](docs/privacy.md).
 
 ## Roadmap
 
