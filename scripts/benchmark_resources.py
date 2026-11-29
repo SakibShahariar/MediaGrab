@@ -104,7 +104,7 @@ def measure_stream() -> dict[str, float | int] | None:
         subprocess.run([
             "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
             "-f", "lavfi", "-i", "testsrc=duration=2:size=320x180:rate=15",
-            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-f", "hls",
+            "-c:v", "mpeg2video", "-f", "hls",
             "-hls_time", "1", "-hls_list_size", "0",
             "-hls_segment_filename", str(source / "seg%03d.ts"),
             "-y", str(source / "playlist.m3u8"),

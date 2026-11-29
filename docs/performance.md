@@ -15,14 +15,14 @@ python scripts/benchmark_resources.py --compare docs/performance-baseline.json
 
 | Metric | Value |
 |---|---|
-| Idle CPU over 2 s | 0.0005 s |
+| Idle CPU over 2 s | 0.0006 s |
 | Idle RSS delta | 0 bytes |
-| Active CPU for 8 MiB download | 0.0531 s |
-| Active RSS delta | 1,413,120 bytes (~1.35 MiB) |
-| Transfer duration (loopback) | 0.0458 s |
-| Loopback throughput | ~183 MB/s |
+| Active CPU for 8 MiB download | 0.0534 s |
+| Active RSS delta | 1,335,296 bytes (~1.27 MiB) |
+| Transfer duration (loopback) | 0.0478 s |
+| Loopback throughput | ~175 MB/s |
 
-With `--stream`, a locally generated 2-second HLS capture measured 0.5331 s of child CPU time, 87,852 KB peak child RSS, and 0.5988 s wall time. FFmpeg-backed capture is measured from `RUSAGE_CHILDREN`; DASH streams use the same FFmpeg path and are not benchmarked separately.
+With `--stream`, a locally generated 2-second HLS capture (mpeg2video for broad FFmpeg availability) measured 0.4099 s of child CPU time, 78,976 KB peak child RSS, and 0.4337 s wall time. FFmpeg-backed capture is measured from `RUSAGE_CHILDREN`; DASH streams use the same FFmpeg path and are not benchmarked separately.
 
 ## Large-queue observations
 
