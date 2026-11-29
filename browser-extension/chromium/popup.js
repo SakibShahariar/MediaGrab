@@ -202,6 +202,22 @@ function addCandidate(url, item, tabId) {
   list.append(node);
 }
 
+async function showObservedCandidates() {
+  try {
+    const [tab] = await api.tabs.query({active: true, currentWindow: true});
+    if (!tab || typeof tab.id !== "number") return;
+    const observed = await getObservedCandidates(tab.id);
+    if (!observed.length) return;
+    for (const item of observed) {
+      const kind = item.kind || classify(item.url);
+      if (kind) addCandidate(item.url, {kind, priority: priorityFor(kind), observed: true}, tab.id);
+    }
+    statusNode.textContent = observed.length + " detected on this tab";
+  } catch (error) {
+    console.error("MediaGrab observed candidate load failed:", error.message);
+  }
+}
+
 scanButton.addEventListener("click", async () => {
   scanButton.disabled = true;
   list.replaceChildren();
@@ -237,5 +253,6 @@ scanButton.addEventListener("click", async () => {
   }
 });
 
+showObservedCandidates().catch(() => {});
 refreshQueueStatus().catch(() => {});
 setInterval(() => { refreshQueueStatus().catch(() => {}); }, 5000);

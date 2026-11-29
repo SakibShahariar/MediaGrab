@@ -71,6 +71,7 @@ def test_popup_has_compact_layout_and_automatic_detection() -> None:
     assert "api.permissions.remove" not in source
     assert "api.storage.session.get" in source
     assert "Detecting media as you browse." in html
+    assert "showObservedCandidates()" in source
     assert "webRequest.onHeadersReceived.addListener" not in source
     assert ".note" not in css
     assert "Review" in source
