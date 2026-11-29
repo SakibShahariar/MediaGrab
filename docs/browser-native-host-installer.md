@@ -44,6 +44,22 @@ For Chromium-family browsers, `XDG_CONFIG_HOME` is respected when set to an abso
 
 **Packaging limitations:** Vivaldi's Snap and Flatpak packages do not expose the Native Messaging API; use the native Linux package. Brave Flatpak sandbox registration has not been validated. Browser-specific directories are implemented, but successful end-to-end handoff still needs testing in each installed browser.
 
+## Zen Browser (permanent extension)
+
+Zen uses its own profile at `~/.zen` and its own native-messaging directory. Register the host with:
+
+```fish
+python scripts/install_native_host.py --browser firefox --config-root ~/.zen
+```
+
+Zen's default profile is `~/.zen/xm5pwzyv.test`. To install the unpacked Firefox extension permanently instead of reloading it on every restart:
+
+```fish
+python scripts/install_zen_extension.py
+```
+
+The script registers `browser-extension/firefox` in that profile's `extensions.json`. Zen ships with unsigned add-ons enabled, so no signing is needed. Restart Zen after installing or after changing extension source files. Do not move or delete the repository while the extension is registered.
+
 ## Remove
 
 ```fish
