@@ -1,10 +1,13 @@
 {
   "payload_bytes": 8388608,
   "idle_seconds": 2.0,
-  "idle_cpu_seconds": 0.0005,
+  "idle_cpu_seconds": 0.0004,
   "idle_rss_delta_bytes": 0,
-  "active_cpu_seconds": 0.0531,
-  "active_rss_delta_bytes": 1413120,
-  "download_seconds": 0.0458,
-  "throughput_bytes_per_second": 183248460.0
+  "active_cpu_seconds": 0.0494,
+  "active_rss_delta_bytes": 1384448,
+  "download_seconds": 0.0407,
+  "throughput_bytes_per_second": 205915942.8,
+  "stream_cpu_seconds": 0.5331,
+  "stream_child_max_rss_kb": 87852,
+  "stream_seconds": 0.5988
 }

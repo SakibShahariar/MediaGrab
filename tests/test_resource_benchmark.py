@@ -34,3 +34,15 @@ def test_compare_flags_large_regression() -> None:
     assert module.compare(dict(baseline), baseline) == []
     flagged = module.compare({**baseline, "active_cpu_seconds": 10.0}, baseline)
     assert any("active_cpu_seconds" in line for line in flagged)
+
+
+def test_measure_stream_reports_child_metrics() -> None:
+    import shutil
+    module = _module()
+    if shutil.which("ffmpeg") is None:
+        return
+    result = module.measure_stream()
+    assert result is not None
+    assert result["stream_cpu_seconds"] >= 0
+    assert result["stream_child_max_rss_kb"] >= 0
+    assert result["stream_seconds"] > 0

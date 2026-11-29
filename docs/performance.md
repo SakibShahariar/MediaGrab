@@ -4,6 +4,7 @@
 
 ```sh
 python scripts/benchmark_resources.py                         # print current measurements
+python scripts/benchmark_resources.py --stream                # also measure FFmpeg capture
 python scripts/benchmark_resources.py --save-baseline docs/performance-baseline.json
 python scripts/benchmark_resources.py --compare docs/performance-baseline.json
 ```
@@ -21,7 +22,7 @@ python scripts/benchmark_resources.py --compare docs/performance-baseline.json
 | Transfer duration (loopback) | 0.0458 s |
 | Loopback throughput | ~183 MB/s |
 
-These numbers cover idle time and direct HTTP(S) transfers only. FFmpeg-backed HLS/DASH capture spawns a child process and is not included in the process CPU figures.
+With `--stream`, a locally generated 2-second HLS capture measured 0.5331 s of child CPU time, 87,852 KB peak child RSS, and 0.5988 s wall time. FFmpeg-backed capture is measured from `RUSAGE_CHILDREN`; DASH streams use the same FFmpeg path and are not benchmarked separately.
 
 ## Large-queue observations
 

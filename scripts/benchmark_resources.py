@@ -14,13 +14,18 @@ from __future__ import annotations
 
 import argparse
 import json
+import resource
+import shutil
+import subprocess
 import tempfile
 import threading
 import time
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from functools import partial
+from http.server import BaseHTTPRequestHandler, SimpleHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 from mediagrab.downloader import DownloadTask
+from mediagrab.media_stream import MediaStreamTask
 
 PAYLOAD_BYTES = 8 * 1024 * 1024
 CHUNK = 64 * 1024
@@ -90,9 +95,55 @@ def measure(payload_bytes: int = PAYLOAD_BYTES, idle_seconds: float = IDLE_SECON
         thread.join(timeout=5)
 
 
+def measure_stream() -> dict[str, float | int] | None:
+    """Measure an FFmpeg-backed HLS capture; requires ffmpeg on PATH."""
+    if shutil.which("ffmpeg") is None:
+        return None
+    with tempfile.TemporaryDirectory() as source_dir, tempfile.TemporaryDirectory() as destination:
+        source = Path(source_dir)
+        subprocess.run([
+            "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
+            "-f", "lavfi", "-i", "testsrc=duration=2:size=320x180:rate=15",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-f", "hls",
+            "-hls_time", "1", "-hls_list_size", "0",
+            "-hls_segment_filename", str(source / "seg%03d.ts"),
+            "-y", str(source / "playlist.m3u8"),
+        ], check=True, capture_output=True)
+        class QuietHandler(SimpleHTTPRequestHandler):
+            def log_message(self, *args: object) -> None:
+                pass
+
+        handler = partial(QuietHandler, directory=source_dir)
+        server = HTTPServer(("127.0.0.1", 0), handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            before = resource.getrusage(resource.RUSAGE_CHILDREN)
+            started = time.monotonic()
+            MediaStreamTask(
+                f"http://127.0.0.1:{server.server_port}/playlist.m3u8", destination
+            ).run()
+            duration = time.monotonic() - started
+            after = resource.getrusage(resource.RUSAGE_CHILDREN)
+            return {
+                "stream_cpu_seconds": round(
+                    (after.ru_utime + after.ru_stime) - (before.ru_utime + before.ru_stime), 4
+                ),
+                "stream_child_max_rss_kb": after.ru_maxrss,
+                "stream_seconds": round(duration, 4),
+            }
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=5)
+
+
 def compare(current: dict[str, float | int], baseline: dict[str, float | int]) -> list[str]:
     regressions: list[str] = []
-    for key in ("idle_cpu_seconds", "active_cpu_seconds", "idle_rss_delta_bytes", "active_rss_delta_bytes"):
+    for key in (
+        "idle_cpu_seconds", "active_cpu_seconds", "idle_rss_delta_bytes",
+        "active_rss_delta_bytes", "stream_cpu_seconds", "stream_child_max_rss_kb",
+    ):
         reference = float(baseline.get(key, 0))
         observed = float(current.get(key, 0))
         if observed > max(reference * COMPARE_TOLERANCE, 1.0):
@@ -104,9 +155,16 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--save-baseline", type=Path, help="write measured values to this JSON file")
     parser.add_argument("--compare", type=Path, help="compare against a saved baseline JSON file")
+    parser.add_argument("--stream", action="store_true", help="also benchmark an FFmpeg HLS capture")
     args = parser.parse_args()
 
     result = measure()
+    if args.stream:
+        stream = measure_stream()
+        if stream is None:
+            print("ffmpeg not found; skipping stream benchmark")
+        else:
+            result.update(stream)
     print(json.dumps(result, indent=2))
     if args.save_baseline:
         args.save_baseline.write_text(json.dumps(result, indent=2) + "\n")
