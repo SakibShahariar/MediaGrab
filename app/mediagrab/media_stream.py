@@ -11,7 +11,7 @@ from typing import Callable
 from urllib.parse import urlparse
 
 from mediagrab.checksum import ChecksumMismatchError, parse_expected_checksum, verify_file
-from mediagrab.downloader import DownloadError, DownloadProgress, filename_from_url, unique_output_path
+from mediagrab.downloader import DownloadError, DownloadProgress, filename_from_url, safe_output_filename, unique_output_path
 
 ProgressCallback = Callable[[DownloadProgress], None]
 _OUTPUT_FORMATS = {"mkv": "matroska", "mp4": "mp4"}
@@ -100,6 +100,7 @@ class MediaStreamTask:
         expected_checksum: str | None = None,
         output_format: str = "mkv",
         dash_video_stream_index: int | None = None,
+        filename: str | None = None,
     ) -> None:
         _validate_http_url(url)
         if output_format not in _OUTPUT_FORMATS:
@@ -118,6 +119,7 @@ class MediaStreamTask:
             parse_expected_checksum(expected_checksum)
         self.expected_checksum = expected_checksum
         self.output_format = output_format
+        self.filename = safe_output_filename(filename) if filename else None
         self.dash_video_stream_index = dash_video_stream_index
         self.ffmpeg_path = ffmpeg_path or shutil.which("ffmpeg")
         self._cancel = threading.Event()
@@ -148,6 +150,8 @@ class MediaStreamTask:
         self.destination.mkdir(parents=True, exist_ok=True)
         original = filename_from_url(self.url)
         stem = Path(original).stem or "media"
+        if self.filename:
+            stem = Path(self.filename).stem or "media"
         target = unique_output_path(self.destination, f"{stem}.{self.output_format}")
         temporary = self.destination / f".{target.stem}.mediagrab-part.{self.output_format}"
         if temporary.exists():

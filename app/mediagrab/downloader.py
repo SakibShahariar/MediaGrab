@@ -47,6 +47,13 @@ class DownloadPaused(DownloadError):
     """Raised when a direct download is paused without discarding its partial data."""
 
 
+def safe_output_filename(value: str) -> str:
+    """Sanitize a browser-provided title for use as an output filename."""
+    cleaned = re.sub(r"[\x00-\x1f/\\]+", "", value).strip().strip(".")
+    cleaned = re.sub(r"\s+", " ", cleaned)
+    return cleaned[:180] or "download"
+
+
 def filename_from_url(url: str) -> str:
     """Choose a conservative filename from a URL, with a safe fallback."""
     parsed = urlparse(url)
@@ -94,6 +101,7 @@ class DownloadTask:
         user_agent: str = "MediaGrab/0.1",
         expected_checksum: str | None = None,
         max_bytes_per_second: int = 0,
+        filename: str | None = None,
     ) -> None:
         try:
             parsed = urlparse(url)
@@ -117,6 +125,7 @@ class DownloadTask:
         self.chunk_size = chunk_size
         self.user_agent = user_agent
         self.max_bytes_per_second = max_bytes_per_second
+        self.filename = safe_output_filename(filename) if filename else None
         if expected_checksum is not None:
             parse_expected_checksum(expected_checksum)
         self.expected_checksum = expected_checksum
@@ -162,6 +171,9 @@ class DownloadTask:
 
         self.destination.mkdir(parents=True, exist_ok=True)
         filename = filename_from_url(self.url)
+        if self.filename:
+            suffix = Path(filename).suffix
+            filename = self.filename + suffix if suffix and not self.filename.lower().endswith(suffix.lower()) else self.filename
         target = unique_output_path(self.destination, filename)
         partial = self.destination / f"{target.name}.part"
         metadata = partial.with_name(f"{partial.name}.json")

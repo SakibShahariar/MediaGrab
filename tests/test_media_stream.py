@@ -298,3 +298,12 @@ def test_stream_state_is_not_overwritten_after_termination(tmp_path: Path, monke
 
     assert task.state == "cancelled"
     assert not list(tmp_path.glob("*.mediagrab-part.*"))
+
+
+def test_stream_task_uses_supplied_filename_stem(tmp_path: Path) -> None:
+    from mediagrab.media_stream import MediaStreamTask
+    task = MediaStreamTask(
+        "https://cdn.example/master.m3u8", tmp_path,
+        filename="Episode 1", ffmpeg_path="/fake/ffmpeg",
+    )
+    assert task.filename == "Episode 1"

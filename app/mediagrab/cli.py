@@ -8,14 +8,14 @@ from __future__ import annotations
 from mediagrab.url_utils import is_valid_http_url
 
 _USAGE = (
-    "Usage: mediagrab [--help] | [--add-url|--add-candidate HTTP(S)_URL] | "
+    "Usage: mediagrab [--help] | [--add-url|--add-candidate HTTP(S)_URL [TITLE]] | "
     "[--list|--status] | [--pause|--resume|--retry|--cancel QUEUE_ID]"
 )
 
 HELP_TEXT = """MediaGrab command-line options:
   --help, -h                 Show this help
-  --add-url URL              Add a direct HTTP(S) download
-  --add-candidate URL        Add a media candidate for review
+  --add-url URL [TITLE]      Add a direct HTTP(S) download
+  --add-candidate URL [TITLE] Add a media candidate for review
   --list                     Print queue entries as JSON
   --status                   Print queue counts as JSON
   --pause ID                 Pause a direct download
@@ -25,32 +25,42 @@ HELP_TEXT = """MediaGrab command-line options:
 """
 
 
-def parse_command(args: list[str]) -> tuple[str, str | None]:
-    """Parse one supported CLI operation and validate its argument."""
-    if not args:
-        return "activate", None
-    if len(args) == 1 and args[0] in {"--help", "-h"}:
-        return "help", None
-    if len(args) == 1 and args[0] in {"--list", "--status"}:
-        return args[0][2:], None
-    if len(args) != 2:
-        raise ValueError(_USAGE)
+def _clean_title(value: str) -> str | None:
+    """Accept an optional display filename; reject control chars and paths."""
+    if not isinstance(value, str):
+        raise ValueError("TITLE must be a string")
+    if len(value) > 200 or any(ord(char) < 32 for char in value):
+        raise ValueError("TITLE must be at most 200 characters without control characters")
+    if "/" in value or "\\" in value:
+        raise ValueError("TITLE must not contain path separators")
+    cleaned = value.strip()
+    return cleaned or None
 
-    option, value = args
-    if option in {"--add-url", "--add-candidate"}:
-        if not is_valid_http_url(value):
+
+def parse_command(args: list[str]) -> tuple[str, str | None, str | None]:
+    """Parse one supported CLI operation: (action, argument, optional title)."""
+    if not args:
+        return "activate", None, None
+    if len(args) == 1 and args[0] in {"--help", "-h"}:
+        return "help", None, None
+    if len(args) == 1 and args[0] in {"--list", "--status"}:
+        return args[0][2:], None, None
+
+    if len(args) in {2, 3} and args[0] in {"--add-url", "--add-candidate"}:
+        if not is_valid_http_url(args[1]):
             raise ValueError(
                 "MediaGrab accepts only valid credential-free HTTP(S) URLs."
             )
-        return option[2:], value
+        title = _clean_title(args[2]) if len(args) == 3 else None
+        return args[0][2:], args[1], title
 
-    if option in {"--pause", "--resume", "--retry", "--cancel"}:
+    if len(args) == 2 and args[0] in {"--pause", "--resume", "--retry", "--cancel"}:
         try:
-            queue_id = int(value)
+            queue_id = int(args[1])
         except ValueError as exc:
             raise ValueError("Queue ID must be a positive integer.") from exc
         if queue_id < 1:
             raise ValueError("Queue ID must be a positive integer.")
-        return option[2:], str(queue_id)
+        return args[0][2:], str(queue_id), None
 
     raise ValueError(_USAGE)

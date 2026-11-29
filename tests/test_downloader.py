@@ -838,3 +838,13 @@ def test_download_rate_limit_throttles_transfer(server: str, tmp_path: Path) -> 
 def test_download_rate_limit_rejects_invalid_values(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="max_bytes_per_second"):
         DownloadTask("https://example.test/a.bin", tmp_path, max_bytes_per_second=-1)
+
+
+def test_supplied_filename_is_sanitized_and_used(tmp_path: Path, server: str) -> None:
+    from mediagrab.downloader import safe_output_filename
+    assert safe_output_filename("../evil/name") == "evilname"
+    path = DownloadTask(
+        f"{server}/payload.bin", tmp_path,
+        filename="My Video:v2",
+    ).run()
+    assert path.name == "My Video:v2.bin"

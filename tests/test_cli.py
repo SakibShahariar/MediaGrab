@@ -10,17 +10,17 @@ from mediagrab.cli import parse_command
 @pytest.mark.parametrize(
     ("args", "expected"),
     [
-        ([], ("activate", None)),
-        (["--help"], ("help", None)),
-        (["-h"], ("help", None)),
-        (["--list"], ("list", None)),
-        (["--status"], ("status", None)),
-        (["--add-url", "https://example.test/video.mp4"], ("add-url", "https://example.test/video.mp4")),
-        (["--add-candidate", "http://example.test/master.m3u8"], ("add-candidate", "http://example.test/master.m3u8")),
-        (["--pause", "2"], ("pause", "2")),
-        (["--resume", "3"], ("resume", "3")),
-        (["--retry", "4"], ("retry", "4")),
-        (["--cancel", "5"], ("cancel", "5")),
+        ([], ("activate", None, None)),
+        (["--help"], ("help", None, None)),
+        (["-h"], ("help", None, None)),
+        (["--list"], ("list", None, None)),
+        (["--status"], ("status", None, None)),
+        (["--add-url", "https://example.test/video.mp4"], ("add-url", "https://example.test/video.mp4", None)),
+        (["--add-candidate", "http://example.test/master.m3u8"], ("add-candidate", "http://example.test/master.m3u8", None)),
+        (["--pause", "2"], ("pause", "2", None)),
+        (["--resume", "3"], ("resume", "3", None)),
+        (["--retry", "4"], ("retry", "4", None)),
+        (["--cancel", "5"], ("cancel", "5", None)),
     ],
 )
 def test_parse_supported_commands(args, expected) -> None:
@@ -70,7 +70,7 @@ def test_command_line_output_uses_print_literal_with_real_newline() -> None:
     from mediagrab.main import MediaGrabApplication
 
     class FakeApp:
-        def _execute_external_command(self, action: str, argument: str | None = None) -> str:
+        def _execute_external_command(self, action: str, argument: str | None = None, title: str | None = None) -> str:
             return "help text"
 
     class FakeCommandLine:
@@ -93,3 +93,15 @@ def test_command_line_output_uses_print_literal_with_real_newline() -> None:
     assert MediaGrabApplication._on_command_line(FakeApp(), object(), error_line) == 2
     assert len(error_line.output) == 1
     assert error_line.output[0].endswith("\n")
+
+
+def test_parse_add_url_with_title() -> None:
+    assert parse_command(["--add-url", "https://example.test/a.mp4", "My Video"]) == (
+        "add-url", "https://example.test/a.mp4", "My Video"
+    )
+
+
+def test_parse_rejects_unsafe_titles() -> None:
+    for title in ("../etc/passwd", "a/b", "x\ny", "x" * 201):
+        with pytest.raises(ValueError):
+            parse_command(["--add-url", "https://example.test/a.mp4", title])

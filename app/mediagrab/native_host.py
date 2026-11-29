@@ -107,9 +107,20 @@ def handle_message(message: object, *, executable: str = "mediagrab") -> dict[st
     url = validate_message(message)
     message_type = message.get("type") if isinstance(message, dict) else None
     argument = "--add-candidate" if message_type == "add-candidate" else "--add-url"
+    title = message.get("title") if isinstance(message, dict) else None
+    command = [executable, argument, url]
+    if title is not None:
+        if (
+            not isinstance(title, str) or len(title) > 200
+            or any(ord(char) < 32 for char in title)
+            or "/" in title or "\\" in title
+        ):
+            raise ProtocolError("title must be a safe string of at most 200 characters")
+        if title.strip():
+            command.append(title.strip())
     try:
         result = subprocess.run(
-            [executable, argument, url],
+            command,
             check=False,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,

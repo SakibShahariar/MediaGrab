@@ -15,7 +15,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
-from mediagrab.downloader import DownloadError, DownloadPaused, DownloadProgress, DownloadTask, filename_from_url
+from mediagrab.downloader import DownloadError, DownloadPaused, DownloadProgress, DownloadTask, filename_from_url, safe_output_filename
 from mediagrab.formatting import format_eta, format_queue_summary
 from mediagrab.media_inspector import ManifestInspection, inspect_manifest, format_dash_representation_label
 from mediagrab.capture import MediaKind, HLSVariant, classify_media
@@ -90,9 +90,10 @@ def format_size(value: int) -> str:
 class DownloadRow(Adw.ActionRow):
     """One queue item, including progress, cancellation, and retry controls."""
 
-    def __init__(self, window: "MediaGrabWindow", url: str, task: DownloadTask, *, audio_url: str | None = None, subtitle_url: str | None = None, expected_checksum: str | None = None, replacement_target: str | None = None, replacement_signature: dict[str, int] | None = None) -> None:
+    def __init__(self, window: "MediaGrabWindow", url: str, task: DownloadTask, *, audio_url: str | None = None, subtitle_url: str | None = None, expected_checksum: str | None = None, replacement_target: str | None = None, replacement_signature: dict[str, int] | None = None, filename: str | None = None) -> None:
         parsed = urlparse(url)
-        title = parsed.path.rsplit("/", 1)[-1] or parsed.netloc or url
+        self.filename = safe_output_filename(filename) if filename else None
+        title = self.filename or parsed.path.rsplit("/", 1)[-1] or parsed.netloc or url
         super().__init__(title=title, subtitle=redact_url(url))
         self.window = window
         self.url = url
@@ -951,7 +952,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         for entry in load_queue():
             url = entry["url"]
             try:
-                task = create_download_task(url, self.download_directory, audio_url=entry.get("audio_url"), subtitle_url=entry.get("subtitle_url"), expected_checksum=entry.get("expected_checksum"), output_format=entry.get("output_format", "mkv"), dash_video_stream_index=entry.get("dash_video_stream_index"), max_bytes_per_second=_rate_limit_bytes_per_second())
+                task = create_download_task(url, self.download_directory, audio_url=entry.get("audio_url"), subtitle_url=entry.get("subtitle_url"), expected_checksum=entry.get("expected_checksum"), output_format=entry.get("output_format", "mkv"), dash_video_stream_index=entry.get("dash_video_stream_index"), max_bytes_per_second=_rate_limit_bytes_per_second(), filename=entry.get("filename"))
             except ValueError:
                 continue
             row = DownloadRow(
@@ -961,6 +962,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 expected_checksum=entry.get("expected_checksum"),
                 replacement_target=entry.get("replacement_target"),
                 replacement_signature=entry.get("replacement_signature"),
+                filename=entry.get("filename"),
             )
             is_candidate = entry.get("candidate") is True
             row.finish("Detected" if is_candidate else "Interrupted")
@@ -1028,6 +1030,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 **({"subtitle_url": row.subtitle_url} if row.subtitle_url else {}),
                 **({"expected_checksum": row.expected_checksum} if row.expected_checksum else {}),
                 **({"output_format": row.output_format} if row.output_format else {}),
+                **({"filename": row.filename} if row.filename else {}),
                 **({"dash_video_stream_index": row.dash_video_stream_index} if row.dash_video_stream_index is not None else {}),
             }
             if state == "Detected":
@@ -1390,7 +1393,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         codecs = " · " + variant.codecs if variant.codecs else ""
         return resolution + bitrate + codecs
 
-    def add_candidate_url(self, url: str) -> bool:
+    def add_candidate_url(self, url: str, *, filename: str | None = None) -> bool:
         """Add a browser-detected URL to the review inbox without starting it."""
         if not is_valid_http_url(url):
             self.toast_overlay.add_toast(Adw.Toast.new("Enter a valid credential-free HTTP(S) URL."))
@@ -1399,11 +1402,11 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             self.toast_overlay.add_toast(Adw.Toast.new("This media candidate is already waiting for review."))
             return True
         try:
-            task = create_download_task(url, self.download_directory, max_bytes_per_second=_rate_limit_bytes_per_second())
+            task = create_download_task(url, self.download_directory, max_bytes_per_second=_rate_limit_bytes_per_second(), filename=filename)
         except ValueError as exc:
             self.toast_overlay.add_toast(Adw.Toast.new(str(exc)))
             return False
-        row = DownloadRow(self, url, task)
+        row = DownloadRow(self, url, task, filename=filename)
         row.finish("Detected")
         self._rows.append(row)
         self.list_box.append(row)
@@ -1483,6 +1486,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self, url: str, *, audio_url: str | None = None,
         subtitle_url: str | None = None, expected_checksum: str | None = None,
         output_format: str = "mkv", dash_video_stream_index: int | None = None,
+        filename: str | None = None,
     ) -> bool:
         """Validate and enqueue a URL from either the UI or browser bridge."""
         if not is_valid_http_url(url):
@@ -1500,7 +1504,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             )
             return False
         try:
-            task = create_download_task(url, self.download_directory, audio_url=audio_url, subtitle_url=subtitle_url, expected_checksum=expected_checksum, output_format=output_format, dash_video_stream_index=dash_video_stream_index, max_bytes_per_second=_rate_limit_bytes_per_second())
+            task = create_download_task(url, self.download_directory, audio_url=audio_url, subtitle_url=subtitle_url, expected_checksum=expected_checksum, output_format=output_format, dash_video_stream_index=dash_video_stream_index, max_bytes_per_second=_rate_limit_bytes_per_second(), filename=filename)
         except ValueError as exc:
             self.toast_overlay.add_toast(Adw.Toast.new(str(exc)))
             return False
@@ -1529,6 +1533,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     audio_url=audio_url,
                     subtitle_url=subtitle_url,
                     expected_checksum=expected_checksum,
+                    filename=filename,
                 )
                 return True
             self._show_completed_duplicate_dialog(
@@ -1536,6 +1541,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 audio_url=audio_url,
                 subtitle_url=subtitle_url,
                 expected_checksum=expected_checksum,
+                filename=filename,
             )
             return True
 
@@ -1544,6 +1550,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             audio_url=audio_url,
             subtitle_url=subtitle_url,
             expected_checksum=expected_checksum,
+            filename=filename,
         )
         return True
 
@@ -1557,6 +1564,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         audio_url: str | None = None,
         subtitle_url: str | None = None,
         expected_checksum: str | None = None,
+        filename: str | None = None,
     ) -> None:
         """Ask before downloading when history points to an unchanged completed file."""
         # Replacement is offered only for a file whose current size still
@@ -1619,6 +1627,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     audio_url=audio_url,
                     subtitle_url=subtitle_url,
                     expected_checksum=expected_checksum,
+                    filename=filename,
                 )
             elif response == "replace" and replacement_target and replacement_signature:
                 self._queue_new_download(
@@ -1628,6 +1637,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     expected_checksum=expected_checksum,
                     replacement_target=replacement_target,
                     replacement_signature=replacement_signature,
+                    filename=filename,
                 )
             elif response == "skip":
                 if remember_choice.get_active():
@@ -1651,6 +1661,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         expected_checksum: str | None = None,
         replacement_target: str | None = None,
         replacement_signature: dict[str, int] | None = None,
+        filename: str | None = None,
     ) -> None:
         row = DownloadRow(
             self, url, task,
@@ -1659,6 +1670,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             expected_checksum=expected_checksum,
             replacement_target=replacement_target,
             replacement_signature=replacement_signature,
+            filename=filename,
         )
         self._rows.append(row)
         self.list_box.append(row)
@@ -1928,7 +1940,7 @@ class MediaGrabApplication(Adw.Application):
         except (GLib.Error, RuntimeError, ValueError) as exc:
             _LOG.warning("Could not export the public D-Bus API: %s", exc)
 
-    def _execute_external_command(self, action: str, argument: str | None = None) -> str:
+    def _execute_external_command(self, action: str, argument: str | None = None, title: str | None = None) -> str:
         """Execute one validated CLI/D-Bus operation through the same queue path."""
         if action == "help":
             return HELP_TEXT.rstrip()
@@ -1962,9 +1974,9 @@ class MediaGrabApplication(Adw.Application):
             if argument is None:
                 raise ValueError("A URL argument is required.")
             accepted = (
-                window.add_candidate_url(argument)
+                window.add_candidate_url(argument, filename=title)
                 if action == "add-candidate"
-                else window.add_download_url(argument)
+                else window.add_download_url(argument, filename=title)
             )
             if not accepted:
                 raise ValueError("The URL was rejected or is already queued.")
@@ -2004,8 +2016,8 @@ class MediaGrabApplication(Adw.Application):
     def _on_command_line(self, _app: Adw.Application, command_line: Gio.ApplicationCommandLine) -> int:
         args = command_line.get_arguments()[1:]
         try:
-            action, argument = parse_command(args)
-            result = self._execute_external_command(action, argument)
+            action, argument, title = parse_command(args)
+            result = self._execute_external_command(action, argument, title)
         except (ValueError, LookupError, RuntimeError) as exc:
             command_line.print_literal(f"{exc}\n")
             return 2

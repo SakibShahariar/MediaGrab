@@ -47,7 +47,7 @@ function sendNativeMessage(message) {
 }
 
 function sendNative(url, type = "add-candidate") {
-  return sendNativeMessage({version: 1, type, url});
+  return sendNativeMessage({version: 1, type, url, title: pageMeta.title || undefined});
 }
 
 async function refreshQueueStatus() {
@@ -260,7 +260,8 @@ async function showObservedCandidates() {
   try {
     const [tab] = await api.tabs.query({active: true, currentWindow: true});
     if (!tab || typeof tab.id !== "number") return;
-    const observed = await getObservedCandidates(tab.id);
+    const [observed, meta] = await Promise.all([getObservedCandidates(tab.id), readPageMeta(tab.id)]);
+    pageMeta = meta || {title: "", thumbnail: ""};
     if (!observed.length) return;
     for (const item of observed) {
       const kind = item.kind || classify(item.url);

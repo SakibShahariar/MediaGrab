@@ -19,6 +19,7 @@ def create_download_task(
     output_format: str = "mkv",
     dash_video_stream_index: int | None = None,
     max_bytes_per_second: int = 0,
+    filename: str | None = None,
 ):
     """Create a transfer task, preserving explicitly selected alternate tracks."""
     parsed = urlparse(url)
@@ -26,28 +27,18 @@ def create_download_task(
         raise ValueError("URLs with embedded credentials are not accepted")
     kind = classify_media(url)
     if kind in {MediaKind.HLS, MediaKind.DASH} or audio_url or subtitle_url:
-        if audio_url or subtitle_url:
-            if expected_checksum is None:
-                return MediaStreamTask(
-                    url, destination, audio_url=audio_url, subtitle_url=subtitle_url,
-                    output_format=output_format,
-                    dash_video_stream_index=dash_video_stream_index,
-                )
-            return MediaStreamTask(
-                url, destination, audio_url=audio_url, subtitle_url=subtitle_url,
-                expected_checksum=expected_checksum, output_format=output_format,
-                dash_video_stream_index=dash_video_stream_index,
-            )
-        if expected_checksum is None:
-            return MediaStreamTask(url, destination, output_format=output_format, dash_video_stream_index=dash_video_stream_index)
         return MediaStreamTask(
-            url, destination, expected_checksum=expected_checksum,
+            url, destination,
+            audio_url=audio_url,
+            subtitle_url=subtitle_url,
+            expected_checksum=expected_checksum,
             output_format=output_format,
             dash_video_stream_index=dash_video_stream_index,
+            filename=filename,
         )
-    if expected_checksum is None:
-        return DownloadTask(url, destination, max_bytes_per_second=max_bytes_per_second)
     return DownloadTask(
-        url, destination, expected_checksum=expected_checksum,
+        url, destination,
+        expected_checksum=expected_checksum,
         max_bytes_per_second=max_bytes_per_second,
+        filename=filename,
     )
