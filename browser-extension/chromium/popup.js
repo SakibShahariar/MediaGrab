@@ -75,11 +75,35 @@ function formatChip(url, kind) {
   return kind.split(" ")[0].toUpperCase();
 }
 
+function languageLabel(code) {
+  const names = {en: "English", es: "Spanish", fr: "French", de: "German", it: "Italian",
+    pt: "Portuguese", ja: "Japanese", ko: "Korean", zh: "Chinese", ru: "Russian", ar: "Arabic", hi: "Hindi"};
+  return names[code.toLowerCase()] || code.toUpperCase();
+}
+
 function candidateTitle(url, kind) {
-  if (pageMeta.title) return pageMeta.title;
   const parsed = new URL(url);
-  const leaf = decodeURIComponent(parsed.pathname.split("/").filter(Boolean).pop() || "");
-  return leaf.replace(/[_-]+/g, " ").replace(/\.[a-z0-9]+$/i, "").trim() || parsed.host;
+  const leaf = decodeURIComponent(parsed.pathname.split("/").filter(Boolean).pop() || parsed.host);
+  if (/\.[a-z]{2,3}\.(?:srt|vtt|ass|ssa)$/i.test(leaf)) {
+    const language = leaf.match(/\.([a-z]{2,3})\.[^.]+$/i)[1];
+    return languageLabel(language) + " subtitles";
+  }
+  const stem = leaf
+    .replace(/\.[a-z0-9]+$/i, "")
+    .replace(/\.v\d+(?:_index)?/i, "")
+    .replace(/_(?:index|master|playlist|video)$/i, "")
+    .replace(/[_-]+/g, " ")
+    .trim();
+  if (stem && stem.length < 80 && !/^[0-9a-f]{16,}$/i.test(stem)) return stem;
+  if (kind.includes("HLS")) return "HLS stream";
+  if (kind.includes("DASH")) return "DASH stream";
+  if (kind.includes("Subtitle")) return "Subtitles";
+  return pageMeta.title || parsed.host;
+}
+
+function candidateContext(url) {
+  const parsed = new URL(url);
+  return [pageMeta.title, parsed.host].filter(Boolean).join(" · ") || parsed.host;
 }
 
 function readPageMeta(tabId) {
@@ -171,9 +195,13 @@ function addCandidate(url, item, tabId) {
   chip.textContent = chipText;
   title.append(chip);
 
+  const context = document.createElement("div");
+  context.className = "candidate-context";
+  context.textContent = candidateContext(url);
+
   const display = document.createElement("div");
   display.className = "url";
-  display.textContent = parsed.host + parsed.pathname;
+  display.textContent = parsed.host;
 
   function makeAction(type, label, doneLabel, className) {
     const button = document.createElement("button");
@@ -206,9 +234,9 @@ function addCandidate(url, item, tabId) {
     makeAction("add-candidate", "Review", "Sent", "review")
   );
 
-  body.append(title, display, actions);
+  body.append(title, context, display, actions);
   node.append(thumb, body);
-  node.dataset.search = (title.textContent + " " + item.kind + " " + parsed.host + " " + parsed.pathname).toLowerCase();
+  node.dataset.search = (title.textContent + " " + context.textContent + " " + item.kind + " " + parsed.pathname).toLowerCase();
   list.append(node);
 }
 

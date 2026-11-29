@@ -24,7 +24,8 @@ def test_popup_scan_is_user_triggered_and_redacts_secrets_in_display() -> None:
     source = (EXT / "chromium" / "popup.js").read_text(encoding="utf-8")
     assert 'scanButton.addEventListener("click"' in source
     assert "performance.getEntriesByType" in source
-    assert "parsed.host + parsed.pathname" in source
+    assert "display.textContent = parsed.host" in source
+    assert "parsed.pathname" in source
     assert 'type = "add-candidate"' in source
     assert "MAX_CANDIDATES = 40" in source
     assert "element.currentSrc" in source
@@ -76,11 +77,13 @@ def test_popup_has_compact_layout_and_automatic_detection() -> None:
     assert 'makeAction("add-url", "Download", "Downloading", "download")' in source
     assert 'makeAction("add-candidate", "Review", "Sent", "review")' in source
     assert "--accent" in css
+    assert "AccentColor" in css
     assert "webRequest.onHeadersReceived.addListener" not in source
     assert ".note" not in css
     assert "Review" in source
     assert "Sent" in source
-    assert "parsed.host + parsed.pathname" in source
+    assert "display.textContent = parsed.host" in source
+    assert "parsed.pathname" in source
 
 
 def test_firefox_and_chromium_background_observers_share_capture_contract() -> None:
@@ -133,6 +136,8 @@ def test_popup_shows_rich_candidate_cards_and_queue_status() -> None:
         assert ".candidate.card" in css
         assert ".format-chip" in css
         assert "function formatChip(" in js
+        assert "function languageLabel(" in js
+        assert "function candidateContext(" in js
         assert "function readPageMeta(" in js
         assert 'type: "get-status"' in js
         assert "document.title" in js
