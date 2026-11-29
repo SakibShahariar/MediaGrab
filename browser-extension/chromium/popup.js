@@ -175,31 +175,57 @@ function addCandidate(url, item, tabId) {
   display.className = "url";
   display.textContent = parsed.host + parsed.pathname;
 
-  const button = document.createElement("button");
-  button.className = "review";
-  button.textContent = "Review";
-  button.addEventListener("click", async () => {
-    button.disabled = true;
-    button.textContent = "Sending…";
-    try {
-      const response = await sendNative(url, "add-candidate");
-      if (!response || response.ok !== true) throw new Error((response && response.error) || "MediaGrab rejected the URL");
-      if (item.observed) removeObservedCandidate(tabId, url).catch((error) => {
-        console.error("MediaGrab candidate cleanup failed:", error.message);
-      });
-      button.textContent = "Sent";
-    } catch (error) {
-      button.disabled = false;
-      button.textContent = "Retry";
-      statusNode.textContent = "Handoff failed. Is MediaGrab running?";
-      console.error("MediaGrab handoff failed:", error.message);
-    }
-  });
+  function makeAction(type, label, doneLabel, className) {
+    const button = document.createElement("button");
+    button.className = className;
+    button.textContent = label;
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      button.textContent = "Sending…";
+      try {
+        const response = await sendNative(url, type);
+        if (!response || response.ok !== true) throw new Error((response && response.error) || "MediaGrab rejected the URL");
+        if (item.observed) removeObservedCandidate(tabId, url).catch((error) => {
+          console.error("MediaGrab candidate cleanup failed:", error.message);
+        });
+        button.textContent = doneLabel;
+      } catch (error) {
+        button.disabled = false;
+        button.textContent = "Retry";
+        statusNode.textContent = "Handoff failed. Is MediaGrab running?";
+        console.error("MediaGrab handoff failed:", error.message);
+      }
+    });
+    return button;
+  }
 
-  body.append(title, display, button);
+  const actions = document.createElement("div");
+  actions.className = "actions";
+  actions.append(
+    makeAction("add-url", "Download", "Downloading", "download"),
+    makeAction("add-candidate", "Review", "Sent", "review")
+  );
+
+  body.append(title, display, actions);
   node.append(thumb, body);
   node.dataset.search = (title.textContent + " " + item.kind + " " + parsed.host + " " + parsed.pathname).toLowerCase();
   list.append(node);
+}
+
+async function applyBrowserTheme() {
+  try {
+    if (!api.theme || !api.theme.getCurrent) return;
+    const current = await api.theme.getCurrent();
+    const colors = current && current.colors;
+    if (!colors) return;
+    const accent = colors.accent || colors.toolbar || colors.button_background;
+    if (accent) document.documentElement.style.setProperty("--accent", accent);
+    const accentText = colors.tab_background_text || colors.toolbar_text;
+    if (accentText) document.documentElement.style.setProperty("--accent-text", accentText);
+    if (colors.frame) document.documentElement.style.setProperty("--frame", colors.frame);
+  } catch (error) {
+    console.error("MediaGrab theme lookup failed:", error.message);
+  }
 }
 
 async function showObservedCandidates() {
@@ -253,6 +279,7 @@ scanButton.addEventListener("click", async () => {
   }
 });
 
+applyBrowserTheme().catch(() => {});
 showObservedCandidates().catch(() => {});
 refreshQueueStatus().catch(() => {});
 setInterval(() => { refreshQueueStatus().catch(() => {}); }, 5000);

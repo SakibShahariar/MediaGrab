@@ -1,12 +1,12 @@
-:root { color-scheme: light dark; font: 14px system-ui, sans-serif; }
+:root { color-scheme: light dark; font: 14px system-ui, sans-serif; --accent: #39734a; --accent-text: #ffffff; --frame: Canvas; }
 body { width: 340px; margin: 0; background: Canvas; color: CanvasText; }
 main { padding: 12px; }
 header { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; }
-.mark { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: #39734a; color: white; font-weight: 750; font-size: 17px; }
+.mark { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: var(--accent); color: var(--accent-text); font-weight: 750; font-size: 17px; }
 h1 { font-size: 14px; margin: 0; }
 #queue-status { margin: 2px 0 0; opacity: .7; font-size: 11px; }
 button { border: 1px solid color-mix(in srgb, CanvasText 18%, transparent); border-radius: 9px; padding: 8px 11px; cursor: pointer; color: inherit; background: Canvas; }
-button.primary { width: 100%; background: #39734a; color: white; border-color: transparent; font-weight: 650; }
+button.primary { width: 100%; background: var(--accent); color: var(--accent-text); border-color: transparent; font-weight: 650; }
 button:disabled { opacity: .55; cursor: default; }
 #status { font-size: 11px; opacity: .7; margin: 8px 0; }
 #candidate-filter { width: 100%; box-sizing: border-box; padding: 7px 9px; border-radius: 8px; border: 1px solid color-mix(in srgb, CanvasText 18%, transparent); background: Canvas; color: CanvasText; font: inherit; font-size: 12px; }
@@ -18,4 +18,7 @@ button:disabled { opacity: .55; cursor: default; }
 .candidate .title { font-weight: 650; font-size: 12px; line-height: 1.25; overflow-wrap: anywhere; display: flex; align-items: center; gap: 5px; }
 .format-chip { flex: 0 0 auto; font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 5px; background: color-mix(in srgb, #39734a 22%, Canvas); color: #39734a; }
 .candidate .url { font-size: 11px; opacity: .65; overflow-wrap: anywhere; margin-top: 2px; }
-.candidate button.review { font-size: 11px; padding: 4px 8px; margin-top: 5px; }
+.actions { display: flex; gap: 5px; margin-top: 5px; }
+.candidate button { font-size: 11px; padding: 4px 8px; }
+.candidate button.download { background: var(--accent); color: var(--accent-text); border-color: transparent; font-weight: 650; }
+.candidate button.review { opacity: .8; }

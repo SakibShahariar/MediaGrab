@@ -72,6 +72,10 @@ def test_popup_has_compact_layout_and_automatic_detection() -> None:
     assert "api.storage.session.get" in source
     assert "Detecting media as you browse." in html
     assert "showObservedCandidates()" in source
+    assert "applyBrowserTheme()" in source
+    assert 'makeAction("add-url", "Download", "Downloading", "download")' in source
+    assert 'makeAction("add-candidate", "Review", "Sent", "review")' in source
+    assert "--accent" in css
     assert "webRequest.onHeadersReceived.addListener" not in source
     assert ".note" not in css
     assert "Review" in source
@@ -132,4 +136,4 @@ def test_popup_shows_rich_candidate_cards_and_queue_status() -> None:
         assert "function readPageMeta(" in js
         assert 'type: "get-status"' in js
         assert "document.title" in js
-        assert 'class = "review"' in js or 'className = "review"' in js
+    
