@@ -132,3 +132,34 @@ def test_dash_video_stream_index_is_forwarded_with_and_without_checksum(tmp_path
     )
 
     assert created == [1, 2]
+
+
+def test_transport_stream_segments_are_remuxed_to_mp4(tmp_path: Path, monkeypatch) -> None:
+    created = []
+
+    class FakeStreamTask:
+        def __init__(self, url, destination, **kwargs):
+            created.append((url, kwargs.get("output_format")))
+
+    monkeypatch.setattr(task_factory, "MediaStreamTask", FakeStreamTask)
+    monkeypatch.setattr(task_factory, "classify_media", lambda _url: MediaKind.UNKNOWN)
+
+    task = task_factory.create_download_task("https://cdn.test/seg.ts", tmp_path)
+
+    assert isinstance(task, FakeStreamTask)
+    assert created == [("https://cdn.test/seg.ts", "mp4")]
+
+
+def test_transport_stream_explicit_container_is_respected(tmp_path: Path, monkeypatch) -> None:
+    created = []
+
+    class FakeStreamTask:
+        def __init__(self, url, destination, **kwargs):
+            created.append(kwargs.get("output_format"))
+
+    monkeypatch.setattr(task_factory, "MediaStreamTask", FakeStreamTask)
+    monkeypatch.setattr(task_factory, "classify_media", lambda _url: MediaKind.UNKNOWN)
+    task_factory.create_download_task(
+        "https://cdn.test/seg.ts", tmp_path, output_format="mkv"
+    )
+    assert created == ["mkv"]

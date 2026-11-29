@@ -958,7 +958,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         for entry in load_queue():
             url = entry["url"]
             try:
-                task = create_download_task(url, self.download_directory, audio_url=entry.get("audio_url"), subtitle_url=entry.get("subtitle_url"), expected_checksum=entry.get("expected_checksum"), output_format=entry.get("output_format", "mkv"), dash_video_stream_index=entry.get("dash_video_stream_index"), max_bytes_per_second=_rate_limit_bytes_per_second(), filename=entry.get("filename"))
+                task = create_download_task(url, self.download_directory, audio_url=entry.get("audio_url"), subtitle_url=entry.get("subtitle_url"), expected_checksum=entry.get("expected_checksum"), output_format=entry.get("output_format"), dash_video_stream_index=entry.get("dash_video_stream_index"), max_bytes_per_second=_rate_limit_bytes_per_second(), filename=entry.get("filename"))
             except ValueError:
                 continue
             row = DownloadRow(
@@ -1491,7 +1491,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
     def add_download_url(
         self, url: str, *, audio_url: str | None = None,
         subtitle_url: str | None = None, expected_checksum: str | None = None,
-        output_format: str = "mkv", dash_video_stream_index: int | None = None,
+        output_format: str | None = None, dash_video_stream_index: int | None = None,
         filename: str | None = None,
     ) -> bool:
         """Validate and enqueue a URL from either the UI or browser bridge."""

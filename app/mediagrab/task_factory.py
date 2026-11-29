@@ -16,7 +16,7 @@ def create_download_task(
     audio_url: str | None = None,
     subtitle_url: str | None = None,
     expected_checksum: str | None = None,
-    output_format: str = "mkv",
+    output_format: str | None = None,
     dash_video_stream_index: int | None = None,
     max_bytes_per_second: int = 0,
     filename: str | None = None,
@@ -26,13 +26,17 @@ def create_download_task(
     if parsed.username is not None or parsed.password is not None:
         raise ValueError("URLs with embedded credentials are not accepted")
     kind = classify_media(url)
-    if kind in {MediaKind.HLS, MediaKind.DASH} or audio_url or subtitle_url:
+    # Transport-stream segments are usually H.264/AAC and can be stream-copied
+    # into MP4. Route them through FFmpeg instead of saving raw .ts bytes.
+    is_transport_segment = parsed.path.lower().endswith(".ts")
+    resolved_format = output_format or ("mp4" if is_transport_segment else "mkv")
+    if kind in {MediaKind.HLS, MediaKind.DASH} or audio_url or subtitle_url or is_transport_segment:
         return MediaStreamTask(
             url, destination,
             audio_url=audio_url,
             subtitle_url=subtitle_url,
             expected_checksum=expected_checksum,
-            output_format=output_format,
+            output_format=resolved_format,
             dash_video_stream_index=dash_video_stream_index,
             filename=filename,
         )
