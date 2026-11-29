@@ -1,6 +1,6 @@
 /* Opt-in, non-blocking media response observation for the active browser session. */
 const api = browser;
-const HOST_NAME = "io.github.SakibShahariar.MediaGrab";
+const HOST_NAME = "io.github.sakibshahariar.mediagrab";
 const MENU_LINK = "mediagrab-send-link";
 const MENU_PAGE = "mediagrab-send-page";
 

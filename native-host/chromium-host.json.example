@@ -1,5 +1,5 @@
 {
-  "name": "io.github.SakibShahariar.MediaGrab",
+  "name": "io.github.sakibshahariar.mediagrab",
   "description": "MediaGrab browser-to-desktop handoff",
   "path": "/usr/bin/mediagrab-native-host",
   "type": "stdio",

@@ -1,6 +1,9 @@
 """Keep the shipped browser manifests aligned with the native host."""
 import json
+import re
 from pathlib import Path
+
+from mediagrab.native_host import HOST_NAME
 
 ROOT = Path(__file__).parents[1]
 
@@ -19,11 +22,31 @@ def test_chromium_manifest_uses_service_worker_and_native_messaging() -> None:
 
 
 def test_native_host_templates_use_matching_name_and_expected_allowlist() -> None:
-    firefox = json.loads((ROOT / "native-host/io.github.SakibShahariar.MediaGrab.json.example").read_text())
+    firefox = json.loads((ROOT / f"native-host/{HOST_NAME}.json.example").read_text())
     chromium = json.loads((ROOT / "native-host/chromium-host.json.example").read_text())
-    assert firefox["name"] == chromium["name"] == "io.github.SakibShahariar.MediaGrab"
+    assert firefox["name"] == chromium["name"] == HOST_NAME
     assert firefox["allowed_extensions"] == ["mediagrab@github.com"]
     assert "REPLACE_WITH_EXTENSION_ID" in chromium["allowed_origins"][0]
+
+
+def test_native_host_name_is_valid_for_chromium_browsers() -> None:
+    # Chromium docs: lower-case alphanumerics, underscores, and dots only;
+    # uppercase letters make sendNativeMessage fail before manifest lookup.
+    assert re.fullmatch(r"[a-z0-9_]+(\.[a-z0-9_]+)+", HOST_NAME)
+
+
+def test_all_extension_scripts_use_the_shared_host_name() -> None:
+    scripts = [
+        ROOT / "browser-extension/chromium/background.js",
+        ROOT / "browser-extension/chromium/popup.js",
+        ROOT / "browser-extension/firefox/background.js",
+        ROOT / "browser-extension/firefox/popup.js",
+        ROOT / "browser-extension/shared/background.js",
+    ]
+    for script in scripts:
+        text = script.read_text()
+        assert HOST_NAME in text, script
+        assert "io.github.SakibShahariar.MediaGrab" not in text, script
 
 
 

@@ -80,7 +80,7 @@ See [Browser Native Host Installer](browser-native-host-installer.md) for exact 
 ### Troubleshooting
 
 1. **The browser says the native host is missing.** Confirm `mediagrab-native-host` is installed with `command -v mediagrab-native-host`. If it is outside `PATH`, pass its absolute executable path using `--host-path /absolute/path/to/mediagrab-native-host`.
-2. **The browser cannot connect to the host.** Check that the registration file exists in the browser-specific directory listed in [the installer guide](browser-native-host-installer.md). Its `path` must point to an executable file, its `name` must be `io.github.SakibShahariar.MediaGrab`, and its allowed extension ID must match the ID shown by that browser.
+2. **The browser cannot connect to the host.** Check that the registration file exists in the browser-specific directory listed in [the installer guide](browser-native-host-installer.md). Its `path` must point to an executable file, its `name` must be `io.github.sakibshahariar.mediagrab` (lowercase, as required by Chromium-family browsers), and its allowed extension ID must match the ID shown by that browser.
 3. **You changed or reloaded the unpacked extension.** Recheck its extension ID and rerun the installer with the current ID. Do not reuse an ID copied from a different browser.
 4. **The extension still reports a connection error.** Restart the browser after registration changes. Inspect the extension's background/service-worker console for native-messaging errors; the host reserves stdout for protocol frames and writes diagnostics to stderr.
 5. **A URL is rejected.** Only valid HTTP(S) URLs without embedded credentials are accepted. A signed query string is allowed, but unsupported schemes such as `file:` and `javascript:` are not.

@@ -162,7 +162,7 @@ for (const browserName of ["firefox", "chromium"]) {
     }, {incognito: true});
     await settle();
     assert.equal(h.sentMessages.length, 2, "private-window context-menu handoff is allowed when the browser runs the extension there");
-    assert.equal(h.sentMessages[0].host, "io.github.SakibShahariar.MediaGrab");
+    assert.equal(h.sentMessages[0].host, "io.github.sakibshahariar.mediagrab");
     assert.equal(h.sentMessages[0].message.type, "add-url");
     assert.equal(h.sentMessages[0].message.url, "https://media.example.test/file.mp4?sig=private");
     assert.equal(h.sentMessages[1].message.url, "https://media.example.test/private.mp4");

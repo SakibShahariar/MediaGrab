@@ -14,7 +14,7 @@ function sendUrl(url) {
   if (typeof url !== "string" || !/^https?:\/\//i.test(url)) {
     return Promise.reject(new Error("Only HTTP(S) links can be sent to MediaGrab."));
   }
-  return api.runtime.sendNativeMessage("io.github.SakibShahariar.MediaGrab", {
+  return api.runtime.sendNativeMessage("io.github.sakibshahariar.mediagrab", {
     version: 1,
     type: "add-url",
     url

@@ -15,7 +15,8 @@ from urllib.parse import urlsplit
 
 PROTOCOL_VERSION = 1
 MAX_MESSAGE_BYTES = 1024 * 1024
-HOST_NAME = "io.github.SakibShahariar.MediaGrab"
+# Chromium-family browsers require native host names to be lowercase.
+HOST_NAME = "io.github.sakibshahariar.mediagrab"
 
 
 class ProtocolError(ValueError):

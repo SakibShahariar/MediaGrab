@@ -1,6 +1,6 @@
 /* User-triggered page scan plus optional per-session network response detection. */
 const api = typeof browser !== "undefined" ? browser : chrome;
-const HOST_NAME = "io.github.SakibShahariar.MediaGrab";
+const HOST_NAME = "io.github.sakibshahariar.mediagrab";
 const STORAGE_KEY = "mediagrabDetectedCandidates";
 const OPTIONAL_ORIGINS = ["*://*/*"];
 const scanButton = document.getElementById("scan");
