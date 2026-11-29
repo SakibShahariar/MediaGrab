@@ -68,7 +68,9 @@ def build_ffmpeg_command(
     if dash_video_stream_index is not None:
         command.extend(["-map", "0:" + str(dash_video_stream_index), "-map", "0:a?", "-map", "0:s?"])
     elif audio_index is None and subtitle_index is None:
-        command.extend(["-map", "0"])
+        # Real-world manifests can expose data streams alongside A/V. Mapping
+        # all of input 0 makes the Matroska/MP4 muxer fail on those streams.
+        command.extend(["-map", "0:v?", "-map", "0:a?", "-map", "0:s?"])
     else:
         command.extend(["-map", "0:v?"])
         if audio_index is None:

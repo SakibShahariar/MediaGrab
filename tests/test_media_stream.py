@@ -143,6 +143,17 @@ def test_build_command_maps_selected_audio_and_subtitles_to_mkv():
     assert command[-1] == "/tmp/out.mkv"
 
 
+def test_build_command_maps_only_av_streams_from_single_input():
+    from mediagrab.media_stream import build_ffmpeg_command
+
+    command = build_ffmpeg_command(
+        "/fake/ffmpeg", "https://cdn.example/master.m3u8", "/tmp/out.mkv",
+    )
+    maps = [command[i + 1] for i, value in enumerate(command[:-1]) if value == "-map"]
+    assert maps == ["0:v?", "0:a?", "0:s?"]
+    assert "0" not in maps
+
+
 def test_build_command_rejects_credentials_in_selected_tracks():
     from mediagrab.media_stream import build_ffmpeg_command
 
