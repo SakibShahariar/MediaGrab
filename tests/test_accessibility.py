@@ -70,3 +70,4 @@ def test_media_choices_dialog_uses_large_content_area() -> None:
     assert "dialog.set_content_height(height)" in source
     assert "width=760" in source
     assert "height=620" in source
+    assert "width=760, height=560" in source

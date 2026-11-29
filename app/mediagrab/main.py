@@ -1658,7 +1658,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 self.toast_overlay.add_toast(Adw.Toast.new("Duplicate download skipped."))
 
         self._present_form_dialog(
-            "Possible duplicate download", responses, content, response_cb, width=520
+            "Possible duplicate download", responses, content, response_cb, width=760, height=560
         )
 
     def _queue_new_download(
