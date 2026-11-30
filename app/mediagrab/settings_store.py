@@ -16,6 +16,7 @@ MAX_RATE_LIMIT_KBPS = 1_000_000
 DEFAULT_CONNECTIONS = 1
 MAX_CONNECTIONS = 16
 DEFAULT_PROXY_URL = ""
+DEFAULT_AUTO_BACKUP = False
 
 
 def _validated_bindings(value: object) -> dict[str, str]:
@@ -110,6 +111,9 @@ def load_settings(path: str | Path | None = None) -> dict[str, str | int]:
     if isinstance(connections, bool) or not isinstance(connections, int) or not 1 <= connections <= MAX_CONNECTIONS:
         connections = DEFAULT_CONNECTIONS
     proxy = _validated_proxy(raw.get("proxy_url", DEFAULT_PROXY_URL))
+    auto_backup = raw.get("automatic_backups", DEFAULT_AUTO_BACKUP)
+    if not isinstance(auto_backup, bool):
+        auto_backup = DEFAULT_AUTO_BACKUP
     return {
         "download_directory": str(candidate),
         "diagnostics_level": diagnostics_level.upper(),
@@ -119,6 +123,7 @@ def load_settings(path: str | Path | None = None) -> dict[str, str | int]:
         "connections_per_download": connections,
         "proxy_url": proxy,
         "key_bindings": _validated_bindings(raw.get("key_bindings")),
+        "automatic_backups": auto_backup,
     }
 
 
@@ -162,6 +167,11 @@ def save_settings(settings: dict[str, str | int], path: str | Path | None = None
         raise ValueError(f"connections_per_download must be between 1 and {MAX_CONNECTIONS}")
     settings_path = Path(path) if path is not None else default_settings_path()
     settings_path.parent.mkdir(parents=True, exist_ok=True)
+    auto_backup = settings.get("automatic_backups", DEFAULT_AUTO_BACKUP)
+    if not isinstance(auto_backup, bool):
+        raise ValueError("automatic_backups must be a boolean")
+    if auto_backup and settings_path.is_file():
+        _backup_settings_file(settings_path)
     payload = json.dumps({
         "download_directory": str(directory),
         "diagnostics_level": diagnostics_level.upper(),
@@ -171,6 +181,7 @@ def save_settings(settings: dict[str, str | int], path: str | Path | None = None
         "connections_per_download": connections,
         "proxy_url": _validated_proxy(settings.get("proxy_url", DEFAULT_PROXY_URL)),
         "key_bindings": _validated_bindings(settings.get("key_bindings")),
+        "automatic_backups": auto_backup,
     }, indent=2) + "\n"
     fd, temporary_name = tempfile.mkstemp(
         prefix=f".{settings_path.name}.", suffix=".tmp", dir=settings_path.parent
@@ -232,6 +243,9 @@ def _validated_settings(settings: dict[str, Any]) -> dict[str, str | int | bool]
     connections = settings.get("connections_per_download", DEFAULT_CONNECTIONS)
     if isinstance(connections, bool) or not isinstance(connections, int) or not 1 <= connections <= MAX_CONNECTIONS:
         raise ValueError(f"connections_per_download must be between 1 and {MAX_CONNECTIONS}")
+    auto_backup = settings.get("automatic_backups", DEFAULT_AUTO_BACKUP)
+    if not isinstance(auto_backup, bool):
+        raise ValueError("automatic_backups must be a boolean")
     return {
         "download_directory": str(directory),
         "diagnostics_level": diagnostics_level.upper(),
@@ -241,6 +255,7 @@ def _validated_settings(settings: dict[str, Any]) -> dict[str, str | int | bool]
         "connections_per_download": connections,
         "proxy_url": _validated_proxy(settings.get("proxy_url", DEFAULT_PROXY_URL)),
         "key_bindings": _validated_bindings(settings.get("key_bindings")),
+        "automatic_backups": auto_backup,
     }
 
 

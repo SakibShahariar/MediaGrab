@@ -910,6 +910,14 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         backup = Adw.PreferencesGroup(
             title="Backup", description="Export or restore local MediaGrab settings."
         )
+        self.auto_backup_row = Adw.SwitchRow(
+            title="Automatic local backups",
+            subtitle="Keep settings.json.bak whenever preferences change",
+        )
+        set_accessible_label(self.auto_backup_row, "Automatic local backups")
+        self.auto_backup_row.set_active(bool(settings.get("automatic_backups", False)))
+        backup.add(self.auto_backup_row)
+
         self.include_queue_row = Adw.SwitchRow(
             title="Include unfinished downloads",
             subtitle="Export and import queue entries with schedules, mirrors, and categories",
@@ -962,6 +970,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     "download_rate_limit_kbps": rate_limit.get_value_as_int(),
                     "connections_per_download": connections_row.get_value_as_int(),
                     "proxy_url": proxy_row.get_text().strip(),
+                    "automatic_backups": self.auto_backup_row.get_active(),
                     "key_bindings": {
                         action: row.get_text().strip()
                         for action, row in binding_entries.items()
@@ -986,6 +995,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         rate_limit.connect("notify::value", save_current)
         connections_row.connect("notify::value", save_current)
         proxy_row.connect("notify::changed", save_current)
+        self.auto_backup_row.connect("notify::active", save_current)
         notifications.connect("notify::active", save_current)
         window.present()
 

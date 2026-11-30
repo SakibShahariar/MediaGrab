@@ -208,3 +208,10 @@ def test_progress_cli_action_is_wired() -> None:
     assert '"progress"' in main
     assert '"items"' in main
     assert '"--progress"' in host
+
+
+def test_automatic_backup_setting_is_wired() -> None:
+    from pathlib import Path
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert 'title="Automatic local backups"' in source
+    assert '"automatic_backups": self.auto_backup_row.get_active()' in source

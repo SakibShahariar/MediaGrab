@@ -22,6 +22,7 @@ def test_export_import_round_trip_supported_preferences(tmp_path: Path) -> None:
         "download_rate_limit_kbps": 256,
         "connections_per_download": 1,
         "proxy_url": "",
+        "automatic_backups": False,
         "key_bindings": {
             "add-download": "<Control>n",
             "focus-search": "<Control>f",
@@ -85,6 +86,7 @@ def test_invalid_exports_are_rejected_without_changing_existing_settings(
         "download_rate_limit_kbps": 0,
         "connections_per_download": 1,
         "proxy_url": "",
+        "automatic_backups": False,
         "key_bindings": {
             "add-download": "<Control>n",
             "focus-search": "<Control>f",
@@ -118,6 +120,7 @@ def test_import_creates_atomic_backup_of_previous_settings(tmp_path: Path) -> No
         "download_rate_limit_kbps": 0,
         "connections_per_download": 1,
         "proxy_url": "",
+        "automatic_backups": False,
         "key_bindings": {
             "add-download": "<Control>n",
             "focus-search": "<Control>f",
@@ -138,6 +141,7 @@ def test_import_creates_atomic_backup_of_previous_settings(tmp_path: Path) -> No
         "download_rate_limit_kbps": 0,
         "connections_per_download": 1,
         "proxy_url": "",
+        "automatic_backups": False,
         "key_bindings": {
             "add-download": "<Control>n",
             "focus-search": "<Control>f",
@@ -194,6 +198,7 @@ def test_restore_settings_backup_restores_previous_preferences(tmp_path: Path) -
         "download_rate_limit_kbps": 0,
         "connections_per_download": 1,
         "proxy_url": "",
+        "automatic_backups": False,
         "key_bindings": {
             "add-download": "<Control>n",
             "focus-search": "<Control>f",
@@ -214,6 +219,7 @@ def test_restore_settings_backup_restores_previous_preferences(tmp_path: Path) -
         "download_rate_limit_kbps": 0,
         "connections_per_download": 1,
         "proxy_url": "",
+        "automatic_backups": False,
         "key_bindings": {
             "add-download": "<Control>n",
             "focus-search": "<Control>f",

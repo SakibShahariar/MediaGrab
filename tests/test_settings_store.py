@@ -28,6 +28,7 @@ def test_save_and_load_settings_atomically(tmp_path: Path) -> None:
         "download_rate_limit_kbps": 0,
         "connections_per_download": 1,
         "proxy_url": "",
+        "automatic_backups": False,
         "key_bindings": {
             "add-download": "<Control>n",
             "focus-search": "<Control>f",
@@ -196,3 +197,12 @@ def test_custom_key_binding_is_persisted_and_validated(tmp_path: Path) -> None:
     assert load_settings(path)["key_bindings"]["add-download"] == "<Control><Alt>n"
     with pytest.raises(ValueError, match="accelerator"):
         save_settings({"download_directory": str(tmp_path), "key_bindings": {"add-download": "n"}}, path)
+
+
+def test_automatic_backup_is_written_before_save(tmp_path: Path) -> None:
+    path = tmp_path / "settings.json"
+    save_settings({"download_directory": str(tmp_path)}, path)
+    save_settings({"download_directory": str(tmp_path), "automatic_backups": True}, path)
+    backup = path.with_suffix(".json.bak")
+    assert backup.is_file()
+    assert load_settings(path)["automatic_backups"] is True
