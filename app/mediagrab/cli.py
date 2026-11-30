@@ -9,7 +9,7 @@ from mediagrab.url_utils import is_valid_http_url
 
 _USAGE = (
     "Usage: mediagrab [--help] | [--add-url|--add-candidate HTTP(S)_URL [TITLE [FORMAT]]] | "
-    "[--list|--status] | [--pause|--resume|--retry|--cancel QUEUE_ID]"
+    "[--list|--status|--progress] | [--pause|--resume|--retry|--cancel QUEUE_ID]"
 )
 
 HELP_TEXT = """MediaGrab command-line options:
@@ -19,6 +19,7 @@ HELP_TEXT = """MediaGrab command-line options:
   --format FORMAT            Output container for stream downloads: mkv or mp4
   --list                     Print queue entries as JSON
   --status                   Print queue counts as JSON
+  --progress                 Print queue counts and per-download progress as JSON
   --pause ID                 Pause a direct download
   --resume ID                Resume a download
   --retry ID                 Retry a download
@@ -44,7 +45,7 @@ def parse_command(args: list[str]) -> tuple[str, str | None, str | None, str | N
         return "activate", None, None, None
     if len(args) == 1 and args[0] in {"--help", "-h"}:
         return "help", None, None, None
-    if len(args) == 1 and args[0] in {"--list", "--status"}:
+    if len(args) == 1 and args[0] in {"--list", "--status", "--progress"}:
         return args[0][2:], None, None, None
 
     if len(args) in {2, 3, 4} and args[0] in {"--add-url", "--add-candidate"}:

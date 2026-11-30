@@ -2295,7 +2295,7 @@ class MediaGrabApplication(Adw.Application):
             self._on_activate(self)
             return "MediaGrab window activated."
 
-        if action not in {"list", "status"}:
+        if action not in {"list", "status", "progress"}:
             self._on_activate(self)
         window = self.get_active_window()
         if not isinstance(window, MediaGrabWindow):
@@ -2315,6 +2315,17 @@ class MediaGrabApplication(Adw.Application):
                 "completed": sum(row.status_label.get_text() == "Completed" for row in window._rows),
                 "failed": sum(row.status_label.get_text() == "Failed" for row in window._rows),
             }
+            if action == "progress":
+                counts["items"] = [
+                    {
+                        "id": index,
+                        "title": row.get_title() or "Download",
+                        "status": row.status_label.get_text(),
+                        "percent": round(row.progress.get_fraction() * 100) if row.is_active else None,
+                        "speed_bps": row.speed_bps if row.is_active else 0,
+                    }
+                    for index, row in enumerate(window._rows, start=1)
+                ]
             return json.dumps(counts, ensure_ascii=False)
 
         if action in {"add-url", "add-candidate"}:

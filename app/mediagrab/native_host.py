@@ -76,10 +76,10 @@ def write_message(stream: BinaryIO, message: dict[str, object]) -> None:
 
 
 def _status_response(executable: str) -> dict[str, object]:
-    """Return only queue counts; never expose URLs to the browser popup."""
+    """Return queue counts and redacted per-download progress; no URLs."""
     try:
         result = subprocess.run(
-            [executable, "--status"],
+            [executable, "--progress"],
             check=False,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,

@@ -133,6 +133,7 @@ def test_popup_shows_rich_candidate_cards_and_queue_status() -> None:
         css = (directory / "popup.css").read_text(encoding="utf-8")
         js = (directory / "popup.js").read_text(encoding="utf-8")
         assert 'id="queue-status"' in html
+        assert 'id="queue-progress"' in html
         assert ".candidate.card" in css
         assert ".format-chip" in css
         assert "function formatChip(" in js
@@ -152,3 +153,8 @@ def test_popup_shows_rich_candidate_cards_and_queue_status() -> None:
         assert 'type: "get-status"' in js
         assert "document.title" in js
     
+
+def test_popup_renders_per_download_progress() -> None:
+    source = (EXT / "chromium" / "popup.js").read_text(encoding="utf-8")
+    assert "counts.items" in source
+    assert "queueProgress.textContent" in source

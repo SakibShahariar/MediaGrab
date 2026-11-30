@@ -198,3 +198,13 @@ def test_history_export_toggle_is_wired() -> None:
     assert 'title="Include download history"' in source
     assert "include_history=self.include_history_row.get_active()" in source
     assert "restore_history=self.include_history_row.get_active()" in source
+
+
+def test_progress_cli_action_is_wired() -> None:
+    from pathlib import Path
+    root = Path(__file__).parents[1]
+    main = (root / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    host = (root / "app/mediagrab/native_host.py").read_text(encoding="utf-8")
+    assert '"progress"' in main
+    assert '"items"' in main
+    assert '"--progress"' in host

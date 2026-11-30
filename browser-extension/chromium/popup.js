@@ -42,6 +42,7 @@ const statusNode = document.getElementById("status");
 const list = document.getElementById("candidates");
 const filterInput = document.getElementById("candidate-filter");
 const queueStatus = document.getElementById("queue-status");
+const queueProgress = document.getElementById("queue-progress");
 const MAX_CANDIDATES = 40;
 let pageMeta = {title: "", thumbnail: ""};
 let activeRules = [];
@@ -100,8 +101,17 @@ async function refreshQueueStatus() {
     if (counts.queued) parts.push(counts.queued + " queued");
     if (counts.completed) parts.push(counts.completed + " done");
     queueStatus.textContent = parts.length ? parts.join(" · ") : "Idle";
+    const items = (counts.items || []).slice(0, 3);
+    queueProgress.textContent = items.length
+      ? items.map((item) => {
+          const percent = item.percent === null || item.percent === undefined ? "" : ` ${item.percent}%`;
+          const speed = item.speed_bps ? ` · ${Math.round(item.speed_bps / 1024)} KB/s` : "";
+          return `${item.title} · ${item.status}${percent}${speed}`;
+        }).join("\n")
+      : "";
   } catch (error) {
     queueStatus.textContent = "Offline";
+    queueProgress.textContent = "";
   }
 }
 
