@@ -105,11 +105,12 @@ def format_size(value: int) -> str:
 class DownloadRow(Adw.ActionRow):
     """One queue item, including progress, cancellation, and retry controls."""
 
-    def __init__(self, window: "MediaGrabWindow", url: str, task: DownloadTask, *, audio_url: str | None = None, subtitle_url: str | None = None, expected_checksum: str | None = None, replacement_target: str | None = None, replacement_signature: dict[str, int] | None = None, filename: str | None = None, category: str | None = None, start_at: str | None = None, mirrors: list[str] | None = None) -> None:
+    def __init__(self, window: "MediaGrabWindow", url: str, task: DownloadTask, *, audio_url: str | None = None, subtitle_url: str | None = None, expected_checksum: str | None = None, replacement_target: str | None = None, replacement_signature: dict[str, int] | None = None, filename: str | None = None, category: str | None = None, start_at: str | None = None, mirrors: list[str] | None = None, destination: str | None = None) -> None:
         parsed = urlparse(url)
         self.filename = safe_output_filename(filename or media_title_from_url(url))
         title = self.filename
         self.start_at = start_at
+        self.destination_override = destination
         self.mirrors = list(mirrors or [])
         self.mirror_index = 0
         self.category = category or categorize_url(url, is_stream_task=not isinstance(task, DownloadTask))
@@ -1115,7 +1116,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         for entry in load_queue():
             url = entry["url"]
             try:
-                task = create_download_task(url, self.download_directory, audio_url=entry.get("audio_url"), subtitle_url=entry.get("subtitle_url"), expected_checksum=entry.get("expected_checksum"), output_format=entry.get("output_format"), dash_video_stream_index=entry.get("dash_video_stream_index"), max_bytes_per_second=_rate_limit_bytes_per_second(), connections=_connections_per_download(), proxy_url=_proxy_url(), filename=entry.get("filename"))
+                task = create_download_task(url, entry.get("destination") or self.download_directory, audio_url=entry.get("audio_url"), subtitle_url=entry.get("subtitle_url"), expected_checksum=entry.get("expected_checksum"), output_format=entry.get("output_format"), dash_video_stream_index=entry.get("dash_video_stream_index"), max_bytes_per_second=_rate_limit_bytes_per_second(), connections=_connections_per_download(), proxy_url=_proxy_url(), filename=entry.get("filename"))
             except ValueError:
                 continue
             row = DownloadRow(
@@ -1129,6 +1130,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 category=entry.get("category"),
                 start_at=entry.get("start_at"),
                 mirrors=entry.get("mirrors"),
+                destination=entry.get("destination"),
             )
             row.mirror_index = int(entry.get("mirror_index", 0))
             is_candidate = entry.get("candidate") is True
@@ -1235,6 +1237,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 **({"filename": row.filename} if row.filename else {}),
                 "category": row.category,
                 **({"mirrors": row.mirrors} if row.mirrors else {}),
+                **({"destination": row.destination_override} if row.destination_override else {}),
                 **({"mirror_index": row.mirror_index} if row.mirror_index else {}),
                 **({"start_at": row.start_at} if row.start_at else {}),
                 **({"dash_video_stream_index": row.dash_video_stream_index} if row.dash_video_stream_index is not None else {}),
@@ -1330,6 +1333,10 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         set_accessible_label(mirror_entry, "Mirror URLs")
         group.add(mirror_entry)
 
+        destination_entry = Adw.EntryRow(title="Destination folder (optional)")
+        set_accessible_label(destination_entry, "Destination folder")
+        group.add(destination_entry)
+
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         content.set_margin_top(12)
         content.set_margin_bottom(12)
@@ -1338,7 +1345,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         content.append(group)
 
         def on_response(response: str, _dialog: Adw.Dialog) -> None:
-            self._on_add_response(response, entry, checksum_entry, schedule_entry, mirror_entry)
+            self._on_add_response(response, entry, checksum_entry, schedule_entry, mirror_entry, destination_entry)
 
         self._present_form_dialog(
             "Add a download",
@@ -1378,6 +1385,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self, response: str, entry: Adw.EntryRow, checksum_entry: Adw.EntryRow,
         schedule_entry: Adw.EntryRow | None = None,
         mirror_entry: Adw.EntryRow | None = None,
+        destination_entry: Adw.EntryRow | None = None,
     ) -> None:
         if response not in {"add", "inspect"}:
             return
@@ -1404,6 +1412,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             url, expected_checksum=checksum_entry.get_text().strip() or None,
             start_at=start_at,
             mirrors=parse_mirrors(mirror_entry.get_text()) if mirror_entry else None,
+            destination=destination_entry.get_text().strip() or None if destination_entry else None,
         )
 
     def inspect_media_url(self, url: str, filename: str | None = None) -> None:
@@ -1724,6 +1733,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         filename: str | None = None,
         start_at: str | None = None,
         mirrors: list[str] | None = None,
+        destination: str | None = None,
     ) -> bool:
         """Validate and enqueue a URL from either the UI or browser bridge."""
         if not is_valid_http_url(url):
@@ -1740,8 +1750,14 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 Adw.Toast.new("This URL is already queued or downloading.")
             )
             return False
+        if destination is not None:
+            candidate = Path(destination).expanduser()
+            if not candidate.is_absolute() or not candidate.is_dir():
+                self.toast_overlay.add_toast(Adw.Toast.new("Choose an existing absolute destination folder."))
+                return False
+            destination = str(candidate)
         try:
-            task = create_download_task(url, self.download_directory, audio_url=audio_url, subtitle_url=subtitle_url, expected_checksum=expected_checksum, output_format=output_format, dash_video_stream_index=dash_video_stream_index, max_bytes_per_second=_rate_limit_bytes_per_second(), connections=_connections_per_download(), proxy_url=_proxy_url(), filename=filename)
+            task = create_download_task(url, destination or self.download_directory, audio_url=audio_url, subtitle_url=subtitle_url, expected_checksum=expected_checksum, output_format=output_format, dash_video_stream_index=dash_video_stream_index, max_bytes_per_second=_rate_limit_bytes_per_second(), connections=_connections_per_download(), proxy_url=_proxy_url(), filename=filename)
         except ValueError as exc:
             self.toast_overlay.add_toast(Adw.Toast.new(str(exc)))
             return False
@@ -1773,6 +1789,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     filename=filename,
                     start_at=start_at,
                     mirrors=mirrors,
+                    destination=destination,
                 )
                 return True
             self._show_completed_duplicate_dialog(
@@ -1783,6 +1800,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 filename=filename,
                 start_at=start_at,
                 mirrors=mirrors,
+                destination=destination,
             )
             return True
 
@@ -1794,6 +1812,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             filename=filename,
             start_at=start_at,
             mirrors=mirrors,
+            destination=destination,
         )
         return True
 
@@ -1810,6 +1829,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         filename: str | None = None,
         start_at: str | None = None,
         mirrors: list[str] | None = None,
+        destination: str | None = None,
     ) -> None:
         """Ask before downloading when history points to an unchanged completed file."""
         # Replacement is offered only for a file whose current size still
@@ -1875,6 +1895,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     filename=filename,
                     start_at=start_at,
                     mirrors=mirrors,
+                    destination=destination,
                 )
             elif response == "replace" and replacement_target and replacement_signature:
                 self._queue_new_download(
@@ -1887,6 +1908,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     filename=filename,
                     start_at=start_at,
                     mirrors=mirrors,
+                    destination=destination,
                 )
             elif response == "skip":
                 if remember_choice.get_active():
@@ -1914,6 +1936,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         category: str | None = None,
         start_at: str | None = None,
         mirrors: list[str] | None = None,
+        destination: str | None = None,
     ) -> None:
         row = DownloadRow(
             self, url, task,
@@ -1926,6 +1949,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             category=category,
             start_at=start_at,
             mirrors=mirrors,
+            destination=destination,
         )
         self._rows.append(row)
         self.list_box.append(row)
@@ -2000,7 +2024,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         if row in self._pending_downloads or row in self._active_downloads:
             return
         try:
-            task = create_download_task(row.url, self.download_directory, audio_url=row.audio_url, subtitle_url=row.subtitle_url, expected_checksum=row.expected_checksum, output_format=row.output_format or "mkv", dash_video_stream_index=row.dash_video_stream_index, max_bytes_per_second=_rate_limit_bytes_per_second(), connections=_connections_per_download(), proxy_url=_proxy_url(), filename=row.filename)
+            task = create_download_task(row.url, row.destination_override or self.download_directory, audio_url=row.audio_url, subtitle_url=row.subtitle_url, expected_checksum=row.expected_checksum, output_format=row.output_format or "mkv", dash_video_stream_index=row.dash_video_stream_index, max_bytes_per_second=_rate_limit_bytes_per_second(), connections=_connections_per_download(), proxy_url=_proxy_url(), filename=row.filename)
         except ValueError as exc:
             self.toast_overlay.add_toast(Adw.Toast.new(str(exc)))
             return

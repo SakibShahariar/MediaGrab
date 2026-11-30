@@ -155,3 +155,12 @@ def test_custom_shortcuts_ui_is_wired() -> None:
     assert 'title="Keyboard shortcuts"' in source
     assert "set_accels_for_action(f\"app.{action}\"" in source
     assert '"key_bindings": {' in source
+
+
+def test_per_download_destination_is_wired() -> None:
+    from pathlib import Path
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert 'title="Destination folder (optional)"' in source
+    assert 'destination=destination_entry.get_text().strip() or None' in source
+    assert '"destination": row.destination_override' in source
+    assert 'row.destination_override or self.download_directory' in source
