@@ -246,3 +246,22 @@ def test_dash_representation_index_survives_queue_and_invalid_values_are_dropped
         {"url": "https://example.test/negative.mpd"},
         {"url": "https://example.test/bool.mpd"},
     ]
+
+
+def test_extended_download_fields_survive_persistence(tmp_path: Path) -> None:
+    from mediagrab.queue_store import load_queue, save_queue
+    path = tmp_path / "queue.json"
+    entry = {
+        "url": "https://example.test/master.m3u8",
+        "filename": "Episode 1",
+        "category": "Streams",
+        "start_at": "2026-12-01 09:30",
+        "mirrors": ["https://mirror.test/master.m3u8"],
+        "mirror_index": 1,
+        "destination": str(tmp_path),
+        "audio_only": True,
+    }
+    save_queue([entry], path)
+    stored = load_queue(path)[0]
+    for key, value in entry.items():
+        assert stored[key] == value

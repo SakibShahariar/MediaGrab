@@ -182,3 +182,11 @@ def test_audio_only_option_is_wired() -> None:
     assert 'title="Audio only (M4A)"' in main
     assert "audio_only=audio_only" in main
     assert "audio_only=audio_only" in factory
+
+
+def test_queue_export_import_toggle_is_wired() -> None:
+    from pathlib import Path
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert 'title="Include unfinished downloads"' in source
+    assert "include_queue=self.include_queue_row.get_active()" in source
+    assert "restore_queue=self.include_queue_row.get_active()" in source

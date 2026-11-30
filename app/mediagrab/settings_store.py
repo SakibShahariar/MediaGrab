@@ -244,14 +244,23 @@ def _validated_settings(settings: dict[str, Any]) -> dict[str, str | int | bool]
     }
 
 
-def export_settings(destination: str | Path, settings_path: str | Path | None = None) -> None:
+def export_settings(
+    destination: str | Path,
+    settings_path: str | Path | None = None,
+    *,
+    include_queue: bool = False,
+) -> None:
     """Export supported preferences without credentials or other secret material."""
     settings = load_settings(settings_path)
-    payload = json.dumps({
+    exported: dict[str, Any] = {
         "format": SETTINGS_EXPORT_FORMAT,
         "version": SETTINGS_EXPORT_VERSION,
         "settings": settings,
-    }, indent=2) + "\n"
+    }
+    if include_queue:
+        from mediagrab.queue_store import load_queue
+        exported["queue"] = load_queue()
+    payload = json.dumps(exported, indent=2) + "\n"
     target = Path(destination)
     target.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary_name = tempfile.mkstemp(
@@ -298,6 +307,7 @@ def import_settings(
     settings_path: str | Path | None = None,
     *,
     backup: bool = True,
+    restore_queue: bool = False,
 ) -> None:
     """Validate an export, back up current preferences, then replace them."""
     try:
@@ -318,6 +328,14 @@ def import_settings(
     if backup:
         _backup_settings_file(target)
     save_settings(validated, target)
+    if restore_queue and "queue" in payload:
+        entries = payload["queue"]
+        if not isinstance(entries, list) or len(entries) > 1000:
+            raise ValueError("exported queue must be a list of at most 1000 entries")
+        if any(not isinstance(item, dict) for item in entries):
+            raise ValueError("exported queue entries must be objects")
+        from mediagrab.queue_store import save_queue
+        save_queue(entries)
 
 
 def restore_settings_backup(settings_path: str | Path | None = None) -> dict[str, str | int | bool]:

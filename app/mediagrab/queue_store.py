@@ -66,6 +66,30 @@ def _valid_http_url(value: Any) -> bool:
 
 
 
+def _copy_extended_fields(item: dict[str, Any], entry: QueueEntry) -> None:
+    """Preserve per-download choices added after the original queue schema."""
+    filename = item.get("filename")
+    if isinstance(filename, str) and filename and not any(char in filename for char in "/\\\x00") and len(filename) <= 180:
+        entry["filename"] = filename
+    category = item.get("category")
+    if isinstance(category, str) and 1 <= len(category) <= 40:
+        entry["category"] = category
+    start_at = item.get("start_at")
+    if isinstance(start_at, str) and 1 <= len(start_at) <= 40:
+        entry["start_at"] = start_at
+    mirrors = item.get("mirrors")
+    if isinstance(mirrors, list) and all(_valid_http_url(value) for value in mirrors):
+        entry["mirrors"] = mirrors[:10]
+    mirror_index = item.get("mirror_index")
+    if isinstance(mirror_index, int) and not isinstance(mirror_index, bool) and mirror_index >= 0:
+        entry["mirror_index"] = mirror_index
+    destination = item.get("destination")
+    if isinstance(destination, str) and destination.startswith("/") and len(destination) <= 4096:
+        entry["destination"] = destination
+    if item.get("audio_only") is True:
+        entry["audio_only"] = True
+
+
 def _valid_checksum(value: Any) -> bool:
     if not isinstance(value, str):
         return False
@@ -121,6 +145,7 @@ def load_queue(path: str | Path | None = None) -> list[QueueEntry]:
         if isinstance(target, str) and target and _valid_replacement_signature(signature):
             entry["replacement_target"] = target
             entry["replacement_signature"] = signature
+        _copy_extended_fields(item, entry)
         entries.append(entry)
     return entries
 
@@ -154,6 +179,7 @@ def save_queue(entries: list[QueueEntry], path: str | Path | None = None) -> Non
         if isinstance(target, str) and target and _valid_replacement_signature(signature):
             entry["replacement_target"] = target
             entry["replacement_signature"] = signature
+        _copy_extended_fields(item, entry)
         normalized.append(entry)
     payload = json.dumps(normalized, ensure_ascii=False, indent=2) + "\n"
     fd, temporary_name = tempfile.mkstemp(

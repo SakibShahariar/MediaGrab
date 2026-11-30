@@ -249,3 +249,31 @@ def test_restore_rejects_missing_or_invalid_backup_without_changing_settings(tmp
     with pytest.raises(ValueError, match="absolute path"):
         restore_settings_backup(current)
     assert load_settings(current)["download_directory"] == original["download_directory"]
+
+
+def test_queue_can_be_exported_and_imported(tmp_path: Path) -> None:
+    from mediagrab.queue_store import default_queue_path
+    from mediagrab.settings_store import export_settings, import_settings
+    source_settings = tmp_path / "source.json"
+    export = tmp_path / "export.json"
+    save_settings({"download_directory": str(tmp_path)}, source_settings)
+    queue_path = default_queue_path()
+    original = queue_path.read_text() if queue_path.exists() else None
+    try:
+        queue_path.write_text(json.dumps([{
+            "url": "https://example.test/master.m3u8",
+            "category": "Streams",
+            "start_at": "2026-12-01 09:30",
+        }]))
+        export_settings(export, source_settings, include_queue=True)
+        payload = json.loads(export.read_text())
+        assert payload["queue"][0]["category"] == "Streams"
+        queue_path.write_text("[]")
+        import_settings(export, tmp_path / "restored.json", restore_queue=True)
+        restored = json.loads(queue_path.read_text())
+        assert restored[0]["start_at"] == "2026-12-01 09:30"
+    finally:
+        if original is None:
+            queue_path.unlink(missing_ok=True)
+        else:
+            queue_path.write_text(original)
