@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import sys
 import threading
 from datetime import datetime, timedelta
@@ -18,7 +20,7 @@ from gi.repository import Adw, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 from mediagrab.downloader import DownloadError, DownloadPaused, DownloadProgress, DownloadTask, filename_from_url, safe_output_filename
 from mediagrab.formatting import file_type_chip, file_type_label, format_eta, format_queue_summary, media_title_from_url
 from mediagrab.media_inspector import ManifestInspection, inspect_manifest, format_dash_representation_label
-from mediagrab.metadata import probe_media
+from mediagrab.metadata import extract_thumbnail, probe_media
 from mediagrab.capture import MediaKind, HLSVariant, classify_media
 from mediagrab.categories import CATEGORIES, categorize_url
 from mediagrab.task_factory import create_download_task
@@ -70,6 +72,14 @@ def _connections_per_download() -> int:
 
 def _proxy_url() -> str | None:
     return str(load_settings().get("proxy_url", "")) or None
+
+
+def state_dir() -> Path:
+    configured = os.environ.get("XDG_STATE_HOME", "").strip()
+    base = Path(configured) if configured else Path.home() / ".local" / "state"
+    if not base.is_absolute():
+        base = Path.home() / ".local" / "state"
+    return base / "mediagrab"
 
 
 def _effective_bindings() -> dict[str, str]:
@@ -557,6 +567,12 @@ class MediaGrabWindow(Adw.ApplicationWindow):
 
     def show_download_details(self, row: DownloadRow) -> None:
         group = Adw.PreferencesGroup(title="Download details")
+        thumbnail = row.metadata.get("thumbnail_path")
+        if isinstance(thumbnail, str) and Path(thumbnail).is_file():
+            image = Gtk.Image.new_from_file(thumbnail)
+            image.set_size_request(320, -1)
+            set_accessible_label(image, "Media thumbnail")
+            group.add(image)
         fields = [
             ("File", row.get_title() or "Download"),
             ("Source", row._source_url),
@@ -2209,6 +2225,10 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             if state == "Completed":
                 try:
                     row.metadata = probe_media(target)
+                    thumbnails = Path(state_dir()) / "thumbnails"
+                    thumb = thumbnails / f"{hashlib.sha256(str(target).encode()).hexdigest()[:16]}.png"
+                    if extract_thumbnail(target, thumb) and "duration_seconds" in row.metadata:
+                        row.metadata["thumbnail_path"] = str(thumb)
                 except (OSError, ValueError):
                     row.metadata = {}
             expected_checksum = getattr(row.task, "expected_checksum", None)
