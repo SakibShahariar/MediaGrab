@@ -101,11 +101,6 @@ function candidateTitle(url, kind) {
   return pageMeta.title || parsed.host;
 }
 
-function candidateContext(url) {
-  const parsed = new URL(url);
-  return [pageMeta.title, parsed.host].filter(Boolean).join(" · ") || parsed.host;
-}
-
 function readPageMeta(tabId) {
   return api.scripting.executeScript({
     target: {tabId},
@@ -195,10 +190,6 @@ function addCandidate(url, item, tabId) {
   chip.textContent = chipText;
   title.append(chip);
 
-  const context = document.createElement("div");
-  context.className = "candidate-context";
-  context.textContent = candidateContext(url);
-
   const display = document.createElement("div");
   display.className = "url";
   display.textContent = parsed.host;
@@ -234,9 +225,9 @@ function addCandidate(url, item, tabId) {
     makeAction("add-candidate", "Review", "Sent", "review")
   );
 
-  body.append(title, context, display, actions);
+  body.append(title, display, actions);
   node.append(thumb, body);
-  node.dataset.search = (title.textContent + " " + context.textContent + " " + item.kind + " " + parsed.pathname).toLowerCase();
+  node.dataset.search = (title.textContent + " " + item.kind + " " + parsed.host + " " + parsed.pathname).toLowerCase();
   list.append(node);
 }
 

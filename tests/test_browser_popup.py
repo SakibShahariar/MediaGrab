@@ -137,7 +137,6 @@ def test_popup_shows_rich_candidate_cards_and_queue_status() -> None:
         assert ".format-chip" in css
         assert "function formatChip(" in js
         assert "function languageLabel(" in js
-        assert "function candidateContext(" in js
         assert "function readPageMeta(" in js
         assert 'type: "get-status"' in js
         assert "document.title" in js

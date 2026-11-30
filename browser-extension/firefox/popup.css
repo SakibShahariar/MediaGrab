@@ -17,7 +17,6 @@ button:disabled { opacity: .55; cursor: default; }
 .candidate-body { flex: 1 1 auto; min-width: 0; }
 .candidate .title { font-weight: 650; font-size: 12px; line-height: 1.25; overflow-wrap: anywhere; display: flex; align-items: center; gap: 5px; }
 .format-chip { flex: 0 0 auto; font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 5px; background: color-mix(in srgb, #39734a 22%, Canvas); color: #39734a; }
-.candidate-context { font-size: 10px; opacity: .7; margin-top: 2px; overflow-wrap: anywhere; }
 .candidate .url { font-size: 10px; opacity: .55; overflow-wrap: anywhere; margin-top: 1px; }
 .actions { display: flex; gap: 5px; margin-top: 5px; }
 .candidate button { font-size: 11px; padding: 4px 8px; }
