@@ -113,6 +113,7 @@ class DownloadRow(Adw.ActionRow):
         self.start_at = start_at
         self.destination_override = destination
         self.metadata: dict[str, object] = {}
+        self.audio_only = bool(getattr(task, "audio_only", False))
         self.mirrors = list(mirrors or [])
         self.mirror_index = 0
         self.category = category or categorize_url(url, is_stream_task=not isinstance(task, DownloadTask))
@@ -1136,6 +1137,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 start_at=entry.get("start_at"),
                 mirrors=entry.get("mirrors"),
                 destination=entry.get("destination"),
+                audio_only=entry.get("audio_only", False),
             )
             row.mirror_index = int(entry.get("mirror_index", 0))
             is_candidate = entry.get("candidate") is True
@@ -1243,6 +1245,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 "category": row.category,
                 **({"mirrors": row.mirrors} if row.mirrors else {}),
                 **({"destination": row.destination_override} if row.destination_override else {}),
+                **({"audio_only": True} if row.audio_only else {}),
                 **({"mirror_index": row.mirror_index} if row.mirror_index else {}),
                 **({"start_at": row.start_at} if row.start_at else {}),
                 **({"dash_video_stream_index": row.dash_video_stream_index} if row.dash_video_stream_index is not None else {}),
@@ -1511,6 +1514,13 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         set_accessible_label(output_format_dropdown, "Video output container")
         output_format_dropdown.set_selected(0)
         selection.add(output_format_dropdown)
+
+        audio_only_row = Adw.SwitchRow(
+            title="Audio only (M4A)",
+            subtitle="Save the selected audio track without video",
+        )
+        set_accessible_label(audio_only_row, "Audio only output")
+        selection.add(audio_only_row)
         selection.add(Adw.ActionRow(
             title="Container note",
             subtitle="Direct media files keep their original format.",
@@ -1607,11 +1617,13 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     "mp4" if output_format_dropdown.get_sensitive()
                     and output_format_dropdown.get_selected() == 1 else "mkv"
                 )
+                audio_only = audio_only_row.get_active() and audio_url is not None
                 if self.add_download_url(
                     chosen_video, audio_url=audio_url, subtitle_url=subtitle_url,
                     output_format=output_format,
                     dash_video_stream_index=dash_video_stream_index,
                     filename=filename or media_title_from_url(original_url),
+                    audio_only=audio_only,
                 ):
                     selected_height = choice_heights[index]
                     if selected_height is not None:
@@ -1651,7 +1663,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             self.toast_overlay.add_toast(Adw.Toast.new("This media candidate is already waiting for review."))
             return True
         try:
-            task = create_download_task(url, self.download_directory, max_bytes_per_second=_rate_limit_bytes_per_second(), connections=_connections_per_download(), proxy_url=_proxy_url(), filename=filename)
+            task = create_download_task(url, self.download_directory, max_bytes_per_second=_rate_limit_bytes_per_second(), connections=_connections_per_download(), proxy_url=_proxy_url(), filename=filename, audio_only=audio_only)
         except ValueError as exc:
             self.toast_overlay.add_toast(Adw.Toast.new(str(exc)))
             return False
@@ -1739,6 +1751,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         start_at: str | None = None,
         mirrors: list[str] | None = None,
         destination: str | None = None,
+        audio_only: bool = False,
     ) -> bool:
         """Validate and enqueue a URL from either the UI or browser bridge."""
         if not is_valid_http_url(url):
@@ -1762,7 +1775,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 return False
             destination = str(candidate)
         try:
-            task = create_download_task(url, destination or self.download_directory, audio_url=audio_url, subtitle_url=subtitle_url, expected_checksum=expected_checksum, output_format=output_format, dash_video_stream_index=dash_video_stream_index, max_bytes_per_second=_rate_limit_bytes_per_second(), connections=_connections_per_download(), proxy_url=_proxy_url(), filename=filename)
+            task = create_download_task(url, destination or self.download_directory, audio_url=audio_url, subtitle_url=None if audio_only else subtitle_url, expected_checksum=expected_checksum, output_format=output_format, dash_video_stream_index=dash_video_stream_index, max_bytes_per_second=_rate_limit_bytes_per_second(), connections=_connections_per_download(), proxy_url=_proxy_url(), filename=filename, audio_only=audio_only)
         except ValueError as exc:
             self.toast_overlay.add_toast(Adw.Toast.new(str(exc)))
             return False
@@ -1795,6 +1808,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     start_at=start_at,
                     mirrors=mirrors,
                     destination=destination,
+                    audio_only=audio_only,
                 )
                 return True
             self._show_completed_duplicate_dialog(
@@ -1806,6 +1820,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 start_at=start_at,
                 mirrors=mirrors,
                 destination=destination,
+                audio_only=audio_only,
             )
             return True
 
@@ -1818,6 +1833,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             start_at=start_at,
             mirrors=mirrors,
             destination=destination,
+            audio_only=audio_only,
         )
         return True
 
@@ -1942,6 +1958,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         start_at: str | None = None,
         mirrors: list[str] | None = None,
         destination: str | None = None,
+        audio_only: bool = False,
     ) -> None:
         row = DownloadRow(
             self, url, task,
@@ -1955,6 +1972,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             start_at=start_at,
             mirrors=mirrors,
             destination=destination,
+            audio_only=audio_only,
         )
         self._rows.append(row)
         self.list_box.append(row)

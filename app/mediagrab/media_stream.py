@@ -14,7 +14,7 @@ from mediagrab.checksum import ChecksumMismatchError, parse_expected_checksum, v
 from mediagrab.downloader import DownloadError, DownloadProgress, filename_from_url, safe_output_filename, unique_output_path
 
 ProgressCallback = Callable[[DownloadProgress], None]
-_OUTPUT_FORMATS = {"mkv": "matroska", "mp4": "mp4"}
+_OUTPUT_FORMATS = {"mkv": "matroska", "mp4": "mp4", "m4a": "mp4"}
 
 
 def _validate_http_url(url: str, label: str = "URL") -> None:
@@ -34,10 +34,13 @@ def build_ffmpeg_command(
     subtitle_url: str | None = None,
     output_format: str = "mkv",
     dash_video_stream_index: int | None = None,
+    audio_only: bool = False,
 ) -> list[str]:
     """Build a stream-copy command for a supported output container."""
     if output_format not in _OUTPUT_FORMATS:
-        raise ValueError("output_format must be 'mkv' or 'mp4'")
+        raise ValueError("output_format must be 'mkv', 'mp4' or 'm4a'")
+    if audio_only:
+        output_format = "m4a"
     if dash_video_stream_index is not None and (isinstance(dash_video_stream_index, bool) or not isinstance(dash_video_stream_index, int) or dash_video_stream_index < 0):
         raise ValueError("dash_video_stream_index must be a non-negative integer or null")
     _validate_http_url(video_url, "Video URL")
@@ -65,7 +68,9 @@ def build_ffmpeg_command(
     # Explicit selections replace that media type from the video input. Mapping
     # all of input 0 as well would silently include duplicate/default audio or
     # subtitle streams alongside the user's selected track.
-    if dash_video_stream_index is not None:
+    if audio_only:
+        command.extend(["-map", f"{audio_index}:a:0?" if audio_index is not None else "0:a?"])
+    elif dash_video_stream_index is not None:
         command.extend(["-map", "0:" + str(dash_video_stream_index), "-map", "0:a?", "-map", "0:s?"])
     elif audio_index is None and subtitle_index is None:
         # Real-world manifests can expose data streams alongside A/V. Mapping
@@ -102,10 +107,11 @@ class MediaStreamTask:
         dash_video_stream_index: int | None = None,
         filename: str | None = None,
         proxy_url: str | None = None,
+        audio_only: bool = False,
     ) -> None:
         _validate_http_url(url)
         if output_format not in _OUTPUT_FORMATS:
-            raise ValueError("output_format must be 'mkv' or 'mp4'")
+            raise ValueError("output_format must be 'mkv', 'mp4' or 'm4a'")
         if dash_video_stream_index is not None and (isinstance(dash_video_stream_index, bool) or not isinstance(dash_video_stream_index, int) or dash_video_stream_index < 0):
             raise ValueError("dash_video_stream_index must be a non-negative integer or null")
         if audio_url:
@@ -122,6 +128,7 @@ class MediaStreamTask:
         self.output_format = output_format
         self.filename = safe_output_filename(filename) if filename else None
         self.proxy_url = proxy_url or None
+        self.audio_only = audio_only
         self.dash_video_stream_index = dash_video_stream_index
         self.ffmpeg_path = ffmpeg_path or shutil.which("ffmpeg")
         self._cancel = threading.Event()
@@ -154,7 +161,8 @@ class MediaStreamTask:
         stem = Path(original).stem or "media"
         if self.filename:
             stem = Path(self.filename).stem or "media"
-        target = unique_output_path(self.destination, f"{stem}.{self.output_format}")
+        extension = "m4a" if self.audio_only else self.output_format
+        target = unique_output_path(self.destination, f"{stem}.{extension}")
         temporary = self.destination / f".{target.stem}.mediagrab-part.{self.output_format}"
         if temporary.exists():
             try:
@@ -168,6 +176,7 @@ class MediaStreamTask:
             audio_url=self.audio_url, subtitle_url=self.subtitle_url,
             output_format=self.output_format,
             dash_video_stream_index=self.dash_video_stream_index,
+            audio_only=self.audio_only,
         )
         self._set_state("downloading")
         started = time.monotonic()

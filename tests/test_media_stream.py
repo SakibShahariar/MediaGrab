@@ -307,3 +307,25 @@ def test_stream_task_uses_supplied_filename_stem(tmp_path: Path) -> None:
         filename="Episode 1", ffmpeg_path="/fake/ffmpeg",
     )
     assert task.filename == "Episode 1"
+
+
+def test_audio_only_command_maps_audio_and_uses_mp4_muxer() -> None:
+    from mediagrab.media_stream import build_ffmpeg_command
+    command = build_ffmpeg_command(
+        "/fake/ffmpeg", "https://cdn.example/master.m3u8", "/tmp/out.m4a",
+        audio_only=True,
+    )
+    assert "-map" in command
+    assert "0:a?" in command
+    assert "0:v?" not in command
+    assert command[command.index("-f") + 1] == "mp4"
+
+
+def test_audio_only_command_uses_selected_audio_track() -> None:
+    from mediagrab.media_stream import build_ffmpeg_command
+    command = build_ffmpeg_command(
+        "/fake/ffmpeg", "https://cdn.example/master.m3u8", "/tmp/out.m4a",
+        audio_url="https://cdn.example/audio/en.m3u8", audio_only=True,
+    )
+    maps = [command[i + 1] for i, value in enumerate(command[:-1]) if value == "-map"]
+    assert maps == ["1:a:0?"]

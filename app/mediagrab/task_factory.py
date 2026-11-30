@@ -22,6 +22,7 @@ def create_download_task(
     filename: str | None = None,
     connections: int = 1,
     proxy_url: str | None = None,
+    audio_only: bool = False,
 ):
     """Create a transfer task, preserving explicitly selected alternate tracks."""
     parsed = urlparse(url)
@@ -41,6 +42,7 @@ def create_download_task(
             output_format=resolved_format,
             dash_video_stream_index=dash_video_stream_index,
             filename=filename,
+            audio_only=audio_only,
         )
     return DownloadTask(
         url, destination,

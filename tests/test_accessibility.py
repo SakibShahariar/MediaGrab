@@ -172,3 +172,13 @@ def test_media_metadata_is_shown_in_detail_dialog() -> None:
     assert "from mediagrab.metadata import probe_media" in source
     assert "row.metadata = probe_media(target)" in source
     assert 'if key in row.metadata' in source
+
+
+def test_audio_only_option_is_wired() -> None:
+    from pathlib import Path
+    root = Path(__file__).parents[1]
+    main = (root / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    factory = (root / "app/mediagrab/task_factory.py").read_text(encoding="utf-8")
+    assert 'title="Audio only (M4A)"' in main
+    assert "audio_only=audio_only" in main
+    assert "audio_only=audio_only" in factory
