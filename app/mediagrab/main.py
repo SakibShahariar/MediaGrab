@@ -2301,7 +2301,7 @@ class MediaGrabApplication(Adw.Application):
         if not isinstance(window, MediaGrabWindow):
             window = MediaGrabWindow(application=self)
 
-        if action in {"list", "status"}:
+        if action in {"list", "status", "progress"}:
             rows = [
                 {"id": index, "url": row._source_url, "status": row.status_label.get_text()}
                 for index, row in enumerate(window._rows, start=1)
