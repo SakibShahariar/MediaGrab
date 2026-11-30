@@ -27,3 +27,12 @@ button:disabled { opacity: .55; cursor: default; }
 .candidate button.icon { font-size: 11px; padding: 4px 7px; opacity: .8; }
 .candidate button.format-toggle { min-width: 42px; }
 .candidate .name-edit { width: 100%; box-sizing: border-box; margin: 3px 0; padding: 4px 6px; border-radius: 6px; border: 1px solid color-mix(in srgb, CanvasText 25%, transparent); background: Canvas; color: CanvasText; font: inherit; font-size: 11px; }
+
+#rules-panel { margin-top: 10px; border-top: 1px solid color-mix(in srgb, CanvasText 14%, transparent); padding-top: 8px; font-size: 11px; }
+#rules-panel summary { cursor: pointer; opacity: .75; }
+.rule-form { display: flex; gap: 4px; margin: 6px 0; }
+.rule-form input { flex: 1 1 auto; min-width: 0; padding: 5px; border-radius: 6px; border: 1px solid color-mix(in srgb, CanvasText 20%, transparent); background: Canvas; color: CanvasText; font: inherit; font-size: 11px; }
+.rule-form select, .rule-form button { font: inherit; font-size: 11px; padding: 4px 6px; }
+.rule-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 3px 0; }
+.rule-remove { padding: 1px 6px; }
+.candidate.preferred { border-left: 3px solid var(--accent); padding-left: 6px; }

@@ -2,14 +2,49 @@
 const api = typeof browser !== "undefined" ? browser : chrome;
 const HOST_NAME = "io.github.sakibshahariar.mediagrab";
 const STORAGE_KEY = "mediagrabDetectedCandidates";
+const RULES_KEY = "mediagrabRules";
+
+async function loadRules() {
+  const stored = await api.storage.local.get(RULES_KEY);
+  const value = stored[RULES_KEY];
+  return Array.isArray(value) ? value.filter((rule) => rule && typeof rule.pattern === "string") : [];
+}
+
+function matchesRule(url, rule) {
+  if (!rule.enabled) return false;
+  const pattern = rule.pattern.trim();
+  if (!pattern) return false;
+  const parsed = new URL(url);
+  const target = (rule.scope === "path") ? parsed.pathname : parsed.host;
+  const regex = new RegExp("^" + pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$", "i");
+  return regex.test(target);
+}
+
+function ruleEffect(url, rules) {
+  let preferred = false;
+  for (const rule of rules) {
+    if (!matchesRule(url, rule)) continue;
+    if (rule.action === "ignore") return "ignore";
+    if (rule.action === "prefer") preferred = true;
+  }
+  return preferred ? "prefer" : "none";
+}
+
+async function saveRules(rules) {
+  await api.storage.local.set({[RULES_KEY]: rules});
+}
+
 const scanButton = document.getElementById("scan");
 const downloadAllButton = document.getElementById("download-all");
+const rulesInput = document.getElementById("rule-pattern");
+const rulesList = document.getElementById("rules-list");
 const statusNode = document.getElementById("status");
 const list = document.getElementById("candidates");
 const filterInput = document.getElementById("candidate-filter");
 const queueStatus = document.getElementById("queue-status");
 const MAX_CANDIDATES = 40;
 let pageMeta = {title: "", thumbnail: ""};
+let activeRules = [];
 
 function classify(url, hint = "", mime = "") {
   let parsed;
@@ -178,8 +213,10 @@ function applyCandidateFilter() {
 filterInput.addEventListener("input", applyCandidateFilter);
 
 function addCandidate(url, item, tabId) {
+  const effect = ruleEffect(url, activeRules);
+  if (effect === "ignore") return;
   const node = document.createElement("li");
-  node.className = "candidate card";
+  node.className = "candidate card" + (effect === "prefer" ? " preferred" : "");
   const parsed = new URL(url);
   const chipText = formatChip(url, item.kind);
   let titleText = candidateTitle(url, item.kind);
@@ -318,6 +355,42 @@ async function showObservedCandidates() {
   }
 }
 
+function renderRules(rules) {
+  rulesList.replaceChildren();
+  for (const rule of rules) {
+    const row = document.createElement("div");
+    row.className = "rule-row";
+    const label = document.createElement("span");
+    label.textContent = `${rule.action} · ${rule.pattern}`;
+    const remove = document.createElement("button");
+    remove.className = "rule-remove";
+    remove.textContent = "×";
+    remove.title = "Remove rule";
+    remove.addEventListener("click", async () => {
+      const next = (await loadRules()).filter((item) => item !== rule);
+      await saveRules(next);
+      activeRules = next;
+      renderRules(next);
+      scanButton.click();
+    });
+    row.append(label, remove);
+    rulesList.append(row);
+  }
+}
+
+document.getElementById("add-rule").addEventListener("click", async () => {
+  const pattern = rulesInput.value.trim();
+  if (!pattern) return;
+  const action = document.getElementById("rule-action").value;
+  const rules = await loadRules();
+  rules.push({pattern, action, enabled: true, scope: "host"});
+  await saveRules(rules);
+  activeRules = rules;
+  rulesInput.value = "";
+  renderRules(rules);
+  scanButton.click();
+});
+
 scanButton.addEventListener("click", async () => {
   scanButton.disabled = true;
   list.replaceChildren();
@@ -353,6 +426,7 @@ scanButton.addEventListener("click", async () => {
   }
 });
 
+loadRules().then((rules) => { activeRules = rules; renderRules(rules); }).catch(() => {});
 applyBrowserTheme().catch(() => {});
 showObservedCandidates().catch(() => {});
 refreshQueueStatus().catch(() => {});

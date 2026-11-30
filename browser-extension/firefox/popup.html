@@ -14,6 +14,15 @@
     <p id="status" role="status">Detecting media as you browse.</p>
     <input id="candidate-filter" type="search" placeholder="Filter media" aria-label="Filter detected media">
     <ul id="candidates" aria-label="Detected media"></ul>
+    <details id="rules-panel">
+      <summary>Capture rules</summary>
+      <div class="rule-form">
+        <input id="rule-pattern" type="text" placeholder="Host or path pattern, e.g. *.cdn.test" aria-label="Rule pattern">
+        <select id="rule-action" aria-label="Rule action"><option value="ignore">Ignore</option><option value="prefer">Prefer</option></select>
+        <button id="add-rule">Add</button>
+      </div>
+      <div id="rules-list"></div>
+    </details>
   </main>
   <script src="popup.js"></script>
 </body>
