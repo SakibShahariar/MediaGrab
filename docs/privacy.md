@@ -34,4 +34,4 @@ To remove local data, close MediaGrab and delete the files above. Uninstalling t
 
 ![Settings and diagnostics](images/settings.png)
 
-Browser capture-flow screenshots are not included yet; see issue #46.
+![Browser popup with detected media and handoff actions](images/browser-capture.png)
