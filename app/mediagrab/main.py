@@ -19,6 +19,7 @@ from mediagrab.downloader import DownloadError, DownloadPaused, DownloadProgress
 from mediagrab.formatting import file_type_chip, file_type_label, format_eta, format_queue_summary, media_title_from_url
 from mediagrab.media_inspector import ManifestInspection, inspect_manifest, format_dash_representation_label
 from mediagrab.capture import MediaKind, HLSVariant, classify_media
+from mediagrab.categories import CATEGORIES, categorize_url
 from mediagrab.task_factory import create_download_task
 from mediagrab.queue_store import load_queue, save_queue
 from mediagrab.history_store import append_history, make_history_entry, load_history, clear_history
@@ -424,7 +425,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self.speed_graph.set_content_height(28)
         self.speed_graph.set_content_width(120)
         set_accessible_label(self.speed_graph, "Download speed history")
-        self.speed_graph.connect("draw", self._draw_speed_graph)
+        self.speed_graph.set_draw_func(self._draw_speed_graph)
         footer.append(self.speed_graph)
         view.add_bottom_bar(footer)
 
@@ -516,11 +517,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             self.speed_history.pop(0)
         self.speed_graph.queue_draw()
 
-    def _draw_speed_graph(self, _area: Gtk.DrawingArea, cr: object) -> bool:
+    def _draw_speed_graph(self, _area: Gtk.DrawingArea, cr: object, width: int, height: int) -> None:
         values = self.speed_history or [0.0]
         maximum = max(max(values), 1.0)
-        width = self.speed_graph.get_allocated_width()
-        height = self.speed_graph.get_allocated_height()
         cr.set_source_rgba(0.45, 0.65, 0.5, 0.25)
         cr.rectangle(0, 0, width, height)
         cr.fill()
@@ -535,7 +534,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             else:
                 cr.line_to(x, y)
         cr.stroke()
-        return True
 
     def show_download_details(self, row: DownloadRow) -> None:
         group = Adw.PreferencesGroup(title="Download details")

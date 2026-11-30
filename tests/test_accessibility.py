@@ -125,3 +125,10 @@ def test_speed_graph_and_detail_panel_are_wired() -> None:
     assert "def show_download_details" in source
     assert 'set_activatable(True)' in source
     assert 'set_accessible_label(self.speed_graph, "Download speed history")' in source
+
+
+def test_speed_graph_uses_gtk4_draw_func() -> None:
+    from pathlib import Path
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert 'set_draw_func(self._draw_speed_graph)' in source
+    assert 'from mediagrab.categories import CATEGORIES, categorize_url' in source
