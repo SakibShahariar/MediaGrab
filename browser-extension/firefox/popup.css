@@ -37,3 +37,7 @@ button:disabled { opacity: .55; cursor: default; }
 .rule-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 3px 0; }
 .rule-remove { padding: 1px 6px; }
 .candidate.preferred { border-left: 3px solid var(--accent); padding-left: 6px; }
+
+.candidate.ignored { opacity: .65; }
+.ignored-badge { flex: 0 0 auto; font-size: 9px; padding: 1px 5px; border-radius: 5px; background: color-mix(in srgb, CanvasText 18%, Canvas); }
+.show-ignored { display: flex; align-items: center; gap: 5px; margin: 6px 0; }

@@ -145,6 +145,8 @@ def test_popup_shows_rich_candidate_cards_and_queue_status() -> None:
         assert 'id="rules-panel"' in html
         assert "function ruleEffect" in js
         assert "function saveRules" in js
+        assert 'id="show-ignored"' in html
+        assert "showIgnored.checked" in js
         assert "format-toggle" in js
         assert "format: extra.format" in js
         assert "cleanPageTitle(extra.title || pageMeta.title)" in js

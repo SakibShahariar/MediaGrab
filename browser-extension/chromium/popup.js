@@ -38,6 +38,7 @@ const scanButton = document.getElementById("scan");
 const downloadAllButton = document.getElementById("download-all");
 const rulesInput = document.getElementById("rule-pattern");
 const rulesList = document.getElementById("rules-list");
+const showIgnored = document.getElementById("show-ignored");
 const statusNode = document.getElementById("status");
 const list = document.getElementById("candidates");
 const filterInput = document.getElementById("candidate-filter");
@@ -224,9 +225,11 @@ filterInput.addEventListener("input", applyCandidateFilter);
 
 function addCandidate(url, item, tabId) {
   const effect = ruleEffect(url, activeRules);
-  if (effect === "ignore") return;
+  if (effect === "ignore" && !showIgnored.checked) return;
   const node = document.createElement("li");
-  node.className = "candidate card" + (effect === "prefer" ? " preferred" : "");
+  node.className = "candidate card"
+    + (effect === "prefer" ? " preferred" : "")
+    + (effect === "ignore" ? " ignored" : "");
   const parsed = new URL(url);
   const chipText = formatChip(url, item.kind);
   let titleText = candidateTitle(url, item.kind);
@@ -437,6 +440,7 @@ scanButton.addEventListener("click", async () => {
 });
 
 loadRules().then((rules) => { activeRules = rules; renderRules(rules); }).catch(() => {});
+showIgnored.addEventListener("change", () => scanButton.click());
 applyBrowserTheme().catch(() => {});
 showObservedCandidates().catch(() => {});
 refreshQueueStatus().catch(() => {});
