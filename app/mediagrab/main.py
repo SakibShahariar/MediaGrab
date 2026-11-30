@@ -1035,20 +1035,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     )
                     message = "Settings exported."
                 else:
-                    import_settings(
-                        path,
-                        restore_queue=self.include_queue_row.get_active(),
-                        restore_history=self.include_history_row.get_active(),
-                    )
-                    settings = load_settings()
-                    self.download_directory = Path(settings["download_directory"])
-                    self.max_concurrent_downloads = int(settings["max_concurrent_downloads"])
-                    self.notifications_enabled = bool(settings["notifications_enabled"])
-                    configure_logging(settings["diagnostics_level"])
-                    self.destination_label.set_text(f"Files are saved to {self.download_directory}")
-                    self.footer_label.set_text(self._footer_text())
-                    self._start_next_downloads()
-                    message = "Settings imported; a local backup was saved when previous settings existed."
+                    self._confirm_settings_import(path)
+                    return
             except (OSError, ValueError) as exc:
                 self.toast_overlay.add_toast(Adw.Toast.new(f"Could not {'export' if save else 'import'} settings: {exc}"))
                 return
@@ -1056,6 +1044,44 @@ class MediaGrabWindow(Adw.ApplicationWindow):
 
         chooser.connect("response", on_response)
         chooser.show()
+
+    def _confirm_settings_import(self, path: str) -> None:
+        dialog = Adw.AlertDialog(
+            heading="Import settings?",
+            body="This replaces current preferences. A local backup is saved first. "
+                 "Included queue and history entries will also be restored if selected.",
+        )
+        dialog.add_response("cancel", "Cancel")
+        dialog.add_response("import", "Import")
+        dialog.set_default_response("cancel")
+        dialog.set_close_response("cancel")
+        dialog.set_response_appearance("import", Adw.ResponseAppearance.DESTRUCTIVE)
+
+        def on_response(_dialog: Adw.AlertDialog, response: str) -> None:
+            if response != "import":
+                return
+            try:
+                import_settings(
+                    path,
+                    restore_queue=self.include_queue_row.get_active(),
+                    restore_history=self.include_history_row.get_active(),
+                )
+            except (OSError, ValueError) as exc:
+                self.toast_overlay.add_toast(Adw.Toast.new(f"Could not import settings: {exc}"))
+                return
+            settings = load_settings()
+            self.download_directory = Path(settings["download_directory"])
+            self.max_concurrent_downloads = int(settings["max_concurrent_downloads"])
+            self.notifications_enabled = bool(settings["notifications_enabled"])
+            configure_logging(settings["diagnostics_level"])
+            self.destination_label.set_text(f"Files are saved to {self.download_directory}")
+            self.footer_label.set_text(self._footer_text())
+            self._start_next_downloads()
+            self.toast_overlay.add_toast(Adw.Toast.new(
+                "Settings imported; a local backup was saved when previous settings existed."
+            ))
+
+        dialog.present(self)
 
     def _on_export_settings(self, _button: Gtk.Button) -> None:
         self._choose_settings_file(save=True)

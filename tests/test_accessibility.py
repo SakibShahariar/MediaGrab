@@ -215,3 +215,11 @@ def test_automatic_backup_setting_is_wired() -> None:
     source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
     assert 'title="Automatic local backups"' in source
     assert '"automatic_backups": self.auto_backup_row.get_active()' in source
+
+
+def test_import_confirmation_is_wired() -> None:
+    from pathlib import Path
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert "def _confirm_settings_import" in source
+    assert 'heading="Import settings?"' in source
+    assert 'response != "import"' in source
