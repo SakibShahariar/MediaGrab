@@ -109,6 +109,9 @@ def handle_message(message: object, *, executable: str = "mediagrab") -> dict[st
     argument = "--add-candidate" if message_type == "add-candidate" else "--add-url"
     title = message.get("title") if isinstance(message, dict) else None
     command = [executable, argument, url]
+    output_format = message.get("format")
+    if output_format is not None and output_format not in {"mkv", "mp4"}:
+        raise ProtocolError("format must be mkv or mp4")
     if title is not None:
         if (
             not isinstance(title, str) or len(title) > 200
@@ -118,6 +121,10 @@ def handle_message(message: object, *, executable: str = "mediagrab") -> dict[st
             raise ProtocolError("title must be a safe string of at most 200 characters")
         if title.strip():
             command.append(title.strip())
+    if output_format is not None:
+        if len(command) == 3:
+            command.append("")
+        command.append(output_format)
     try:
         result = subprocess.run(
             command,

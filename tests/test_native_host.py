@@ -198,3 +198,23 @@ def test_title_is_forwarded_to_cli_and_unsafe_titles_rejected(tmp_path: Path) ->
             {"version": 1, "type": "add-url", "url": "https://example.test/a", "title": "../etc/passwd"},
             executable=str(fake),
         )
+
+
+def test_format_is_forwarded_and_validated(tmp_path: Path) -> None:
+    log = tmp_path / "args.txt"
+    fake = tmp_path / "fake-mediagrab"
+    fake.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > {log}\n')
+    fake.chmod(0o700)
+    response = handle_message(
+        {"version": 1, "type": "add-url", "url": "https://example.test/a.m3u8",
+         "title": "Episode 1", "format": "mp4"}, executable=str(fake)
+    )
+    assert response["ok"] is True
+    assert log.read_text().splitlines() == [
+        "--add-url", "https://example.test/a.m3u8", "Episode 1", "mp4"
+    ]
+    with pytest.raises(ProtocolError, match="format"):
+        handle_message(
+            {"version": 1, "type": "add-url", "url": "https://example.test/a", "format": "avi"},
+            executable=str(fake),
+        )

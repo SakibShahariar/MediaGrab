@@ -8,14 +8,15 @@ from __future__ import annotations
 from mediagrab.url_utils import is_valid_http_url
 
 _USAGE = (
-    "Usage: mediagrab [--help] | [--add-url|--add-candidate HTTP(S)_URL [TITLE]] | "
+    "Usage: mediagrab [--help] | [--add-url|--add-candidate HTTP(S)_URL [TITLE [FORMAT]]] | "
     "[--list|--status] | [--pause|--resume|--retry|--cancel QUEUE_ID]"
 )
 
 HELP_TEXT = """MediaGrab command-line options:
   --help, -h                 Show this help
-  --add-url URL [TITLE]      Add a direct HTTP(S) download
-  --add-candidate URL [TITLE] Add a media candidate for review
+  --add-url URL [TITLE [FORMAT]] Add a direct HTTP(S) download
+  --add-candidate URL [TITLE [FORMAT]] Add a media candidate for review
+  --format FORMAT            Output container for stream downloads: mkv or mp4
   --list                     Print queue entries as JSON
   --status                   Print queue counts as JSON
   --pause ID                 Pause a direct download
@@ -37,22 +38,27 @@ def _clean_title(value: str) -> str | None:
     return cleaned or None
 
 
-def parse_command(args: list[str]) -> tuple[str, str | None, str | None]:
-    """Parse one supported CLI operation: (action, argument, optional title)."""
+def parse_command(args: list[str]) -> tuple[str, str | None, str | None, str | None]:
+    """Parse one CLI operation: (action, argument, optional title, optional format)."""
     if not args:
-        return "activate", None, None
+        return "activate", None, None, None
     if len(args) == 1 and args[0] in {"--help", "-h"}:
-        return "help", None, None
+        return "help", None, None, None
     if len(args) == 1 and args[0] in {"--list", "--status"}:
-        return args[0][2:], None, None
+        return args[0][2:], None, None, None
 
-    if len(args) in {2, 3} and args[0] in {"--add-url", "--add-candidate"}:
+    if len(args) in {2, 3, 4} and args[0] in {"--add-url", "--add-candidate"}:
         if not is_valid_http_url(args[1]):
             raise ValueError(
                 "MediaGrab accepts only valid credential-free HTTP(S) URLs."
             )
-        title = _clean_title(args[2]) if len(args) == 3 else None
-        return args[0][2:], args[1], title
+        title = _clean_title(args[2]) if len(args) >= 3 else None
+        output_format = None
+        if len(args) == 4:
+            if args[3] not in {"mkv", "mp4"}:
+                raise ValueError("FORMAT must be mkv or mp4")
+            output_format = args[3]
+        return args[0][2:], args[1], title, output_format
 
     if len(args) == 2 and args[0] in {"--pause", "--resume", "--retry", "--cancel"}:
         try:
@@ -61,6 +67,6 @@ def parse_command(args: list[str]) -> tuple[str, str | None, str | None]:
             raise ValueError("Queue ID must be a positive integer.") from exc
         if queue_id < 1:
             raise ValueError("Queue ID must be a positive integer.")
-        return args[0][2:], str(queue_id), None
+        return args[0][2:], str(queue_id), None, None
 
     raise ValueError(_USAGE)

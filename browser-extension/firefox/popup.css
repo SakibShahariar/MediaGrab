@@ -22,3 +22,7 @@ button:disabled { opacity: .55; cursor: default; }
 .candidate button { font-size: 11px; padding: 4px 8px; }
 .candidate button.download { background: var(--accent); color: var(--accent-text); border-color: transparent; font-weight: 650; }
 .candidate button.review { opacity: .8; }
+
+.candidate button.icon { font-size: 11px; padding: 4px 7px; opacity: .8; }
+.candidate button.format-toggle { min-width: 42px; }
+.candidate .name-edit { width: 100%; box-sizing: border-box; margin: 3px 0; padding: 4px 6px; border-radius: 6px; border: 1px solid color-mix(in srgb, CanvasText 25%, transparent); background: Canvas; color: CanvasText; font: inherit; font-size: 11px; }

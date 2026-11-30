@@ -46,8 +46,12 @@ function sendNativeMessage(message) {
   });
 }
 
-function sendNative(url, type = "add-candidate") {
-  return sendNativeMessage({version: 1, type, url, title: cleanPageTitle(pageMeta.title) || undefined});
+function sendNative(url, type = "add-candidate", extra = {}) {
+  return sendNativeMessage({
+    version: 1, type, url,
+    title: cleanPageTitle(extra.title || pageMeta.title) || undefined,
+    format: extra.format || undefined
+  });
 }
 
 async function refreshQueueStatus() {
@@ -177,6 +181,9 @@ function addCandidate(url, item, tabId) {
   node.className = "candidate card";
   const parsed = new URL(url);
   const chipText = formatChip(url, item.kind);
+  let titleText = candidateTitle(url, item.kind);
+  let outputFormat = "mp4";
+  let nameEntry = null;
 
   const thumb = document.createElement("div");
   thumb.className = "thumb";
@@ -194,7 +201,7 @@ function addCandidate(url, item, tabId) {
   body.className = "candidate-body";
   const title = document.createElement("div");
   title.className = "title";
-  title.textContent = candidateTitle(url, item.kind);
+  title.textContent = titleText;
   const chip = document.createElement("span");
   chip.className = "format-chip";
   chip.textContent = chipText;
@@ -212,7 +219,7 @@ function addCandidate(url, item, tabId) {
       button.disabled = true;
       button.textContent = "Sending…";
       try {
-        const response = await sendNative(url, type);
+        const response = await sendNative(url, type, {title: titleText, format: outputFormat});
         if (!response || response.ok !== true) throw new Error((response && response.error) || "MediaGrab rejected the URL");
         if (item.observed) removeObservedCandidate(tabId, url).catch((error) => {
           console.error("MediaGrab candidate cleanup failed:", error.message);
@@ -228,9 +235,40 @@ function addCandidate(url, item, tabId) {
     return button;
   }
 
+  const editButton = document.createElement("button");
+  editButton.className = "icon edit";
+  editButton.textContent = "✎";
+  editButton.title = "Edit name";
+  editButton.setAttribute("aria-label", "Edit name");
+  editButton.addEventListener("click", () => {
+    if (nameEntry) { nameEntry.remove(); nameEntry = null; return; }
+    nameEntry = document.createElement("input");
+    nameEntry.type = "text";
+    nameEntry.className = "name-edit";
+    nameEntry.value = titleText;
+    nameEntry.addEventListener("change", () => {
+      titleText = nameEntry.value.trim() || titleText;
+      title.textContent = titleText;
+    });
+    body.insertBefore(nameEntry, display);
+    nameEntry.focus();
+  });
+
+  const formatButton = document.createElement("button");
+  formatButton.className = "icon format-toggle";
+  formatButton.textContent = outputFormat.toUpperCase();
+  formatButton.title = "Output container";
+  formatButton.setAttribute("aria-label", "Output container");
+  formatButton.addEventListener("click", () => {
+    outputFormat = outputFormat === "mp4" ? "mkv" : "mp4";
+    formatButton.textContent = outputFormat.toUpperCase();
+  });
+
   const actions = document.createElement("div");
   actions.className = "actions";
   actions.append(
+    editButton,
+    formatButton,
     makeAction("add-url", "Download", "Downloading", "download"),
     makeAction("add-candidate", "Review", "Sent", "review")
   );

@@ -2084,7 +2084,7 @@ class MediaGrabApplication(Adw.Application):
         except (GLib.Error, RuntimeError, ValueError) as exc:
             _LOG.warning("Could not export the public D-Bus API: %s", exc)
 
-    def _execute_external_command(self, action: str, argument: str | None = None, title: str | None = None) -> str:
+    def _execute_external_command(self, action: str, argument: str | None = None, title: str | None = None, output_format: str | None = None) -> str:
         """Execute one validated CLI/D-Bus operation through the same queue path."""
         if action == "help":
             return HELP_TEXT.rstrip()
@@ -2120,7 +2120,7 @@ class MediaGrabApplication(Adw.Application):
             accepted = (
                 window.add_candidate_url(argument, filename=title)
                 if action == "add-candidate"
-                else window.add_download_url(argument, filename=title)
+                else window.add_download_url(argument, filename=title, output_format=output_format or "mkv")
             )
             if not accepted:
                 raise ValueError("The URL was rejected or is already queued.")
@@ -2160,8 +2160,8 @@ class MediaGrabApplication(Adw.Application):
     def _on_command_line(self, _app: Adw.Application, command_line: Gio.ApplicationCommandLine) -> int:
         args = command_line.get_arguments()[1:]
         try:
-            action, argument, title = parse_command(args)
-            result = self._execute_external_command(action, argument, title)
+            action, argument, title, output_format = parse_command(args)
+            result = self._execute_external_command(action, argument, title, output_format)
         except (ValueError, LookupError, RuntimeError) as exc:
             command_line.print_literal(f"{exc}\n")
             return 2
