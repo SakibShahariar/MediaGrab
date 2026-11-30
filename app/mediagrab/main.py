@@ -40,7 +40,7 @@ from mediagrab.quality_preferences import load_preferred_video_height, preferred
 from mediagrab.settings_store import export_settings, import_settings, load_settings, restore_settings_backup, save_settings
 from mediagrab.schedule import is_due, parse_schedule
 from mediagrab.diagnostics import configure_logging, get_logger, log_event, read_diagnostics
-from mediagrab.url_utils import is_valid_http_url, redact_url
+from mediagrab.url_utils import is_valid_http_url, parse_mirrors, redact_url
 from mediagrab.cli import HELP_TEXT, parse_command
 from mediagrab.dbus_api import register_dbus_api
 from mediagrab.extractors import (
@@ -95,11 +95,13 @@ def format_size(value: int) -> str:
 class DownloadRow(Adw.ActionRow):
     """One queue item, including progress, cancellation, and retry controls."""
 
-    def __init__(self, window: "MediaGrabWindow", url: str, task: DownloadTask, *, audio_url: str | None = None, subtitle_url: str | None = None, expected_checksum: str | None = None, replacement_target: str | None = None, replacement_signature: dict[str, int] | None = None, filename: str | None = None, category: str | None = None, start_at: str | None = None) -> None:
+    def __init__(self, window: "MediaGrabWindow", url: str, task: DownloadTask, *, audio_url: str | None = None, subtitle_url: str | None = None, expected_checksum: str | None = None, replacement_target: str | None = None, replacement_signature: dict[str, int] | None = None, filename: str | None = None, category: str | None = None, start_at: str | None = None, mirrors: list[str] | None = None) -> None:
         parsed = urlparse(url)
         self.filename = safe_output_filename(filename or media_title_from_url(url))
         title = self.filename
         self.start_at = start_at
+        self.mirrors = list(mirrors or [])
+        self.mirror_index = 0
         self.category = category or categorize_url(url, is_stream_task=not isinstance(task, DownloadTask))
         self.file_type = file_type_label(url)
         super().__init__(title=title, subtitle=self.file_type)
@@ -175,6 +177,18 @@ class DownloadRow(Adw.ActionRow):
         self.cancel_button.add_css_class("flat")
         self.cancel_button.connect("clicked", self._on_cancel)
         self.add_suffix(self.cancel_button)
+
+    def has_mirror(self) -> bool:
+        return self.mirror_index < len(self.mirrors)
+
+    def use_next_mirror(self) -> str | None:
+        if not self.has_mirror():
+            return None
+        url = self.mirrors[self.mirror_index]
+        self.mirror_index += 1
+        self.url = url
+        self._source_url = redact_url(url)
+        return url
 
     def _on_retry(self, _button: Gtk.Button) -> None:
         self.window.retry_download(self)
@@ -1006,7 +1020,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 filename=entry.get("filename"),
                 category=entry.get("category"),
                 start_at=entry.get("start_at"),
+                mirrors=entry.get("mirrors"),
             )
+            row.mirror_index = int(entry.get("mirror_index", 0))
             is_candidate = entry.get("candidate") is True
             row.finish("Detected" if is_candidate else "Interrupted")
             if not is_candidate and entry.get("interrupted_recorded") is not True:
@@ -1090,6 +1106,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 **({"output_format": row.output_format} if row.output_format else {}),
                 **({"filename": row.filename} if row.filename else {}),
                 "category": row.category,
+                **({"mirrors": row.mirrors} if row.mirrors else {}),
+                **({"mirror_index": row.mirror_index} if row.mirror_index else {}),
                 **({"start_at": row.start_at} if row.start_at else {}),
                 **({"dash_video_stream_index": row.dash_video_stream_index} if row.dash_video_stream_index is not None else {}),
             }
@@ -1180,6 +1198,10 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         set_accessible_label(schedule_entry, "Scheduled start time")
         group.add(schedule_entry)
 
+        mirror_entry = Adw.EntryRow(title="Mirror URLs (one per line)")
+        set_accessible_label(mirror_entry, "Mirror URLs")
+        group.add(mirror_entry)
+
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         content.set_margin_top(12)
         content.set_margin_bottom(12)
@@ -1188,7 +1210,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         content.append(group)
 
         def on_response(response: str, _dialog: Adw.Dialog) -> None:
-            self._on_add_response(response, entry, checksum_entry, schedule_entry)
+            self._on_add_response(response, entry, checksum_entry, schedule_entry, mirror_entry)
 
         self._present_form_dialog(
             "Add a download",
@@ -1227,6 +1249,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
     def _on_add_response(
         self, response: str, entry: Adw.EntryRow, checksum_entry: Adw.EntryRow,
         schedule_entry: Adw.EntryRow | None = None,
+        mirror_entry: Adw.EntryRow | None = None,
     ) -> None:
         if response not in {"add", "inspect"}:
             return
@@ -1252,6 +1275,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self.add_download_url(
             url, expected_checksum=checksum_entry.get_text().strip() or None,
             start_at=start_at,
+            mirrors=parse_mirrors(mirror_entry.get_text()) if mirror_entry else None,
         )
 
     def inspect_media_url(self, url: str, filename: str | None = None) -> None:
@@ -1571,6 +1595,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         output_format: str | None = None, dash_video_stream_index: int | None = None,
         filename: str | None = None,
         start_at: str | None = None,
+        mirrors: list[str] | None = None,
     ) -> bool:
         """Validate and enqueue a URL from either the UI or browser bridge."""
         if not is_valid_http_url(url):
@@ -1619,6 +1644,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     expected_checksum=expected_checksum,
                     filename=filename,
                     start_at=start_at,
+                    mirrors=mirrors,
                 )
                 return True
             self._show_completed_duplicate_dialog(
@@ -1628,6 +1654,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 expected_checksum=expected_checksum,
                 filename=filename,
                 start_at=start_at,
+                mirrors=mirrors,
             )
             return True
 
@@ -1638,6 +1665,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             expected_checksum=expected_checksum,
             filename=filename,
             start_at=start_at,
+            mirrors=mirrors,
         )
         return True
 
@@ -1653,6 +1681,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         expected_checksum: str | None = None,
         filename: str | None = None,
         start_at: str | None = None,
+        mirrors: list[str] | None = None,
     ) -> None:
         """Ask before downloading when history points to an unchanged completed file."""
         # Replacement is offered only for a file whose current size still
@@ -1717,6 +1746,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     expected_checksum=expected_checksum,
                     filename=filename,
                     start_at=start_at,
+                    mirrors=mirrors,
                 )
             elif response == "replace" and replacement_target and replacement_signature:
                 self._queue_new_download(
@@ -1728,6 +1758,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     replacement_signature=replacement_signature,
                     filename=filename,
                     start_at=start_at,
+                    mirrors=mirrors,
                 )
             elif response == "skip":
                 if remember_choice.get_active():
@@ -1754,6 +1785,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         filename: str | None = None,
         category: str | None = None,
         start_at: str | None = None,
+        mirrors: list[str] | None = None,
     ) -> None:
         row = DownloadRow(
             self, url, task,
@@ -1765,6 +1797,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             filename=filename,
             category=category,
             start_at=start_at,
+            mirrors=mirrors,
         )
         self._rows.append(row)
         self.list_box.append(row)
@@ -1839,7 +1872,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         if row in self._pending_downloads or row in self._active_downloads:
             return
         try:
-            task = create_download_task(row.url, self.download_directory, audio_url=row.audio_url, subtitle_url=row.subtitle_url, expected_checksum=row.expected_checksum, output_format=row.output_format or "mkv", dash_video_stream_index=row.dash_video_stream_index, max_bytes_per_second=_rate_limit_bytes_per_second(), connections=_connections_per_download())
+            task = create_download_task(row.url, self.download_directory, audio_url=row.audio_url, subtitle_url=row.subtitle_url, expected_checksum=row.expected_checksum, output_format=row.output_format or "mkv", dash_video_stream_index=row.dash_video_stream_index, max_bytes_per_second=_rate_limit_bytes_per_second(), connections=_connections_per_download(), filename=row.filename)
         except ValueError as exc:
             self.toast_overlay.add_toast(Adw.Toast.new(str(exc)))
             return
@@ -1904,6 +1937,14 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         application.send_notification(f"mediagrab-download-{id(row)}", notification)
 
     def _download_finished(self, row: DownloadRow, state: str, detail: str) -> bool:
+        if state == "Failed" and row.has_mirror():
+            mirror = row.use_next_mirror()
+            log_event(_LOG, "mirror_failover", url=mirror, attempt=row.mirror_index)
+            self.toast_overlay.add_toast(Adw.Toast.new(
+                f"Primary source failed. Retrying with mirror {row.mirror_index}."
+            ))
+            self.retry_download(row)
+            return True
         row.is_active = False
         self._active_downloads.discard(row)
         if state == "Completed" and row.replacement_target and row.replacement_signature:

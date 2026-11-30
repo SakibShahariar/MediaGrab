@@ -29,3 +29,15 @@ def is_valid_http_url(value: object) -> bool:
         and parsed.username is None
         and parsed.password is None
     )
+
+
+def parse_mirrors(value: object) -> list[str]:
+    """Parse a newline/comma separated list of valid mirror URLs."""
+    if not isinstance(value, str):
+        return []
+    mirrors = []
+    for item in value.replace(",", "\n").splitlines():
+        candidate = item.strip()
+        if candidate and is_valid_http_url(candidate) and candidate not in mirrors:
+            mirrors.append(candidate)
+    return mirrors

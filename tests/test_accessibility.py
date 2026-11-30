@@ -106,3 +106,12 @@ def test_connection_setting_is_wired() -> None:
     assert "Connections per download" in main
     assert "connections=_connections_per_download()" in main
     assert "connections=connections" in factory
+
+
+def test_mirror_failover_is_wired() -> None:
+    from pathlib import Path
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert 'title="Mirror URLs (one per line)"' in source
+    assert "def use_next_mirror" in source
+    assert 'log_event(_LOG, "mirror_failover"' in source
+    assert '**({"mirrors": row.mirrors}' in source
