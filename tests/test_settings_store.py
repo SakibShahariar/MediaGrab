@@ -27,6 +27,7 @@ def test_save_and_load_settings_atomically(tmp_path: Path) -> None:
         "notifications_enabled": True,
         "download_rate_limit_kbps": 0,
         "connections_per_download": 1,
+        "proxy_url": "",
     }
     assert not list(path.parent.glob("*.tmp"))
 
@@ -167,3 +168,11 @@ def test_invalid_download_rate_limit_is_rejected_and_defaulted(tmp_path: Path) -
         }, path)
     path.write_text('{"download_rate_limit_kbps": "fast"}')
     assert load_settings(path)["download_rate_limit_kbps"] == 0
+
+
+def test_proxy_url_is_persisted_and_credentials_rejected(tmp_path: Path) -> None:
+    path = tmp_path / "settings.json"
+    save_settings({"download_directory": str(tmp_path), "proxy_url": "http://proxy.test:8080"}, path)
+    assert load_settings(path)["proxy_url"] == "http://proxy.test:8080"
+    with pytest.raises(ValueError, match="credentials"):
+        save_settings({"download_directory": str(tmp_path), "proxy_url": "http://user:pass@proxy.test:8080"}, path)

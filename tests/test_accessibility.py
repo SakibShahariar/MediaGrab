@@ -140,3 +140,10 @@ def test_queue_pages_visible_rows() -> None:
     assert "QUEUE_PAGE_SIZE = 100" in source
     assert "matching[:self.visible_limit]" in source
     assert "def _on_show_more" in source
+
+
+def test_proxy_setting_is_wired() -> None:
+    from pathlib import Path
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert 'title="Proxy URL (no credentials)"' in source
+    assert "proxy_url=_proxy_url()" in source

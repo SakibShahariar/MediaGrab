@@ -101,6 +101,7 @@ class MediaStreamTask:
         output_format: str = "mkv",
         dash_video_stream_index: int | None = None,
         filename: str | None = None,
+        proxy_url: str | None = None,
     ) -> None:
         _validate_http_url(url)
         if output_format not in _OUTPUT_FORMATS:
@@ -120,6 +121,7 @@ class MediaStreamTask:
         self.expected_checksum = expected_checksum
         self.output_format = output_format
         self.filename = safe_output_filename(filename) if filename else None
+        self.proxy_url = proxy_url or None
         self.dash_video_stream_index = dash_video_stream_index
         self.ffmpeg_path = ffmpeg_path or shutil.which("ffmpeg")
         self._cancel = threading.Event()
@@ -177,6 +179,7 @@ class MediaStreamTask:
                 command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
                 errors="replace", bufsize=1,
+                env={**os.environ, **({"http_proxy": self.proxy_url, "https_proxy": self.proxy_url} if self.proxy_url else {})},
             )
             assert process.stdout is not None
             for line in process.stdout:

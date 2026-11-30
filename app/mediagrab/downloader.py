@@ -103,6 +103,7 @@ class DownloadTask:
         max_bytes_per_second: int = 0,
         filename: str | None = None,
         connections: int = 1,
+        proxy_url: str | None = None,
     ) -> None:
         try:
             parsed = urlparse(url)
@@ -130,6 +131,13 @@ class DownloadTask:
         self.max_bytes_per_second = max_bytes_per_second
         self.filename = safe_output_filename(filename) if filename else None
         self.connections = connections
+        self.proxy_url = proxy_url or None
+        if self.proxy_url:
+            self._opener = urllib.request.build_opener(
+                urllib.request.ProxyHandler({"http": self.proxy_url, "https": self.proxy_url})
+            )
+        else:
+            self._opener = None
         if expected_checksum is not None:
             parse_expected_checksum(expected_checksum)
         self.expected_checksum = expected_checksum
@@ -162,6 +170,11 @@ class DownloadTask:
         except (ChecksumMismatchError, OSError) as exc:
             raise DownloadError(f"Checksum verification failed: {exc}") from exc
 
+    def _open(self, request: urllib.request.Request):
+        if self._opener is not None:
+            return self._opener.open(request, timeout=self.timeout)
+        return urllib.request.urlopen(request, timeout=self.timeout)
+
     def _probe_range_total(self) -> int | None:
         """Return the server-reported total size when byte ranges are supported."""
         try:
@@ -169,7 +182,7 @@ class DownloadTask:
                 self.url,
                 headers={"User-Agent": self.user_agent, "Accept-Encoding": "identity", "Range": "bytes=0-0"},
             )
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            with self._open(request) as response:
                 if getattr(response, "status", 200) != 206:
                     return None
                 match = re.fullmatch(
@@ -194,7 +207,7 @@ class DownloadTask:
                     "Range": f"bytes={start}-{end}",
                 },
             )
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            with self._open(request) as response:
                 if getattr(response, "status", 200) != 206:
                     raise DownloadError("Server ignored a ranged request")
                 match = re.fullmatch(
@@ -360,7 +373,7 @@ class DownloadTask:
                             headers[validator[0]] = validator[1]
                     request = urllib.request.Request(self.url, headers=headers)
 
-                    with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                    with self._open(request) as response:
                         get_final_url = getattr(response, "geturl", None)
                         final_url = get_final_url() if callable(get_final_url) else request.full_url
                         if final_url != request.full_url:

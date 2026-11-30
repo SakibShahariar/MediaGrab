@@ -178,3 +178,17 @@ def test_connection_count_is_forwarded(tmp_path: Path, monkeypatch) -> None:
         "https://cdn.test/file.bin", tmp_path, connections=6
     )
     assert captured["connections"] == 6
+
+
+def test_proxy_is_forwarded_to_both_engines(tmp_path: Path, monkeypatch) -> None:
+    captured = []
+
+    class FakeTask:
+        def __init__(self, url, destination, **kwargs):
+            captured.append(kwargs.get("proxy_url"))
+
+    monkeypatch.setattr(task_factory, "DownloadTask", FakeTask)
+    monkeypatch.setattr(task_factory, "MediaStreamTask", FakeTask)
+    monkeypatch.setattr(task_factory, "classify_media", lambda _url: MediaKind.UNKNOWN)
+    task_factory.create_download_task("https://cdn.test/file.bin", tmp_path, proxy_url="http://proxy.test:8080")
+    assert captured == ["http://proxy.test:8080"]

@@ -15,6 +15,25 @@ DEFAULT_RATE_LIMIT_KBPS = 0
 MAX_RATE_LIMIT_KBPS = 1_000_000
 DEFAULT_CONNECTIONS = 1
 MAX_CONNECTIONS = 16
+DEFAULT_PROXY_URL = ""
+
+
+def _validated_proxy(value: object) -> str:
+    """Accept only credential-free http(s) proxies; secrets are never stored."""
+    import re
+    from urllib.parse import urlsplit
+    if value is None or value == "":
+        return ""
+    if not isinstance(value, str) or len(value) > 256:
+        raise ValueError("proxy_url must be a short string")
+    parsed = urlsplit(value)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise ValueError("proxy_url must be an http(s) URL")
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError("proxy_url must not contain credentials")
+    if re.search(r"[\x00-\x1f]", value):
+        raise ValueError("proxy_url contains control characters")
+    return value.strip()
 
 
 def default_download_directory() -> Path:
@@ -67,6 +86,7 @@ def load_settings(path: str | Path | None = None) -> dict[str, str | int]:
     connections = raw.get("connections_per_download", DEFAULT_CONNECTIONS)
     if isinstance(connections, bool) or not isinstance(connections, int) or not 1 <= connections <= MAX_CONNECTIONS:
         connections = DEFAULT_CONNECTIONS
+    proxy = _validated_proxy(raw.get("proxy_url", DEFAULT_PROXY_URL))
     return {
         "download_directory": str(candidate),
         "diagnostics_level": diagnostics_level.upper(),
@@ -74,6 +94,7 @@ def load_settings(path: str | Path | None = None) -> dict[str, str | int]:
         "notifications_enabled": notifications_enabled,
         "download_rate_limit_kbps": rate_limit,
         "connections_per_download": connections,
+        "proxy_url": proxy,
     }
 
 
@@ -124,6 +145,7 @@ def save_settings(settings: dict[str, str | int], path: str | Path | None = None
         "notifications_enabled": notifications_enabled,
         "download_rate_limit_kbps": rate_limit,
         "connections_per_download": connections,
+        "proxy_url": _validated_proxy(settings.get("proxy_url", DEFAULT_PROXY_URL)),
     }, indent=2) + "\n"
     fd, temporary_name = tempfile.mkstemp(
         prefix=f".{settings_path.name}.", suffix=".tmp", dir=settings_path.parent
@@ -192,6 +214,7 @@ def _validated_settings(settings: dict[str, Any]) -> dict[str, str | int | bool]
         "notifications_enabled": notifications_enabled,
         "download_rate_limit_kbps": rate_limit,
         "connections_per_download": connections,
+        "proxy_url": _validated_proxy(settings.get("proxy_url", DEFAULT_PROXY_URL)),
     }
 
 
