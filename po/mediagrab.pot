@@ -1,0 +1,326 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: MediaGrab 0.1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "0 items"
+msgstr ""
+
+msgid "A completed history record or a matching saved file was found. These are signals, not proof that the media is identical."
+msgstr ""
+
+msgid "Added to download queue."
+msgstr ""
+
+msgid "Alternate HLS tracks may require the original manifest."
+msgstr ""
+
+msgid "Alternate audio"
+msgstr ""
+
+msgid "Applies to FFmpeg-backed manifest downloads"
+msgstr ""
+
+msgid "Apply Keep both or Skip to future duplicate prompts"
+msgstr ""
+
+msgid "Audio only (M4A)"
+msgstr ""
+
+msgid "Backup"
+msgstr ""
+
+msgid "Category"
+msgstr ""
+
+msgid "Changes are saved as soon as you make them."
+msgstr ""
+
+msgid "Choose a local settings file."
+msgstr ""
+
+msgid "Choose a stream to add to the download queue."
+msgstr ""
+
+msgid "Choose an existing absolute destination folder."
+msgstr ""
+
+msgid "Clear completed"
+msgstr ""
+
+msgid "Clear download history?"
+msgstr ""
+
+msgid "Clear history"
+msgstr ""
+
+msgid "Container note"
+msgstr ""
+
+msgid "Could not open the completed file."
+msgstr ""
+
+msgid "Could not read text from the clipboard."
+msgstr ""
+
+msgid "Could not read the selected folder."
+msgstr ""
+
+msgid "Date added"
+msgstr ""
+
+msgid "Declared information is not a guarantee of availability."
+msgstr ""
+
+msgid "Desktop notifications"
+msgstr ""
+
+msgid "Destination folder (optional)"
+msgstr ""
+
+msgid "Diagnostics"
+msgstr ""
+
+msgid "Direct media files keep their original format."
+msgstr ""
+
+msgid "Download URL"
+msgstr ""
+
+msgid "Download added, but the quality preference could not be saved."
+msgstr ""
+
+msgid "Download cancelled."
+msgstr ""
+
+msgid "Download details"
+msgstr ""
+
+msgid "Download folder updated."
+msgstr ""
+
+msgid "Download history"
+msgstr ""
+
+msgid "Download history cleared."
+msgstr ""
+
+msgid "Download paused. Resume to continue from the saved partial when supported."
+msgstr ""
+
+msgid "Download quality"
+msgstr ""
+
+msgid "Downloads"
+msgstr ""
+
+msgid "Duplicate download skipped (remembered choice)."
+msgstr ""
+
+msgid "Duplicate download skipped."
+msgstr ""
+
+msgid "Enter a valid credential-free HTTP(S) URL."
+msgstr ""
+
+msgid "Export and import local history records"
+msgstr ""
+
+msgid "Export and import queue entries with schedules, mirrors, and categories"
+msgstr ""
+
+msgid "Export or restore local MediaGrab settings."
+msgstr ""
+
+msgid "File size"
+msgstr ""
+
+msgid "File type"
+msgstr ""
+
+msgid "Filters"
+msgstr ""
+
+msgid "Focus a download row or one of its controls first."
+msgstr ""
+
+msgid "History"
+msgstr ""
+
+msgid "Idle"
+msgstr ""
+
+msgid "Include download history"
+msgstr ""
+
+msgid "Include unfinished downloads"
+msgstr ""
+
+msgid "Inspect HLS/DASH quality and alternate-track metadata."
+msgstr ""
+
+msgid "Inspecting media manifest…"
+msgstr ""
+
+msgid "Keyboard shortcuts"
+msgstr ""
+
+msgid "Local records"
+msgstr ""
+
+msgid "Logging verbosity"
+msgstr ""
+
+msgid "Manifest metadata"
+msgstr ""
+
+msgid "Matching download"
+msgstr ""
+
+msgid "Media candidate added for review."
+msgstr ""
+
+msgid "Media candidate dismissed."
+msgstr ""
+
+msgid "MediaGrab"
+msgstr ""
+
+msgid "Mirror URLs (one per line)"
+msgstr ""
+
+msgid "Narrow the history list by outcome, type, and source."
+msgstr ""
+
+msgid "No diagnostics have been recorded yet."
+msgstr ""
+
+msgid "No separate quality variants were declared"
+msgstr ""
+
+msgid "Notify when a download finishes"
+msgstr ""
+
+msgid "Only a failed, cancelled, interrupted, or paused download can be retried."
+msgstr ""
+
+msgid "Optional checksum"
+msgstr ""
+
+msgid "Output container"
+msgstr ""
+
+msgid "Paste"
+msgstr ""
+
+msgid "Pause is not available for FFmpeg stream downloads."
+msgstr ""
+
+msgid "Possible duplicate download"
+msgstr ""
+
+msgid "Previous settings restored."
+msgstr ""
+
+msgid "Proxy URL (no credentials)"
+msgstr ""
+
+msgid "Queued"
+msgstr ""
+
+msgid "Queued download cancelled."
+msgstr ""
+
+msgid "Redacted diagnostics copied to the clipboard."
+msgstr ""
+
+msgid "Remember this choice"
+msgstr ""
+
+msgid "Remembered duplicate choice cleared."
+msgstr ""
+
+msgid "Restore previous settings?"
+msgstr ""
+
+msgid "Retry added to queue."
+msgstr ""
+
+msgid "Save the selected audio track without video"
+msgstr ""
+
+msgid "Scheduled download cancelled."
+msgstr ""
+
+msgid "Settings and diagnostics"
+msgstr ""
+
+msgid "Settings saved."
+msgstr ""
+
+msgid "Show more"
+msgstr ""
+
+msgid "Source domain"
+msgstr ""
+
+msgid "Start at (YYYY-MM-DD HH:MM)"
+msgstr ""
+
+msgid "Status"
+msgstr ""
+
+msgid "Stream selection"
+msgstr ""
+
+msgid "Subtitles"
+msgstr ""
+
+msgid "That audio track does not belong to the selected video variant."
+msgstr ""
+
+msgid "The clipboard does not contain a valid credential-free HTTP(S) URL."
+msgstr ""
+
+msgid "The clipboard does not contain text."
+msgstr ""
+
+msgid "The focused row has no completed file to open."
+msgstr ""
+
+msgid "The original manifest will be queued."
+msgstr ""
+
+msgid "This URL is already queued or downloading."
+msgstr ""
+
+msgid "This download cannot be paused or resumed in its current state."
+msgstr ""
+
+msgid "This download is not queued or active."
+msgstr ""
+
+msgid "This media candidate is already waiting for review."
+msgstr ""
+
+msgid "This removes MediaGrab's local history records. Downloaded files will not be deleted."
+msgstr ""
+
+msgid "This replaces current preferences with the local backup created before the last settings import."
+msgstr ""
+
+msgid "Those subtitles do not belong to the selected video variant."
+msgstr ""
+
+msgid "Track compatibility"
+msgstr ""
+
+msgid "URL pasted. Review it before adding the download."
+msgstr ""
+
+msgid "URLs, credentials, tokens, and personal paths are redacted before diagnostics are exported or copied."
+msgstr ""
+
+msgid "Use GTK accelerator syntax, for example <Control><Alt>n."
+msgstr ""
