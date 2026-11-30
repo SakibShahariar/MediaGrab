@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import xml.etree.ElementTree as ET
 
 import pytest
@@ -173,3 +174,17 @@ def test_registration_exports_the_versioned_object_and_dispatches_methods():
     )
     assert app.calls == [("add-url", "https://example.test/file.mp4")]
     assert invocation.value.values == ("registered",)
+
+
+def test_gnome_quick_settings_extension_contract() -> None:
+    from pathlib import Path
+    root = Path(__file__).parents[1]
+    directory = root / "gnome-extension" / "mediagrab@github.com"
+    metadata = json.loads((directory / "metadata.json").read_text())
+    assert metadata["uuid"] == "mediagrab@github.com"
+    source = (directory / "extension.js").read_text()
+    assert "io.github.SakibShahariar.MediaGrab1" in source
+    assert "'Status'" in source
+    assert "QuickMenuToggle" in source
+    assert (root / "scripts/install_gnome_extension.py").is_file()
+    assert (root / "docs/gnome-quick-settings.md").is_file()

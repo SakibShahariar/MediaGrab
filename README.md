@@ -51,7 +51,7 @@ mediagrab-inspect 'https://example.test/path/manifest.mpd'
 
 The project is organized into the GTK application and download core (`app/`), browser extensions (`browser-extension/`), native messaging bridge (`native-host/`), documentation (`docs/`), and automated tests (`tests/`).
 
-See [development setup and workflow](docs/development.md), [contributing guidelines](CONTRIBUTING.md), and the [support matrix](docs/support-matrix.md) for setup, testing, and validation details.
+An optional [GNOME Quick Settings extension](docs/gnome-quick-settings.md) shows queue counts and launches the app. See [development setup and workflow](docs/development.md), [contributing guidelines](CONTRIBUTING.md), and the [support matrix](docs/support-matrix.md) for setup, testing, and validation details.
 
 ## Privacy and safety
 
