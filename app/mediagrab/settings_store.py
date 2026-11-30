@@ -18,6 +18,29 @@ MAX_CONNECTIONS = 16
 DEFAULT_PROXY_URL = ""
 
 
+def _validated_bindings(value: object) -> dict[str, str]:
+    """Validate saved GTK accelerator overrides; unknown actions are dropped."""
+    from mediagrab.shortcuts import SHORTCUTS
+    if value is None:
+        return dict(SHORTCUTS)
+    if not isinstance(value, dict):
+        raise ValueError("key_bindings must be an object")
+    result = dict(SHORTCUTS)
+    for action, accelerator in value.items():
+        if action not in SHORTCUTS:
+            continue
+        if (
+            not isinstance(accelerator, str)
+            or not 1 <= len(accelerator) <= 40
+            or any(char.isspace() for char in accelerator)
+            or "<" not in accelerator
+        ):
+            raise ValueError(f"invalid accelerator for {action}")
+        result[action] = accelerator
+    return result
+
+
+
 def _validated_proxy(value: object) -> str:
     """Accept only credential-free http(s) proxies; secrets are never stored."""
     import re
@@ -95,6 +118,7 @@ def load_settings(path: str | Path | None = None) -> dict[str, str | int]:
         "download_rate_limit_kbps": rate_limit,
         "connections_per_download": connections,
         "proxy_url": proxy,
+        "key_bindings": _validated_bindings(raw.get("key_bindings")),
     }
 
 
@@ -146,6 +170,7 @@ def save_settings(settings: dict[str, str | int], path: str | Path | None = None
         "download_rate_limit_kbps": rate_limit,
         "connections_per_download": connections,
         "proxy_url": _validated_proxy(settings.get("proxy_url", DEFAULT_PROXY_URL)),
+        "key_bindings": _validated_bindings(settings.get("key_bindings")),
     }, indent=2) + "\n"
     fd, temporary_name = tempfile.mkstemp(
         prefix=f".{settings_path.name}.", suffix=".tmp", dir=settings_path.parent
@@ -215,6 +240,7 @@ def _validated_settings(settings: dict[str, Any]) -> dict[str, str | int | bool]
         "download_rate_limit_kbps": rate_limit,
         "connections_per_download": connections,
         "proxy_url": _validated_proxy(settings.get("proxy_url", DEFAULT_PROXY_URL)),
+        "key_bindings": _validated_bindings(settings.get("key_bindings")),
     }
 
 

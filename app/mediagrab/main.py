@@ -70,6 +70,10 @@ def _connections_per_download() -> int:
 def _proxy_url() -> str | None:
     return str(load_settings().get("proxy_url", "")) or None
 
+
+def _effective_bindings() -> dict[str, str]:
+    return dict(load_settings().get("key_bindings", SHORTCUTS))
+
 _LOG = get_logger("application")
 _DIAGNOSTIC_LEVELS = ("ERROR", "WARNING", "INFO", "DEBUG")
 
@@ -906,9 +910,23 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             "Restore", self._on_restore_settings_backup,
         )
 
+        shortcuts_group = Adw.PreferencesGroup(
+            title="Keyboard shortcuts",
+            description="Use GTK accelerator syntax, for example <Control><Alt>n."
+        )
+        binding_entries: dict[str, Adw.EntryRow] = {}
+        bindings = _effective_bindings()
+        for action_name, accelerator in bindings.items():
+            row = Adw.EntryRow(title=action_name.replace("-", " ").title())
+            set_accessible_label(row, f"Shortcut for {action_name}")
+            row.set_text(accelerator)
+            binding_entries[action_name] = row
+            shortcuts_group.add(row)
+
         page.add(downloads)
         page.add(diagnostics)
         page.add(backup)
+        page.add(shortcuts_group)
 
         def save_current(*_args: object) -> None:
             selected = level.get_selected()
@@ -924,11 +942,19 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     "download_rate_limit_kbps": rate_limit.get_value_as_int(),
                     "connections_per_download": connections_row.get_value_as_int(),
                     "proxy_url": proxy_row.get_text().strip(),
+                    "key_bindings": {
+                        action: row.get_text().strip()
+                        for action, row in binding_entries.items()
+                    },
                 })
                 configure_logging(diagnostics_level)
                 self.max_concurrent_downloads = concurrency.get_value_as_int()
                 self.notifications_enabled = notifications.get_active()
                 self.footer_label.set_text(self._footer_text())
+                app = self.get_application()
+                if app is not None:
+                    for action, row in binding_entries.items():
+                        app.set_accels_for_action(f"app.{action}", [row.get_text().strip()])
                 self._start_next_downloads()
             except (OSError, ValueError) as exc:
                 self.toast_overlay.add_toast(Adw.Toast.new(f"Could not save settings: {exc}"))
@@ -1021,6 +1047,10 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 configure_logging(settings["diagnostics_level"])
                 self.destination_label.set_text(f"Files are saved to {self.download_directory}")
                 self.footer_label.set_text(self._footer_text())
+                app = self.get_application()
+                if app is not None:
+                    for action, row in binding_entries.items():
+                        app.set_accels_for_action(f"app.{action}", [row.get_text().strip()])
                 self._start_next_downloads()
             except (OSError, ValueError) as exc:
                 self.toast_overlay.add_toast(Adw.Toast.new(f"Could not restore settings backup: {exc}"))
@@ -2129,7 +2159,8 @@ class MediaGrabApplication(Adw.Application):
         open_action = Gio.SimpleAction.new("open-file", GLib.VariantType.new("s"))
         open_action.connect("activate", self._on_open_file)
         self.add_action(open_action)
-        for action_name, accelerator in SHORTCUTS.items():
+        bindings = _effective_bindings()
+        for action_name, accelerator in bindings.items():
             action = Gio.SimpleAction.new(action_name, None)
             action.connect("activate", self._on_shortcut, action_name)
             self.add_action(action)

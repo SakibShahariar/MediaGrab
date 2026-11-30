@@ -147,3 +147,11 @@ def test_proxy_setting_is_wired() -> None:
     source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
     assert 'title="Proxy URL (no credentials)"' in source
     assert "proxy_url=_proxy_url()" in source
+
+
+def test_custom_shortcuts_ui_is_wired() -> None:
+    from pathlib import Path
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert 'title="Keyboard shortcuts"' in source
+    assert "set_accels_for_action(f\"app.{action}\"" in source
+    assert '"key_bindings": {' in source

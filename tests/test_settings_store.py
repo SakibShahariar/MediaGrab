@@ -28,6 +28,17 @@ def test_save_and_load_settings_atomically(tmp_path: Path) -> None:
         "download_rate_limit_kbps": 0,
         "connections_per_download": 1,
         "proxy_url": "",
+        "key_bindings": {
+            "add-download": "<Control>n",
+            "focus-search": "<Control>f",
+            "open-history": "<Control><Shift>h",
+            "open-command-palette": "<Control>k",
+            "open-diagnostics": "<Control><Shift>d",
+            "toggle-focused-download": "<Control><Shift>p",
+            "retry-focused-download": "<Control><Shift>r",
+            "cancel-focused-download": "<Control><Shift>x",
+            "open-focused-file": "<Control><Shift>o",
+        },
     }
     assert not list(path.parent.glob("*.tmp"))
 
@@ -176,3 +187,12 @@ def test_proxy_url_is_persisted_and_credentials_rejected(tmp_path: Path) -> None
     assert load_settings(path)["proxy_url"] == "http://proxy.test:8080"
     with pytest.raises(ValueError, match="credentials"):
         save_settings({"download_directory": str(tmp_path), "proxy_url": "http://user:pass@proxy.test:8080"}, path)
+
+
+def test_custom_key_binding_is_persisted_and_validated(tmp_path: Path) -> None:
+    path = tmp_path / "settings.json"
+    bindings = {"add-download": "<Control><Alt>n"}
+    save_settings({"download_directory": str(tmp_path), "key_bindings": bindings}, path)
+    assert load_settings(path)["key_bindings"]["add-download"] == "<Control><Alt>n"
+    with pytest.raises(ValueError, match="accelerator"):
+        save_settings({"download_directory": str(tmp_path), "key_bindings": {"add-download": "n"}}, path)

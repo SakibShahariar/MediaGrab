@@ -22,6 +22,17 @@ def test_export_import_round_trip_supported_preferences(tmp_path: Path) -> None:
         "download_rate_limit_kbps": 256,
         "connections_per_download": 1,
         "proxy_url": "",
+        "key_bindings": {
+            "add-download": "<Control>n",
+            "focus-search": "<Control>f",
+            "open-history": "<Control><Shift>h",
+            "open-command-palette": "<Control>k",
+            "open-diagnostics": "<Control><Shift>d",
+            "toggle-focused-download": "<Control><Shift>p",
+            "retry-focused-download": "<Control><Shift>r",
+            "cancel-focused-download": "<Control><Shift>x",
+            "open-focused-file": "<Control><Shift>o",
+        },
     }
     save_settings(preferences, source_settings)
 
@@ -74,6 +85,17 @@ def test_invalid_exports_are_rejected_without_changing_existing_settings(
         "download_rate_limit_kbps": 0,
         "connections_per_download": 1,
         "proxy_url": "",
+        "key_bindings": {
+            "add-download": "<Control>n",
+            "focus-search": "<Control>f",
+            "open-history": "<Control><Shift>h",
+            "open-command-palette": "<Control>k",
+            "open-diagnostics": "<Control><Shift>d",
+            "toggle-focused-download": "<Control><Shift>p",
+            "retry-focused-download": "<Control><Shift>r",
+            "cancel-focused-download": "<Control><Shift>x",
+            "open-focused-file": "<Control><Shift>o",
+        },
     }
     save_settings(original, current)
     exported.write_text(payload, encoding="utf-8")
@@ -96,6 +118,17 @@ def test_import_creates_atomic_backup_of_previous_settings(tmp_path: Path) -> No
         "download_rate_limit_kbps": 0,
         "connections_per_download": 1,
         "proxy_url": "",
+        "key_bindings": {
+            "add-download": "<Control>n",
+            "focus-search": "<Control>f",
+            "open-history": "<Control><Shift>h",
+            "open-command-palette": "<Control>k",
+            "open-diagnostics": "<Control><Shift>d",
+            "toggle-focused-download": "<Control><Shift>p",
+            "retry-focused-download": "<Control><Shift>r",
+            "cancel-focused-download": "<Control><Shift>x",
+            "open-focused-file": "<Control><Shift>o",
+        },
     }
     replacement = {
         "download_directory": str(tmp_path / "Replacement"),
@@ -105,6 +138,17 @@ def test_import_creates_atomic_backup_of_previous_settings(tmp_path: Path) -> No
         "download_rate_limit_kbps": 0,
         "connections_per_download": 1,
         "proxy_url": "",
+        "key_bindings": {
+            "add-download": "<Control>n",
+            "focus-search": "<Control>f",
+            "open-history": "<Control><Shift>h",
+            "open-command-palette": "<Control>k",
+            "open-diagnostics": "<Control><Shift>d",
+            "toggle-focused-download": "<Control><Shift>p",
+            "retry-focused-download": "<Control><Shift>r",
+            "cancel-focused-download": "<Control><Shift>x",
+            "open-focused-file": "<Control><Shift>o",
+        },
     }
     save_settings(original, current)
     exported.write_text(json.dumps({
@@ -150,6 +194,17 @@ def test_restore_settings_backup_restores_previous_preferences(tmp_path: Path) -
         "download_rate_limit_kbps": 0,
         "connections_per_download": 1,
         "proxy_url": "",
+        "key_bindings": {
+            "add-download": "<Control>n",
+            "focus-search": "<Control>f",
+            "open-history": "<Control><Shift>h",
+            "open-command-palette": "<Control>k",
+            "open-diagnostics": "<Control><Shift>d",
+            "toggle-focused-download": "<Control><Shift>p",
+            "retry-focused-download": "<Control><Shift>r",
+            "cancel-focused-download": "<Control><Shift>x",
+            "open-focused-file": "<Control><Shift>o",
+        },
     }
     replacement = {
         "download_directory": str(tmp_path / "Replacement"),
@@ -159,6 +214,17 @@ def test_restore_settings_backup_restores_previous_preferences(tmp_path: Path) -
         "download_rate_limit_kbps": 0,
         "connections_per_download": 1,
         "proxy_url": "",
+        "key_bindings": {
+            "add-download": "<Control>n",
+            "focus-search": "<Control>f",
+            "open-history": "<Control><Shift>h",
+            "open-command-palette": "<Control>k",
+            "open-diagnostics": "<Control><Shift>d",
+            "toggle-focused-download": "<Control><Shift>p",
+            "retry-focused-download": "<Control><Shift>r",
+            "cancel-focused-download": "<Control><Shift>x",
+            "open-focused-file": "<Control><Shift>o",
+        },
     }
     save_settings(original, current)
     exported.write_text(json.dumps({
