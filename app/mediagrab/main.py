@@ -18,6 +18,7 @@ from gi.repository import Adw, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 from mediagrab.downloader import DownloadError, DownloadPaused, DownloadProgress, DownloadTask, filename_from_url, safe_output_filename
 from mediagrab.formatting import file_type_chip, file_type_label, format_eta, format_queue_summary, media_title_from_url
 from mediagrab.media_inspector import ManifestInspection, inspect_manifest, format_dash_representation_label
+from mediagrab.metadata import probe_media
 from mediagrab.capture import MediaKind, HLSVariant, classify_media
 from mediagrab.categories import CATEGORIES, categorize_url
 from mediagrab.task_factory import create_download_task
@@ -111,6 +112,7 @@ class DownloadRow(Adw.ActionRow):
         title = self.filename
         self.start_at = start_at
         self.destination_override = destination
+        self.metadata: dict[str, object] = {}
         self.mirrors = list(mirrors or [])
         self.mirror_index = 0
         self.category = category or categorize_url(url, is_stream_task=not isinstance(task, DownloadTask))
@@ -566,6 +568,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             fields.append(("Scheduled", row.start_at))
         if row.mirrors:
             fields.append(("Mirrors", str(len(row.mirrors))))
+        for key in ("title", "duration_seconds", "width", "height", "video_codec", "audio_codec"):
+            if key in row.metadata:
+                fields.append((key.replace("_", " ").title(), str(row.metadata[key])))
         for label, value in fields:
             group.add(Adw.ActionRow(title=label, subtitle=str(value)))
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
@@ -2126,6 +2131,11 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 filename = Path(parsed.path).name or parsed.netloc or "download"
                 destination = str(self.download_directory)
                 size = None
+            if state == "Completed":
+                try:
+                    row.metadata = probe_media(target)
+                except (OSError, ValueError):
+                    row.metadata = {}
             expected_checksum = getattr(row.task, "expected_checksum", None)
             if expected_checksum is None:
                 checksum_status = "not-requested"
@@ -2144,6 +2154,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     outcome=state,
                     checksum_status=checksum_status,
                     category=("HLS/DASH stream" if isinstance(row.task, MediaStreamTask) else "Direct download"),
+                    metadata=row.metadata or None,
                 ))
             except (OSError, ValueError) as exc:
                 _LOG.warning("Could not persist download history: %s", exc)

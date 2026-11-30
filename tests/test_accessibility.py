@@ -164,3 +164,11 @@ def test_per_download_destination_is_wired() -> None:
     assert 'destination=destination_entry.get_text().strip() or None' in source
     assert '"destination": row.destination_override' in source
     assert 'row.destination_override or self.download_directory' in source
+
+
+def test_media_metadata_is_shown_in_detail_dialog() -> None:
+    from pathlib import Path
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert "from mediagrab.metadata import probe_media" in source
+    assert "row.metadata = probe_media(target)" in source
+    assert 'if key in row.metadata' in source

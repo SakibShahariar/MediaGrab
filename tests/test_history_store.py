@@ -114,3 +114,17 @@ def test_history_persists_category_and_migrates_legacy_records(tmp_path: Path) -
     assert load_history(path)[0]["category"] == "HLS/DASH stream"
     path.write_text(json.dumps([{**_entry(), "category": 42}]), encoding="utf-8")
     assert load_history(path)[0]["category"] == "Uncategorized"
+
+
+def test_history_preserves_media_metadata(tmp_path: Path) -> None:
+    from mediagrab.history_store import append_history, load_history, make_history_entry
+    path = tmp_path / "history.json"
+    entry = make_history_entry(
+        source_url="https://example.test/video.mp4", filename="video.mp4",
+        destination=str(tmp_path), size=100, outcome="Completed",
+        metadata={"width": 1280, "height": 720, "duration_seconds": 42.0},
+    )
+    append_history(entry, path)
+    stored = load_history(path)[0]
+    assert stored["metadata"]["width"] == 1280
+    assert stored["metadata"]["duration_seconds"] == 42.0

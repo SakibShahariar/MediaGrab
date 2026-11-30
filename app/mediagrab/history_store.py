@@ -55,6 +55,7 @@ def load_history(path: str | Path | None = None) -> list[dict[str, Any]]:
                 if item.get("checksum_status") in _CHECKSUM_STATES
                 else "not-requested"
             ),
+            **({"metadata": item["metadata"]} if isinstance(item.get("metadata"), dict) else {}),
         })
     return entries
 
@@ -78,6 +79,7 @@ def append_history(entry: dict[str, Any], path: str | Path | None = None) -> Non
         "timestamp": entry["timestamp"],
         "category": entry.get("category", "Uncategorized") if isinstance(entry.get("category", "Uncategorized"), str) else "Uncategorized",
         "checksum_status": checksum_status,
+        **({"metadata": entry["metadata"]} if isinstance(entry.get("metadata"), dict) else {}),
     }
     history_path = Path(path) if path is not None else default_history_path()
     history_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -112,7 +114,8 @@ def append_history(entry: dict[str, Any], path: str | Path | None = None) -> Non
 
 def make_history_entry(
     *, source_url: str, filename: str, destination: str, size: int | None,
-    outcome: str, checksum_status: str = "not-requested", category: str = "Uncategorized"
+    outcome: str, checksum_status: str = "not-requested", category: str = "Uncategorized",
+    metadata: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Create a timestamped record without retaining transfer credentials."""
     return {
@@ -124,6 +127,7 @@ def make_history_entry(
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "category": category,
         "checksum_status": checksum_status,
+        **({"metadata": metadata} if metadata else {}),
     }
 
 
