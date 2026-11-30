@@ -278,3 +278,30 @@ def test_queue_can_be_exported_and_imported(tmp_path: Path) -> None:
             queue_path.unlink(missing_ok=True)
         else:
             queue_path.write_text(original)
+
+
+def test_history_can_be_exported_and_imported(tmp_path: Path) -> None:
+    from mediagrab.history_store import default_history_path, save_history
+    from mediagrab.settings_store import export_settings, import_settings
+    source_settings = tmp_path / "source.json"
+    export = tmp_path / "export.json"
+    save_settings({"download_directory": str(tmp_path)}, source_settings)
+    history_path = default_history_path()
+    history_path.parent.mkdir(parents=True, exist_ok=True)
+    original = history_path.read_text() if history_path.exists() else None
+    try:
+        save_history([{
+            "source_url": "https://example.test/video.mp4", "filename": "video.mp4",
+            "destination": str(tmp_path), "size": 10, "outcome": "Completed",
+            "timestamp": "2026-11-30T00:00:00+00:00",
+        }], history_path)
+        export_settings(export, source_settings, include_history=True)
+        assert json.loads(export.read_text())["history"][0]["filename"] == "video.mp4"
+        save_history([], history_path)
+        import_settings(export, tmp_path / "restored.json", restore_history=True)
+        assert json.loads(history_path.read_text())[0]["filename"] == "video.mp4"
+    finally:
+        if original is None:
+            history_path.unlink(missing_ok=True)
+        else:
+            history_path.write_text(original)

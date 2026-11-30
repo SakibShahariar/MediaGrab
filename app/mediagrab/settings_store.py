@@ -249,6 +249,7 @@ def export_settings(
     settings_path: str | Path | None = None,
     *,
     include_queue: bool = False,
+    include_history: bool = False,
 ) -> None:
     """Export supported preferences without credentials or other secret material."""
     settings = load_settings(settings_path)
@@ -260,6 +261,9 @@ def export_settings(
     if include_queue:
         from mediagrab.queue_store import load_queue
         exported["queue"] = load_queue()
+    if include_history:
+        from mediagrab.history_store import load_history
+        exported["history"] = load_history()
     payload = json.dumps(exported, indent=2) + "\n"
     target = Path(destination)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -308,6 +312,7 @@ def import_settings(
     *,
     backup: bool = True,
     restore_queue: bool = False,
+    restore_history: bool = False,
 ) -> None:
     """Validate an export, back up current preferences, then replace them."""
     try:
@@ -336,6 +341,12 @@ def import_settings(
             raise ValueError("exported queue entries must be objects")
         from mediagrab.queue_store import save_queue
         save_queue(entries)
+    if restore_history and "history" in payload:
+        records = payload["history"]
+        if not isinstance(records, list) or len(records) > 1000:
+            raise ValueError("exported history must be a list of at most 1000 entries")
+        from mediagrab.history_store import save_history
+        save_history(records)
 
 
 def restore_settings_backup(settings_path: str | Path | None = None) -> dict[str, str | int | bool]:

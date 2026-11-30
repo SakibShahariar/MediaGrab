@@ -131,6 +131,47 @@ def make_history_entry(
     }
 
 
+def save_history(entries: list[dict[str, Any]], path: str | Path | None = None) -> None:
+    """Atomically replace history with validated entries (used by import)."""
+    history_path = Path(path) if path is not None else default_history_path()
+    history_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    normalized: list[dict[str, Any]] = []
+    for item in entries[-MAX_HISTORY_ENTRIES:]:
+        if not isinstance(item, dict) or any(not isinstance(item.get(field), str) for field in _REQUIRED_FIELDS):
+            continue
+        size = item.get("size")
+        if size is not None and (isinstance(size, bool) or not isinstance(size, int) or size < 0):
+            continue
+        checksum_status = item.get("checksum_status", "not-requested")
+        if checksum_status not in _CHECKSUM_STATES:
+            checksum_status = "not-requested"
+        normalized.append({
+            "source_url": redact_url(item["source_url"]),
+            "filename": item["filename"],
+            "destination": item["destination"],
+            "size": size,
+            "outcome": item["outcome"],
+            "timestamp": item["timestamp"],
+            "category": item.get("category") if isinstance(item.get("category"), str) else "Uncategorized",
+            "checksum_status": checksum_status,
+            **({"metadata": item["metadata"]} if isinstance(item.get("metadata"), dict) else {}),
+        })
+    payload = json.dumps(normalized, ensure_ascii=False, indent=2) + "\n"
+    fd, temporary_name = tempfile.mkstemp(
+        prefix=f".{history_path.name}.", suffix=".tmp", dir=history_path.parent
+    )
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as output:
+            output.write(payload)
+            output.flush()
+            os.fsync(output.fileno())
+        os.replace(temporary, history_path)
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        raise
+
+
 def clear_history(path: str | Path | None = None) -> None:
     """Remove the local history file and sync its directory entry."""
     history_path = Path(path) if path is not None else default_history_path()

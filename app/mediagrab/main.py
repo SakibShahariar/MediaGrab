@@ -916,6 +916,13 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         )
         set_accessible_label(self.include_queue_row, "Include unfinished downloads")
         backup.add(self.include_queue_row)
+
+        self.include_history_row = Adw.SwitchRow(
+            title="Include download history",
+            subtitle="Export and import local history records",
+        )
+        set_accessible_label(self.include_history_row, "Include download history")
+        backup.add(self.include_history_row)
         add_action_row(backup, "Export settings", "Save settings to a JSON file", "Export…", self._on_export_settings)
         add_action_row(backup, "Import settings", "Load settings from a JSON file", "Import…", self._on_import_settings)
         add_action_row(
@@ -1011,10 +1018,18 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 return
             try:
                 if save:
-                    export_settings(path, include_queue=self.include_queue_row.get_active())
+                    export_settings(
+                        path,
+                        include_queue=self.include_queue_row.get_active(),
+                        include_history=self.include_history_row.get_active(),
+                    )
                     message = "Settings exported."
                 else:
-                    import_settings(path, restore_queue=self.include_queue_row.get_active())
+                    import_settings(
+                        path,
+                        restore_queue=self.include_queue_row.get_active(),
+                        restore_history=self.include_history_row.get_active(),
+                    )
                     settings = load_settings()
                     self.download_directory = Path(settings["download_directory"])
                     self.max_concurrent_downloads = int(settings["max_concurrent_downloads"])
