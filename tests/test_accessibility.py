@@ -115,3 +115,13 @@ def test_mirror_failover_is_wired() -> None:
     assert "def use_next_mirror" in source
     assert 'log_event(_LOG, "mirror_failover"' in source
     assert '**({"mirrors": row.mirrors}' in source
+
+
+def test_speed_graph_and_detail_panel_are_wired() -> None:
+    from pathlib import Path
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert "self.speed_graph = Gtk.DrawingArea()" in source
+    assert "def _draw_speed_graph" in source
+    assert "def show_download_details" in source
+    assert 'set_activatable(True)' in source
+    assert 'set_accessible_label(self.speed_graph, "Download speed history")' in source

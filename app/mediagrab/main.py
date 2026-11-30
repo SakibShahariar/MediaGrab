@@ -120,7 +120,8 @@ class DownloadRow(Adw.ActionRow):
         self.speed_bps = 0.0
         self._source_url = redact_url(url)
         self._search_text = f"{title} {url}".casefold()
-        self.set_activatable(False)
+        self.set_activatable(True)
+        self.connect("activated", lambda *_row: self.window.show_download_details(self))
         self.add_prefix(Gtk.Image.new_from_icon_name("folder-download-symbolic"))
 
         self.type_chip = Gtk.Label(label=f"[{file_type_chip(url)}]")
@@ -417,6 +418,14 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self.summary_label.set_hexpand(True)
         self.summary_label.set_xalign(1)
         footer.append(self.summary_label)
+
+        self.speed_history: list[float] = []
+        self.speed_graph = Gtk.DrawingArea()
+        self.speed_graph.set_content_height(28)
+        self.speed_graph.set_content_width(120)
+        set_accessible_label(self.speed_graph, "Download speed history")
+        self.speed_graph.connect("draw", self._draw_speed_graph)
+        footer.append(self.speed_graph)
         view.add_bottom_bar(footer)
 
         narrow = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 560px"))
@@ -502,6 +511,58 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         active = [row for row in self._rows if row.is_active]
         speed = sum(row.speed_bps for row in active)
         self.summary_label.set_text(format_queue_summary(len(active), speed))
+        self.speed_history.append(speed)
+        if len(self.speed_history) > 60:
+            self.speed_history.pop(0)
+        self.speed_graph.queue_draw()
+
+    def _draw_speed_graph(self, _area: Gtk.DrawingArea, cr: object) -> bool:
+        values = self.speed_history or [0.0]
+        maximum = max(max(values), 1.0)
+        width = self.speed_graph.get_allocated_width()
+        height = self.speed_graph.get_allocated_height()
+        cr.set_source_rgba(0.45, 0.65, 0.5, 0.25)
+        cr.rectangle(0, 0, width, height)
+        cr.fill()
+        cr.set_source_rgb(0.22, 0.55, 0.32)
+        cr.set_line_width(2)
+        step = width / max(len(values) - 1, 1)
+        for index, value in enumerate(values):
+            x = index * step
+            y = height - (value / maximum) * (height - 4) - 2
+            if index == 0:
+                cr.move_to(x, y)
+            else:
+                cr.line_to(x, y)
+        cr.stroke()
+        return True
+
+    def show_download_details(self, row: DownloadRow) -> None:
+        group = Adw.PreferencesGroup(title="Download details")
+        fields = [
+            ("File", row.get_title() or "Download"),
+            ("Source", row._source_url),
+            ("Type", row.file_type),
+            ("Category", row.category),
+            ("Status", row.status_label.get_text()),
+            ("Speed", format_bytes(row.speed_bps)),
+        ]
+        if row.start_at:
+            fields.append(("Scheduled", row.start_at))
+        if row.mirrors:
+            fields.append(("Mirrors", str(len(row.mirrors))))
+        for label, value in fields:
+            group.add(Adw.ActionRow(title=label, subtitle=str(value)))
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        content.set_margin_top(12)
+        content.set_margin_bottom(12)
+        content.set_margin_start(12)
+        content.set_margin_end(12)
+        content.append(group)
+        dialog = Adw.Dialog(title="Download details")
+        dialog.set_content_width(520)
+        dialog.set_child(content)
+        dialog.present(self)
 
     def _on_history_clicked(self, _button: Gtk.Button | None) -> None:
         history_window = Adw.Window(
