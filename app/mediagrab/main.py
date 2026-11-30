@@ -176,7 +176,7 @@ class DownloadRow(Adw.ActionRow):
         if isinstance(self.task, DownloadTask):
             self.window.retry_download(self)
         else:
-            self.window.inspect_media_url(self.url)
+            self.window.inspect_media_url(self.url, filename=self.filename)
 
     def _on_dismiss_candidate(self, _button: Gtk.Button) -> None:
         self.window.dismiss_candidate(self)
@@ -1182,7 +1182,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             return
         self.add_download_url(url, expected_checksum=checksum_entry.get_text().strip() or None)
 
-    def inspect_media_url(self, url: str) -> None:
+    def inspect_media_url(self, url: str, filename: str | None = None) -> None:
         """Inspect a manifest off the GTK thread, then offer available HLS qualities."""
         if not is_valid_http_url(url):
             self.toast_overlay.add_toast(Adw.Toast.new("Enter a valid credential-free HTTP(S) URL."))
@@ -1193,14 +1193,14 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         def worker() -> None:
             try:
                 result = inspect_manifest(url)
-                GLib.idle_add(self._show_manifest_choices, url, result, None)
+                GLib.idle_add(self._show_manifest_choices, url, result, None, filename)
             except (ValueError, OSError) as exc:
                 log_event(_LOG, "manifest_inspection_failed", level=40, url=url, error=str(exc))
-                GLib.idle_add(self._show_manifest_choices, url, None, str(exc))
+                GLib.idle_add(self._show_manifest_choices, url, None, str(exc), filename)
 
         threading.Thread(target=worker, daemon=True, name="mediagrab-inspect").start()
 
-    def _show_manifest_choices(self, original_url: str, result: ManifestInspection | None, error: str | None) -> bool:
+    def _show_manifest_choices(self, original_url: str, result: ManifestInspection | None, error: str | None, filename: str | None = None) -> bool:
         if error or result is None:
             self.toast_overlay.add_toast(Adw.Toast.new("Could not inspect manifest: " + (error or "unknown error")))
             return GLib.SOURCE_REMOVE
@@ -1373,6 +1373,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     chosen_video, audio_url=audio_url, subtitle_url=subtitle_url,
                     output_format=output_format,
                     dash_video_stream_index=dash_video_stream_index,
+                    filename=filename or media_title_from_url(original_url),
                 ):
                     selected_height = choice_heights[index]
                     if selected_height is not None:

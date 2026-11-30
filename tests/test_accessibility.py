@@ -71,3 +71,10 @@ def test_media_choices_dialog_uses_large_content_area() -> None:
     assert "width=760" in source
     assert "height=620" in source
     assert "width=760, height=560" in source
+
+
+def test_manifest_selection_preserves_download_title() -> None:
+    from pathlib import Path
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert "filename=filename or media_title_from_url(original_url)" in source
+    assert "inspect_media_url(self.url, filename=self.filename)" in source
