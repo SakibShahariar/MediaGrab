@@ -50,7 +50,7 @@ class DownloadPaused(DownloadError):
 def safe_output_filename(value: str) -> str:
     """Sanitize a browser-provided title for use as an output filename."""
     cleaned = re.sub(r"[\x00-\x1f/\\]+", "", value).strip().strip(".")
-    cleaned = re.sub(r"\s+", " ", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned.replace("|", " ").replace("(", "").replace(")", ""))
     return cleaned[:180] or "download"
 
 

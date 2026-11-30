@@ -47,7 +47,7 @@ function sendNativeMessage(message) {
 }
 
 function sendNative(url, type = "add-candidate") {
-  return sendNativeMessage({version: 1, type, url, title: pageMeta.title || undefined});
+  return sendNativeMessage({version: 1, type, url, title: cleanPageTitle(pageMeta.title) || undefined});
 }
 
 async function refreshQueueStatus() {
@@ -81,7 +81,17 @@ function languageLabel(code) {
   return names[code.toLowerCase()] || code.toUpperCase();
 }
 
+function cleanPageTitle(value) {
+  return String(value || "")
+    .replace(/[|]/g, " ")
+    .replace(/[()]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function candidateTitle(url, kind) {
+  const pageTitle = cleanPageTitle(pageMeta.title);
+  if (pageTitle) return pageTitle;
   const parsed = new URL(url);
   const leaf = decodeURIComponent(parsed.pathname.split("/").filter(Boolean).pop() || parsed.host);
   if (/\.[a-z]{2,3}\.(?:srt|vtt|ass|ssa)$/i.test(leaf)) {
@@ -98,7 +108,7 @@ function candidateTitle(url, kind) {
   if (kind.includes("HLS")) return "HLS stream";
   if (kind.includes("DASH")) return "DASH stream";
   if (kind.includes("Subtitle")) return "Subtitles";
-  return pageMeta.title || parsed.host;
+  return parsed.host;
 }
 
 function readPageMeta(tabId) {

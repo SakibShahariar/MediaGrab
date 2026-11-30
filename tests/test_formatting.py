@@ -49,3 +49,10 @@ def test_file_type_helpers(url: str, chip: str, label: str) -> None:
 def test_media_title_from_url(url: str, title: str) -> None:
     from mediagrab.formatting import media_title_from_url
     assert media_title_from_url(url) == title
+
+
+def test_safe_output_filename_cleans_page_title() -> None:
+    from mediagrab.downloader import safe_output_filename
+    assert safe_output_filename("The Melody of Love (2026) Episode 1 | kisskh") == (
+        "The Melody of Love 2026 Episode 1 kisskh"
+    )
