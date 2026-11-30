@@ -3,6 +3,7 @@ const api = typeof browser !== "undefined" ? browser : chrome;
 const HOST_NAME = "io.github.sakibshahariar.mediagrab";
 const STORAGE_KEY = "mediagrabDetectedCandidates";
 const scanButton = document.getElementById("scan");
+const downloadAllButton = document.getElementById("download-all");
 const statusNode = document.getElementById("status");
 const list = document.getElementById("candidates");
 const filterInput = document.getElementById("candidate-filter");
@@ -249,6 +250,7 @@ function addCandidate(url, item, tabId) {
     nameEntry.addEventListener("change", () => {
       titleText = nameEntry.value.trim() || titleText;
       title.textContent = titleText;
+      node.dataset.title = titleText;
     });
     body.insertBefore(nameEntry, display);
     nameEntry.focus();
@@ -262,6 +264,7 @@ function addCandidate(url, item, tabId) {
   formatButton.addEventListener("click", () => {
     outputFormat = outputFormat === "mp4" ? "mkv" : "mp4";
     formatButton.textContent = outputFormat.toUpperCase();
+    node.dataset.format = outputFormat;
   });
 
   const actions = document.createElement("div");
@@ -275,6 +278,9 @@ function addCandidate(url, item, tabId) {
 
   body.append(title, display, actions);
   node.append(thumb, body);
+  node.dataset.url = url;
+  node.dataset.title = titleText;
+  node.dataset.format = outputFormat;
   node.dataset.search = (title.textContent + " " + item.kind + " " + parsed.host + " " + parsed.pathname).toLowerCase();
   list.append(node);
 }
@@ -351,3 +357,28 @@ applyBrowserTheme().catch(() => {});
 showObservedCandidates().catch(() => {});
 refreshQueueStatus().catch(() => {});
 setInterval(() => { refreshQueueStatus().catch(() => {}); }, 5000);
+
+downloadAllButton.addEventListener("click", async () => {
+  const cards = [...list.children].filter((node) => !node.hidden);
+  if (!cards.length) {
+    statusNode.textContent = "Nothing to download on this tab.";
+    return;
+  }
+  downloadAllButton.disabled = true;
+  let sent = 0;
+  let failed = 0;
+  for (const node of cards) {
+    try {
+      const response = await sendNative(node.dataset.url, "add-url", {
+        title: node.dataset.title, format: node.dataset.format
+      });
+      if (response && response.ok) sent += 1;
+      else failed += 1;
+    } catch (error) {
+      failed += 1;
+      console.error("MediaGrab batch handoff failed:", error.message);
+    }
+  }
+  statusNode.textContent = `Sent ${sent} to MediaGrab` + (failed ? ` · ${failed} failed` : "");
+  downloadAllButton.disabled = false;
+});
