@@ -96,3 +96,13 @@ def test_scheduling_ui_and_persistence_are_wired() -> None:
     assert "GLib.timeout_add_seconds(1, self._check_scheduled)" in source
     assert 'row.finish("Scheduled")' in source
     assert '"Scheduled"' in source
+
+
+def test_connection_setting_is_wired() -> None:
+    from pathlib import Path
+    root = Path(__file__).parents[1]
+    main = (root / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    factory = (root / "app/mediagrab/task_factory.py").read_text(encoding="utf-8")
+    assert "Connections per download" in main
+    assert "connections=_connections_per_download()" in main
+    assert "connections=connections" in factory

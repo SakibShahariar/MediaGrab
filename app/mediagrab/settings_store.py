@@ -13,6 +13,8 @@ MIN_MAX_CONCURRENT_DOWNLOADS = 1
 MAX_MAX_CONCURRENT_DOWNLOADS = 10
 DEFAULT_RATE_LIMIT_KBPS = 0
 MAX_RATE_LIMIT_KBPS = 1_000_000
+DEFAULT_CONNECTIONS = 1
+MAX_CONNECTIONS = 16
 
 
 def default_download_directory() -> Path:
@@ -62,12 +64,16 @@ def load_settings(path: str | Path | None = None) -> dict[str, str | int]:
         or not 0 <= rate_limit <= MAX_RATE_LIMIT_KBPS
     ):
         rate_limit = DEFAULT_RATE_LIMIT_KBPS
+    connections = raw.get("connections_per_download", DEFAULT_CONNECTIONS)
+    if isinstance(connections, bool) or not isinstance(connections, int) or not 1 <= connections <= MAX_CONNECTIONS:
+        connections = DEFAULT_CONNECTIONS
     return {
         "download_directory": str(candidate),
         "diagnostics_level": diagnostics_level.upper(),
         "max_concurrent_downloads": max_concurrent,
         "notifications_enabled": notifications_enabled,
         "download_rate_limit_kbps": rate_limit,
+        "connections_per_download": connections,
     }
 
 
@@ -106,6 +112,9 @@ def save_settings(settings: dict[str, str | int], path: str | Path | None = None
             "download_rate_limit_kbps must be an integer between 0 and "
             f"{MAX_RATE_LIMIT_KBPS} (0 means unlimited)"
         )
+    connections = settings.get("connections_per_download", DEFAULT_CONNECTIONS)
+    if isinstance(connections, bool) or not isinstance(connections, int) or not 1 <= connections <= MAX_CONNECTIONS:
+        raise ValueError(f"connections_per_download must be between 1 and {MAX_CONNECTIONS}")
     settings_path = Path(path) if path is not None else default_settings_path()
     settings_path.parent.mkdir(parents=True, exist_ok=True)
     payload = json.dumps({
@@ -114,6 +123,7 @@ def save_settings(settings: dict[str, str | int], path: str | Path | None = None
         "max_concurrent_downloads": max_concurrent,
         "notifications_enabled": notifications_enabled,
         "download_rate_limit_kbps": rate_limit,
+        "connections_per_download": connections,
     }, indent=2) + "\n"
     fd, temporary_name = tempfile.mkstemp(
         prefix=f".{settings_path.name}.", suffix=".tmp", dir=settings_path.parent
@@ -172,12 +182,16 @@ def _validated_settings(settings: dict[str, Any]) -> dict[str, str | int | bool]
             "download_rate_limit_kbps must be an integer between 0 and "
             f"{MAX_RATE_LIMIT_KBPS} (0 means unlimited)"
         )
+    connections = settings.get("connections_per_download", DEFAULT_CONNECTIONS)
+    if isinstance(connections, bool) or not isinstance(connections, int) or not 1 <= connections <= MAX_CONNECTIONS:
+        raise ValueError(f"connections_per_download must be between 1 and {MAX_CONNECTIONS}")
     return {
         "download_directory": str(directory),
         "diagnostics_level": diagnostics_level.upper(),
         "max_concurrent_downloads": max_concurrent,
         "notifications_enabled": notifications_enabled,
         "download_rate_limit_kbps": rate_limit,
+        "connections_per_download": connections,
     }
 
 

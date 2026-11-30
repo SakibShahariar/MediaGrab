@@ -60,6 +60,10 @@ def _rate_limit_bytes_per_second() -> int:
     """Return the saved download speed limit in bytes per second (0 = unlimited)."""
     return int(load_settings().get("download_rate_limit_kbps", 0)) * 1024
 
+
+def _connections_per_download() -> int:
+    return int(load_settings().get("connections_per_download", 1))
+
 _LOG = get_logger("application")
 _DIAGNOSTIC_LEVELS = ("ERROR", "WARNING", "INFO", "DEBUG")
 
@@ -741,6 +745,13 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         rate_limit.set_value(int(settings["download_rate_limit_kbps"]))
         downloads.add(rate_limit)
 
+        connections_row = Adw.SpinRow.new_with_range(1, 16, 1)
+        connections_row.set_title("Connections per download")
+        connections_row.set_subtitle("Use ranged parallel connections when the server supports them")
+        set_accessible_label(connections_row, "Connections per download")
+        connections_row.set_value(int(settings["connections_per_download"]))
+        downloads.add(connections_row)
+
         notifications = Adw.SwitchRow(
             title="Desktop notifications",
             subtitle="Notify when a download finishes",
@@ -821,6 +832,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     "max_concurrent_downloads": concurrency.get_value_as_int(),
                     "notifications_enabled": notifications.get_active(),
                     "download_rate_limit_kbps": rate_limit.get_value_as_int(),
+                    "connections_per_download": connections_row.get_value_as_int(),
                 })
                 configure_logging(diagnostics_level)
                 self.max_concurrent_downloads = concurrency.get_value_as_int()
@@ -835,6 +847,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         level.connect("notify::selected", save_current)
         concurrency.connect("notify::value", save_current)
         rate_limit.connect("notify::value", save_current)
+        connections_row.connect("notify::value", save_current)
         notifications.connect("notify::active", save_current)
         window.present()
 
@@ -980,7 +993,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         for entry in load_queue():
             url = entry["url"]
             try:
-                task = create_download_task(url, self.download_directory, audio_url=entry.get("audio_url"), subtitle_url=entry.get("subtitle_url"), expected_checksum=entry.get("expected_checksum"), output_format=entry.get("output_format"), dash_video_stream_index=entry.get("dash_video_stream_index"), max_bytes_per_second=_rate_limit_bytes_per_second(), filename=entry.get("filename"))
+                task = create_download_task(url, self.download_directory, audio_url=entry.get("audio_url"), subtitle_url=entry.get("subtitle_url"), expected_checksum=entry.get("expected_checksum"), output_format=entry.get("output_format"), dash_video_stream_index=entry.get("dash_video_stream_index"), max_bytes_per_second=_rate_limit_bytes_per_second(), connections=_connections_per_download(), filename=entry.get("filename"))
             except ValueError:
                 continue
             row = DownloadRow(
@@ -1472,7 +1485,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             self.toast_overlay.add_toast(Adw.Toast.new("This media candidate is already waiting for review."))
             return True
         try:
-            task = create_download_task(url, self.download_directory, max_bytes_per_second=_rate_limit_bytes_per_second(), filename=filename)
+            task = create_download_task(url, self.download_directory, max_bytes_per_second=_rate_limit_bytes_per_second(), connections=_connections_per_download(), filename=filename)
         except ValueError as exc:
             self.toast_overlay.add_toast(Adw.Toast.new(str(exc)))
             return False
@@ -1515,7 +1528,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             if any(row.url == candidate.url for row in self._rows):
                 continue
             try:
-                task = create_download_task(candidate.url, self.download_directory, max_bytes_per_second=_rate_limit_bytes_per_second())
+                task = create_download_task(candidate.url, self.download_directory, max_bytes_per_second=_rate_limit_bytes_per_second(), connections=_connections_per_download())
             except ValueError:
                 continue
             row = DownloadRow(self, candidate.url, task)
@@ -1575,7 +1588,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             )
             return False
         try:
-            task = create_download_task(url, self.download_directory, audio_url=audio_url, subtitle_url=subtitle_url, expected_checksum=expected_checksum, output_format=output_format, dash_video_stream_index=dash_video_stream_index, max_bytes_per_second=_rate_limit_bytes_per_second(), filename=filename)
+            task = create_download_task(url, self.download_directory, audio_url=audio_url, subtitle_url=subtitle_url, expected_checksum=expected_checksum, output_format=output_format, dash_video_stream_index=dash_video_stream_index, max_bytes_per_second=_rate_limit_bytes_per_second(), connections=_connections_per_download(), filename=filename)
         except ValueError as exc:
             self.toast_overlay.add_toast(Adw.Toast.new(str(exc)))
             return False
@@ -1826,7 +1839,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         if row in self._pending_downloads or row in self._active_downloads:
             return
         try:
-            task = create_download_task(row.url, self.download_directory, audio_url=row.audio_url, subtitle_url=row.subtitle_url, expected_checksum=row.expected_checksum, output_format=row.output_format or "mkv", dash_video_stream_index=row.dash_video_stream_index, max_bytes_per_second=_rate_limit_bytes_per_second())
+            task = create_download_task(row.url, self.download_directory, audio_url=row.audio_url, subtitle_url=row.subtitle_url, expected_checksum=row.expected_checksum, output_format=row.output_format or "mkv", dash_video_stream_index=row.dash_video_stream_index, max_bytes_per_second=_rate_limit_bytes_per_second(), connections=_connections_per_download())
         except ValueError as exc:
             self.toast_overlay.add_toast(Adw.Toast.new(str(exc)))
             return

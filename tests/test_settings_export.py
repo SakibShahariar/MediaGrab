@@ -20,6 +20,7 @@ def test_export_import_round_trip_supported_preferences(tmp_path: Path) -> None:
         "max_concurrent_downloads": 7,
         "notifications_enabled": False,
         "download_rate_limit_kbps": 256,
+        "connections_per_download": 1,
     }
     save_settings(preferences, source_settings)
 
@@ -70,6 +71,7 @@ def test_invalid_exports_are_rejected_without_changing_existing_settings(
         "max_concurrent_downloads": 4,
         "notifications_enabled": True,
         "download_rate_limit_kbps": 0,
+        "connections_per_download": 1,
     }
     save_settings(original, current)
     exported.write_text(payload, encoding="utf-8")
@@ -90,6 +92,7 @@ def test_import_creates_atomic_backup_of_previous_settings(tmp_path: Path) -> No
         "max_concurrent_downloads": 4,
         "notifications_enabled": True,
         "download_rate_limit_kbps": 0,
+        "connections_per_download": 1,
     }
     replacement = {
         "download_directory": str(tmp_path / "Replacement"),
@@ -97,6 +100,7 @@ def test_import_creates_atomic_backup_of_previous_settings(tmp_path: Path) -> No
         "max_concurrent_downloads": 6,
         "notifications_enabled": False,
         "download_rate_limit_kbps": 0,
+        "connections_per_download": 1,
     }
     save_settings(original, current)
     exported.write_text(json.dumps({
@@ -140,6 +144,7 @@ def test_restore_settings_backup_restores_previous_preferences(tmp_path: Path) -
         "max_concurrent_downloads": 4,
         "notifications_enabled": True,
         "download_rate_limit_kbps": 0,
+        "connections_per_download": 1,
     }
     replacement = {
         "download_directory": str(tmp_path / "Replacement"),
@@ -147,6 +152,7 @@ def test_restore_settings_backup_restores_previous_preferences(tmp_path: Path) -
         "max_concurrent_downloads": 6,
         "notifications_enabled": False,
         "download_rate_limit_kbps": 0,
+        "connections_per_download": 1,
     }
     save_settings(original, current)
     exported.write_text(json.dumps({

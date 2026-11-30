@@ -29,6 +29,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404, "Not found")
             return
         range_header = self.headers.get("Range")
+        if self.path.startswith("/norange"):
+            range_header = None
         body = PAYLOAD
         if range_header and range_header.startswith("bytes="):
             try:
@@ -848,3 +850,23 @@ def test_supplied_filename_is_sanitized_and_used(tmp_path: Path, server: str) ->
         filename="My Video:v2",
     ).run()
     assert path.name == "My Video:v2.bin"
+
+
+def test_multi_connection_download_assembles_valid_file(server: str, tmp_path: Path) -> None:
+    path = DownloadTask(
+        f"{server}/payload.bin", tmp_path, connections=4
+    ).run()
+    assert path.read_bytes() == PAYLOAD
+    assert not list(tmp_path.glob("*.seg*"))
+
+
+def test_connection_count_is_validated(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="connections"):
+        DownloadTask("https://example.test/a", tmp_path, connections=0)
+
+
+def test_multi_connection_falls_back_when_ranges_unsupported(server: str, tmp_path: Path) -> None:
+    path = DownloadTask(
+        f"{server}/norange/payload.bin", tmp_path, connections=4
+    ).run()
+    assert path.read_bytes() == PAYLOAD

@@ -163,3 +163,18 @@ def test_transport_stream_explicit_container_is_respected(tmp_path: Path, monkey
         "https://cdn.test/seg.ts", tmp_path, output_format="mkv"
     )
     assert created == ["mkv"]
+
+
+def test_connection_count_is_forwarded(tmp_path: Path, monkeypatch) -> None:
+    captured = {}
+
+    class FakeDownloadTask:
+        def __init__(self, url, destination, **kwargs):
+            captured.update(kwargs)
+
+    monkeypatch.setattr(task_factory, "DownloadTask", FakeDownloadTask)
+    monkeypatch.setattr(task_factory, "classify_media", lambda _url: MediaKind.UNKNOWN)
+    task_factory.create_download_task(
+        "https://cdn.test/file.bin", tmp_path, connections=6
+    )
+    assert captured["connections"] == 6

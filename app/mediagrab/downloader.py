@@ -102,6 +102,7 @@ class DownloadTask:
         expected_checksum: str | None = None,
         max_bytes_per_second: int = 0,
         filename: str | None = None,
+        connections: int = 1,
     ) -> None:
         try:
             parsed = urlparse(url)
@@ -118,6 +119,8 @@ class DownloadTask:
             raise ValueError("timeout must be positive")
         if isinstance(max_bytes_per_second, bool) or not isinstance(max_bytes_per_second, int) or max_bytes_per_second < 0:
             raise ValueError("max_bytes_per_second must be a non-negative integer")
+        if isinstance(connections, bool) or not isinstance(connections, int) or not 1 <= connections <= 16:
+            raise ValueError("connections must be an integer between 1 and 16")
 
         self.url = url
         self.destination = Path(destination)
@@ -126,6 +129,7 @@ class DownloadTask:
         self.user_agent = user_agent
         self.max_bytes_per_second = max_bytes_per_second
         self.filename = safe_output_filename(filename) if filename else None
+        self.connections = connections
         if expected_checksum is not None:
             parse_expected_checksum(expected_checksum)
         self.expected_checksum = expected_checksum
@@ -157,6 +161,137 @@ class DownloadTask:
             verify_file(path, self.expected_checksum)
         except (ChecksumMismatchError, OSError) as exc:
             raise DownloadError(f"Checksum verification failed: {exc}") from exc
+
+    def _probe_range_total(self) -> int | None:
+        """Return the server-reported total size when byte ranges are supported."""
+        try:
+            request = urllib.request.Request(
+                self.url,
+                headers={"User-Agent": self.user_agent, "Accept-Encoding": "identity", "Range": "bytes=0-0"},
+            )
+            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                if getattr(response, "status", 200) != 206:
+                    return None
+                match = re.fullmatch(
+                    r"bytes 0-0/(\d+)", response.headers.get("Content-Range", "")
+                )
+                return int(match.group(1)) if match else None
+        except (OSError, ValueError, urllib.error.URLError):
+            return None
+
+    def _download_range(
+        self, start: int, end: int, target: Path, rate: float,
+        progress: dict[str, int], progress_lock: threading.Lock,
+        errors: list[BaseException], on_progress: ProgressCallback | None,
+        total: int, started: float, last_progress: dict[str, float],
+    ) -> None:
+        try:
+            request = urllib.request.Request(
+                self.url,
+                headers={
+                    "User-Agent": self.user_agent,
+                    "Accept-Encoding": "identity",
+                    "Range": f"bytes={start}-{end}",
+                },
+            )
+            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                if getattr(response, "status", 200) != 206:
+                    raise DownloadError("Server ignored a ranged request")
+                match = re.fullmatch(
+                    r"bytes (\d+)-(\d+)/(\d+)", response.headers.get("Content-Range", "")
+                )
+                if not match or (int(match.group(1)), int(match.group(2))) != (start, end):
+                    raise DownloadError("Server returned an inconsistent Content-Range")
+                received = 0
+                throttle_start = time.monotonic()
+                with target.open("wb") as output:
+                    while True:
+                        if self._cancel.is_set():
+                            raise DownloadError("Download cancelled")
+                        if self._pause.is_set():
+                            raise DownloadPaused("Download paused")
+                        chunk = response.read(self.chunk_size)
+                        if not chunk:
+                            break
+                        output.write(chunk)
+                        received += len(chunk)
+                        with progress_lock:
+                            progress["bytes"] += len(chunk)
+                            now = time.monotonic()
+                            if on_progress is not None and now - last_progress["at"] >= PROGRESS_UPDATE_INTERVAL:
+                                on_progress(DownloadProgress(
+                                    received=progress["bytes"], total=total,
+                                    bytes_per_second=progress["bytes"] / max(now - started, 0.001),
+                                    state="downloading",
+                                ))
+                                last_progress["at"] = now
+                        if rate:
+                            target_time = throttle_start + received / rate
+                            remaining = target_time - time.monotonic()
+                            if remaining > 0:
+                                time.sleep(min(remaining, 0.25))
+                    output.flush()
+                    os.fsync(output.fileno())
+                if received != end - start + 1:
+                    raise DownloadError("Incomplete ranged segment")
+        except BaseException as exc:  # reported to the caller after join
+            errors.append(exc)
+
+    def _segmented_download(
+        self, partial: Path, on_progress: ProgressCallback | None, started: float,
+    ) -> tuple[int, int] | None:
+        """Try a parallel ranged download; None means fall back to one connection."""
+        total = self._probe_range_total()
+        if total is None or total < self.connections * 16 * 1024:
+            return None
+        count = min(self.connections, max(1, total // (16 * 1024)))
+        step = total // count
+        ranges = [
+            (i * step, (i + 1) * step - 1 if i < count - 1 else total - 1)
+            for i in range(count)
+        ]
+        segments = [partial.with_name(f"{partial.name}.seg{i}") for i in range(count)]
+        progress: dict[str, int] = {"bytes": 0}
+        last_progress: dict[str, float] = {"at": 0.0}
+        progress_lock = threading.Lock()
+        errors: list[BaseException] = []
+        rate = self.max_bytes_per_second / count if self.max_bytes_per_second else 0
+        threads = []
+        for (start, end), path in zip(ranges, segments):
+            thread = threading.Thread(
+                target=self._download_range,
+                args=(start, end, path, rate, progress, progress_lock, errors,
+                      on_progress, total, started, last_progress),
+                daemon=True,
+            )
+            thread.start()
+            threads.append(thread)
+        for thread in threads:
+            thread.join()
+        try:
+            if errors:
+                raise errors[0]
+            with partial.open("wb") as output:
+                for path in segments:
+                    with path.open("rb") as source:
+                        while chunk := source.read(self.chunk_size):
+                            output.write(chunk)
+                output.flush()
+                os.fsync(output.fileno())
+            if partial.stat().st_size != total:
+                raise DownloadError("Assembled download has the wrong size")
+            return total, total
+        except DownloadError:
+            for path in segments:
+                path.unlink(missing_ok=True)
+            return None
+        except DownloadPaused:
+            for path in segments:
+                path.unlink(missing_ok=True)
+            raise
+        finally:
+            for path in segments:
+                path.unlink(missing_ok=True)
 
     def run(self, on_progress: ProgressCallback | None = None) -> Path:
         """Perform the transfer. Call from a worker thread, not the GTK thread."""
@@ -209,185 +344,191 @@ class DownloadTask:
         received = offset
         total: int | None = None
         self._set_state("downloading")
+        segmented: tuple[int, int] | None = None
+        if self.connections > 1 and offset == 0:
+            segmented = self._segmented_download(partial, on_progress, started)
+            if segmented is not None:
+                total, received = segmented
 
         try:
-            while True:
-                headers = {"User-Agent": self.user_agent, "Accept-Encoding": "identity"}
-                if offset:
-                    headers["Range"] = f"bytes={offset}-"
-                    if validator is not None:
-                        headers[validator[0]] = validator[1]
-                request = urllib.request.Request(self.url, headers=headers)
+            if segmented is None:
+                while True:
+                    headers = {"User-Agent": self.user_agent, "Accept-Encoding": "identity"}
+                    if offset:
+                        headers["Range"] = f"bytes={offset}-"
+                        if validator is not None:
+                            headers[validator[0]] = validator[1]
+                    request = urllib.request.Request(self.url, headers=headers)
 
-                with urllib.request.urlopen(request, timeout=self.timeout) as response:
-                    get_final_url = getattr(response, "geturl", None)
-                    final_url = get_final_url() if callable(get_final_url) else request.full_url
-                    if final_url != request.full_url:
-                        log_event(
-                            _LOG,
-                            "download_redirected",
-                            source_url=request.full_url,
-                            target_url=final_url,
-                        )
-                    status = getattr(response, "status", 200)
-                    if status < 200 or status >= 300:
-                        raise DownloadError(f"Unexpected HTTP status: {status}")
+                    with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                        get_final_url = getattr(response, "geturl", None)
+                        final_url = get_final_url() if callable(get_final_url) else request.full_url
+                        if final_url != request.full_url:
+                            log_event(
+                                _LOG,
+                                "download_redirected",
+                                source_url=request.full_url,
+                                target_url=final_url,
+                            )
+                        status = getattr(response, "status", 200)
+                        if status < 200 or status >= 300:
+                            raise DownloadError(f"Unexpected HTTP status: {status}")
 
-                    append = offset > 0 and status == 206
-                    if status == 206 and offset == 0:
-                        raise DownloadError(
-                            "Server returned HTTP 206 without a requested byte range"
-                        )
-                    if offset and status == 200:
-                        # If-Range failed or Range was ignored: discard old bytes.
-                        offset = 0
-                        received = 0
-                    elif offset and status != 206:
-                        raise DownloadError(
-                            f"Server cannot resume this download (HTTP {status})"
-                        )
-
-                    range_end: int | None = None
-                    if append:
-                        content_range = response.headers.get("Content-Range", "")
-                        range_match = re.fullmatch(
-                            r"bytes (\d+)-(\d+)/(\d+)", content_range
-                        )
-                        if range_match is None:
+                        append = offset > 0 and status == 206
+                        if status == 206 and offset == 0:
                             raise DownloadError(
-                                "Server returned an invalid Content-Range for resume"
+                                "Server returned HTTP 206 without a requested byte range"
                             )
-                        range_start, range_end, range_total = map(
-                            int, range_match.groups()
-                        )
-                        if (
-                            range_start != offset
-                            or range_end < range_start
-                            or range_total <= range_end
-                            or (total is not None and range_total != total)
-                        ):
+                        if offset and status == 200:
+                            # If-Range failed or Range was ignored: discard old bytes.
+                            offset = 0
+                            received = 0
+                        elif offset and status != 206:
                             raise DownloadError(
-                                "Server returned an inconsistent Content-Range for resume"
+                                f"Server cannot resume this download (HTTP {status})"
                             )
-                        total = range_total
 
-                    etag = response.headers.get("ETag")
-                    last_modified = response.headers.get("Last-Modified")
-                    if etag or last_modified:
-                        metadata_tmp = metadata.with_name(f"{metadata.name}.tmp")
-                        try:
-                            metadata_tmp.write_text(
-                                json.dumps({
-                                    "url_sha256": hashlib.sha256(
-                                        self.url.encode()
-                                    ).hexdigest(),
-                                    "etag": etag,
-                                    "last_modified": last_modified,
-                                }),
-                                encoding="utf-8",
+                        range_end: int | None = None
+                        if append:
+                            content_range = response.headers.get("Content-Range", "")
+                            range_match = re.fullmatch(
+                                r"bytes (\d+)-(\d+)/(\d+)", content_range
                             )
-                            os.replace(metadata_tmp, metadata)
-                            if etag and not etag.startswith("W/"):
-                                validator = ("If-Range", etag)
-                            elif last_modified:
-                                validator = ("If-Range", last_modified)
-                        except OSError:
-                            try:
-                                metadata_tmp.unlink(missing_ok=True)
-                            except OSError:
-                                pass
-                            # Metadata failure must not fail an otherwise valid transfer.
-
-                    content_length = response.headers.get("Content-Length")
-                    response_length: int | None = None
-                    if content_length is not None:
-                        if re.fullmatch(r"\d+", content_length) is None:
-                            raise DownloadError("Server returned an invalid Content-Length")
-                        response_length = int(content_length)
-
-                    if append:
-                        segment_length = range_end - range_start + 1
-                        if (
-                            response_length is not None
-                            and response_length != segment_length
-                        ):
-                            raise DownloadError(
-                                "Content-Length does not match Content-Range"
-                            )
-                    else:
-                        total = response_length
-
-                    mode = "ab" if append else "wb"
-                    received = offset if append else 0
-                    segment_received = 0
-                    with partial.open(mode) as output:
-                        while True:
-                            if self._cancel.is_set():
-                                self._set_state("cancelled")
-                                raise DownloadError("Download cancelled")
-                            if self._pause.is_set():
-                                self._set_state("paused")
-                                raise DownloadPaused("Download paused")
-                            chunk = response.read(self.chunk_size)
-                            if not chunk:
-                                break
-                            output.write(chunk)
-                            # Make the partial visible to a restarted process even if this
-                            # process exits before the transfer reaches its final flush.
-                            output.flush()
-                            received += len(chunk)
-                            segment_received += len(chunk)
-                            if self.max_bytes_per_second:
-                                throttle_bytes += len(chunk)
-                                deadline = throttle_started + throttle_bytes / self.max_bytes_per_second
-                                while True:
-                                    remaining = deadline - time.monotonic()
-                                    if remaining <= 0 or self._cancel.is_set() or self._pause.is_set():
-                                        break
-                                    time.sleep(min(remaining, 0.25))
-                            now = time.monotonic()
-                            elapsed = max(now - started, 0.001)
-                            if on_progress is not None and (
-                                last_progress_at is None
-                                or now - last_progress_at >= PROGRESS_UPDATE_INTERVAL
-                            ):
-                                on_progress(
-                                    DownloadProgress(
-                                        received=received,
-                                        total=total,
-                                        bytes_per_second=received / elapsed,
-                                        state="downloading",
-                                    )
+                            if range_match is None:
+                                raise DownloadError(
+                                    "Server returned an invalid Content-Range for resume"
                                 )
-                                last_progress_at = now
-                        output.flush()
-                        os.fsync(output.fileno())
+                            range_start, range_end, range_total = map(
+                                int, range_match.groups()
+                            )
+                            if (
+                                range_start != offset
+                                or range_end < range_start
+                                or range_total <= range_end
+                                or (total is not None and range_total != total)
+                            ):
+                                raise DownloadError(
+                                    "Server returned an inconsistent Content-Range for resume"
+                                )
+                            total = range_total
 
-                    if append and segment_received != range_end - range_start + 1:
-                        raise DownloadError(
-                            "Incomplete range response: expected "
-                            f"{range_end - range_start + 1} bytes, received {segment_received}"
-                        )
-                    if not append and total is not None and received != total:
-                        raise DownloadError(
-                            f"Incomplete response: expected {total} bytes, received {received}"
-                        )
+                        etag = response.headers.get("ETag")
+                        last_modified = response.headers.get("Last-Modified")
+                        if etag or last_modified:
+                            metadata_tmp = metadata.with_name(f"{metadata.name}.tmp")
+                            try:
+                                metadata_tmp.write_text(
+                                    json.dumps({
+                                        "url_sha256": hashlib.sha256(
+                                            self.url.encode()
+                                        ).hexdigest(),
+                                        "etag": etag,
+                                        "last_modified": last_modified,
+                                    }),
+                                    encoding="utf-8",
+                                )
+                                os.replace(metadata_tmp, metadata)
+                                if etag and not etag.startswith("W/"):
+                                    validator = ("If-Range", etag)
+                                elif last_modified:
+                                    validator = ("If-Range", last_modified)
+                            except OSError:
+                                try:
+                                    metadata_tmp.unlink(missing_ok=True)
+                                except OSError:
+                                    pass
+                                # Metadata failure must not fail an otherwise valid transfer.
 
-                if self._cancel.is_set():
-                    self._set_state("cancelled")
-                    raise DownloadError("Download cancelled")
+                        content_length = response.headers.get("Content-Length")
+                        response_length: int | None = None
+                        if content_length is not None:
+                            if re.fullmatch(r"\d+", content_length) is None:
+                                raise DownloadError("Server returned an invalid Content-Length")
+                            response_length = int(content_length)
 
-                # A valid 206 may contain only a bounded segment. Keep requesting
-                # from the next byte until the server-reported representation ends.
-                if append and total is not None and range_end is not None:
-                    if range_end < total - 1:
-                        offset = received
-                        continue
-                    if received != total:
-                        raise DownloadError(
-                            f"Incomplete response: expected {total} bytes, received {received}"
-                        )
-                break
+                        if append:
+                            segment_length = range_end - range_start + 1
+                            if (
+                                response_length is not None
+                                and response_length != segment_length
+                            ):
+                                raise DownloadError(
+                                    "Content-Length does not match Content-Range"
+                                )
+                        else:
+                            total = response_length
+
+                        mode = "ab" if append else "wb"
+                        received = offset if append else 0
+                        segment_received = 0
+                        with partial.open(mode) as output:
+                            while True:
+                                if self._cancel.is_set():
+                                    self._set_state("cancelled")
+                                    raise DownloadError("Download cancelled")
+                                if self._pause.is_set():
+                                    self._set_state("paused")
+                                    raise DownloadPaused("Download paused")
+                                chunk = response.read(self.chunk_size)
+                                if not chunk:
+                                    break
+                                output.write(chunk)
+                                # Make the partial visible to a restarted process even if this
+                                # process exits before the transfer reaches its final flush.
+                                output.flush()
+                                received += len(chunk)
+                                segment_received += len(chunk)
+                                if self.max_bytes_per_second:
+                                    throttle_bytes += len(chunk)
+                                    deadline = throttle_started + throttle_bytes / self.max_bytes_per_second
+                                    while True:
+                                        remaining = deadline - time.monotonic()
+                                        if remaining <= 0 or self._cancel.is_set() or self._pause.is_set():
+                                            break
+                                        time.sleep(min(remaining, 0.25))
+                                now = time.monotonic()
+                                elapsed = max(now - started, 0.001)
+                                if on_progress is not None and (
+                                    last_progress_at is None
+                                    or now - last_progress_at >= PROGRESS_UPDATE_INTERVAL
+                                ):
+                                    on_progress(
+                                        DownloadProgress(
+                                            received=received,
+                                            total=total,
+                                            bytes_per_second=received / elapsed,
+                                            state="downloading",
+                                        )
+                                    )
+                                    last_progress_at = now
+                            output.flush()
+                            os.fsync(output.fileno())
+
+                        if append and segment_received != range_end - range_start + 1:
+                            raise DownloadError(
+                                "Incomplete range response: expected "
+                                f"{range_end - range_start + 1} bytes, received {segment_received}"
+                            )
+                        if not append and total is not None and received != total:
+                            raise DownloadError(
+                                f"Incomplete response: expected {total} bytes, received {received}"
+                            )
+
+                    if self._cancel.is_set():
+                        self._set_state("cancelled")
+                        raise DownloadError("Download cancelled")
+
+                    # A valid 206 may contain only a bounded segment. Keep requesting
+                    # from the next byte until the server-reported representation ends.
+                    if append and total is not None and range_end is not None:
+                        if range_end < total - 1:
+                            offset = received
+                            continue
+                        if received != total:
+                            raise DownloadError(
+                                f"Incomplete response: expected {total} bytes, received {received}"
+                            )
+                    break
 
             self._verify_checksum(partial)
             os.replace(partial, target)
