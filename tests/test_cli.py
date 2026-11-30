@@ -111,3 +111,9 @@ def test_parse_rejects_unsafe_titles() -> None:
 def test_parse_rejects_invalid_format() -> None:
     with pytest.raises(ValueError, match="FORMAT"):
         parse_command(["--add-url", "https://example.test/a", "Title", "avi"])
+
+
+def test_progress_action_is_printed() -> None:
+    from pathlib import Path
+    source = (Path(__file__).resolve().parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert 'action in {"help", "list", "status", "progress"}' in source

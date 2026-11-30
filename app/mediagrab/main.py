@@ -2379,7 +2379,7 @@ class MediaGrabApplication(Adw.Application):
         except (ValueError, LookupError, RuntimeError) as exc:
             command_line.print_literal(f"{exc}\n")
             return 2
-        if action in {"help", "list", "status"}:
+        if action in {"help", "list", "status", "progress"}:
             command_line.print_literal(result + "\n")
         return 0
 
