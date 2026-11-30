@@ -32,6 +32,6 @@ Measured in the live GNOME session with 1,000 restored candidate rows:
 |---|---|---|
 | App startup to D-Bus readiness | ~0.3 s | ~1.4 s |
 | Settled `mediagrab --status` | ~1.0 s | ~1.4 s |
-| AT-SPI full tree traversal | 0.36 s / 56 nodes | exceeded 30 s timeout |
+| AT-SPI full tree traversal | 0.36 s / 56 nodes | exceeded 30 s timeout before paging; now 1.82 s / 100 rendered rows |
 
-CLI latency is dominated by process startup, but AT-SPI traversal grows sharply because `Gtk.ListBox` still creates a widget for every restored item. See issue #1 for the remaining virtualization work.
+CLI latency is dominated by process startup. `Gtk.ListBox` now renders at most 100 rows at a time with a **Show more** button, so AT-SPI traversal and widget counts stay bounded even with 1,000+ queued items. See issue #1 for the remaining virtualization work.

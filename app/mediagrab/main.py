@@ -55,6 +55,7 @@ from mediagrab.shortcuts import COMMAND_PALETTE_ACTIONS, SHORTCUTS
 
 APP_ID = "io.github.SakibShahariar.MediaGrab"
 MAX_CONCURRENT_DOWNLOADS = 3
+QUEUE_PAGE_SIZE = 100
 
 
 def _rate_limit_bytes_per_second() -> int:
@@ -399,6 +400,13 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         scroller.set_vexpand(True)
         scroller.set_child(self.list_box)
         content.append(scroller)
+
+        self.visible_limit = QUEUE_PAGE_SIZE
+        self.show_more_button = Gtk.Button(label="Show more")
+        set_accessible_label(self.show_more_button, "Show more downloads")
+        self.show_more_button.connect("clicked", self._on_show_more)
+        self.show_more_button.set_visible(False)
+        content.append(self.show_more_button)
 
         footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         footer.set_margin_top(6)
@@ -1117,16 +1125,36 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 other.set_active(False)
         self._apply_category_filter()
 
-    def _apply_category_filter(self) -> None:
+    def _matching_rows(self) -> list[DownloadRow]:
+        query = self.search_entry.get_text().strip().casefold()
+        return [
+            row for row in self._rows
+            if (self.active_category == "All" or row.category == self.active_category)
+            and (not query or query in row._search_text or query in row.status_label.get_text().casefold())
+        ]
+
+    def _update_row_visibility(self) -> None:
+        matching = self._matching_rows()
+        shown = set(matching[:self.visible_limit])
         for row in self._rows:
-            visible = self.active_category == "All" or row.category == self.active_category
-            row.set_visible(visible)
+            row.set_visible(row in shown)
+        remaining = len(matching) - len(shown)
+        self.show_more_button.set_visible(remaining > 0)
+        self.show_more_button.set_label(
+            f"Show more ({remaining} remaining)" if remaining else "Show more"
+        )
+
+    def _on_show_more(self, _button: Gtk.Button) -> None:
+        self.visible_limit += QUEUE_PAGE_SIZE
+        self._update_row_visibility()
+
+    def _apply_category_filter(self) -> None:
+        self.visible_limit = QUEUE_PAGE_SIZE
+        self._update_row_visibility()
 
     def _on_search_changed(self, _entry: Gtk.SearchEntry) -> None:
-        query = self.search_entry.get_text().strip().casefold()
-        for row in self._rows:
-            status = row.status_label.get_text().casefold()
-            row.set_visible(not query or query in row._search_text or query in status)
+        self.visible_limit = QUEUE_PAGE_SIZE
+        self._update_row_visibility()
 
     def _on_clear_completed(self, _button: Gtk.Button) -> None:
         # Partition once instead of repeatedly calling list.remove(), which

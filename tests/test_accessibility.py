@@ -132,3 +132,11 @@ def test_speed_graph_uses_gtk4_draw_func() -> None:
     source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
     assert 'set_draw_func(self._draw_speed_graph)' in source
     assert 'from mediagrab.categories import CATEGORIES, categorize_url' in source
+
+
+def test_queue_pages_visible_rows() -> None:
+    from pathlib import Path
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert "QUEUE_PAGE_SIZE = 100" in source
+    assert "matching[:self.visible_limit]" in source
+    assert "def _on_show_more" in source
