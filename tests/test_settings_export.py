@@ -258,6 +258,7 @@ def test_queue_can_be_exported_and_imported(tmp_path: Path) -> None:
     export = tmp_path / "export.json"
     save_settings({"download_directory": str(tmp_path)}, source_settings)
     queue_path = default_queue_path()
+    queue_path.parent.mkdir(parents=True, exist_ok=True)
     original = queue_path.read_text() if queue_path.exists() else None
     try:
         queue_path.write_text(json.dumps([{
