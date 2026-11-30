@@ -87,3 +87,12 @@ def test_queue_has_category_filter_bar() -> None:
     assert 'active_category = "All"' in source
     assert "def _apply_category_filter" in source
     assert '"category": row.category' in source
+
+
+def test_scheduling_ui_and_persistence_are_wired() -> None:
+    from pathlib import Path
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert 'title="Start at (YYYY-MM-DD HH:MM)"' in source
+    assert "GLib.timeout_add_seconds(1, self._check_scheduled)" in source
+    assert 'row.finish("Scheduled")' in source
+    assert '"Scheduled"' in source

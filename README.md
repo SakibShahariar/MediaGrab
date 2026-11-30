@@ -8,7 +8,7 @@ A native Linux download manager with browser-to-desktop media capture, built wit
 
 ## What it does
 
-- **Manage downloads:** queue, pause/resume supported direct transfers, retry, cancel, recover interrupted work, and control concurrent downloads and a global direct-download speed limit.
+- **Manage downloads:** queue, pause/resume supported direct transfers, retry, cancel, recover interrupted work, and control concurrent downloads, a global direct-download speed limit, and scheduled starts.
 - **Capture from browsers:** Firefox and Chromium-family extensions can hand off links and scan the current tab. Optional background media detection requires explicit all-sites permission.
 - **Inspect streams:** review HLS variants, alternate audio/subtitle playlists, and DASH representations before choosing a stream.
 - **Download media:** direct HTTP(S) transfers run natively; HLS/DASH downloads use optional FFmpeg integration.

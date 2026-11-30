@@ -38,6 +38,7 @@ from mediagrab.duplicate_preferences import (
 from mediagrab.media_stream import MediaStreamTask
 from mediagrab.quality_preferences import load_preferred_video_height, preferred_quality_index, save_preferred_video_height
 from mediagrab.settings_store import export_settings, import_settings, load_settings, restore_settings_backup, save_settings
+from mediagrab.schedule import is_due, parse_schedule
 from mediagrab.diagnostics import configure_logging, get_logger, log_event, read_diagnostics
 from mediagrab.url_utils import is_valid_http_url, redact_url
 from mediagrab.cli import HELP_TEXT, parse_command
@@ -90,10 +91,11 @@ def format_size(value: int) -> str:
 class DownloadRow(Adw.ActionRow):
     """One queue item, including progress, cancellation, and retry controls."""
 
-    def __init__(self, window: "MediaGrabWindow", url: str, task: DownloadTask, *, audio_url: str | None = None, subtitle_url: str | None = None, expected_checksum: str | None = None, replacement_target: str | None = None, replacement_signature: dict[str, int] | None = None, filename: str | None = None, category: str | None = None) -> None:
+    def __init__(self, window: "MediaGrabWindow", url: str, task: DownloadTask, *, audio_url: str | None = None, subtitle_url: str | None = None, expected_checksum: str | None = None, replacement_target: str | None = None, replacement_signature: dict[str, int] | None = None, filename: str | None = None, category: str | None = None, start_at: str | None = None) -> None:
         parsed = urlparse(url)
         self.filename = safe_output_filename(filename or media_title_from_url(url))
         title = self.filename
+        self.start_at = start_at
         self.category = category or categorize_url(url, is_stream_task=not isinstance(task, DownloadTask))
         self.file_type = file_type_label(url)
         super().__init__(title=title, subtitle=self.file_type)
@@ -235,7 +237,7 @@ class DownloadRow(Adw.ActionRow):
         self.pause_button.set_sensitive(False)
         self.pause_button.set_visible(False)
         is_candidate = state == "Detected"
-        self.retry_button.set_visible(state in {"Failed", "Cancelled", "Interrupted", "Paused"})
+        self.retry_button.set_visible(state in {"Failed", "Cancelled", "Interrupted", "Paused", "Scheduled"})
         self.candidate_action_button.set_visible(is_candidate)
         self.dismiss_candidate_button.set_visible(is_candidate)
         self.progress.set_visible(not is_candidate)
@@ -332,6 +334,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         content.set_margin_start(self.content_margin)
         content.set_margin_end(self.content_margin)
         self.connect("notify::content-margin", self._on_content_margin_changed)
+        GLib.timeout_add_seconds(1, self._check_scheduled)
         self.toast_overlay.set_child(content)
 
         heading = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
@@ -402,6 +405,12 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         narrow.add_setter(self, "content-margin", 8)
         self.add_breakpoint(narrow)
         self._restore_queue()
+
+    def _check_scheduled(self) -> bool:
+        for row in list(self._rows):
+            if row.status_label.get_text() == "Scheduled" and row.start_at and is_due(row.start_at):
+                self.retry_download(row)
+        return True
 
     def _on_content_margin_changed(self, *_args: object) -> None:
         margin = self.content_margin
@@ -983,6 +992,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 replacement_signature=entry.get("replacement_signature"),
                 filename=entry.get("filename"),
                 category=entry.get("category"),
+                start_at=entry.get("start_at"),
             )
             is_candidate = entry.get("candidate") is True
             row.finish("Detected" if is_candidate else "Interrupted")
@@ -1067,6 +1077,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 **({"output_format": row.output_format} if row.output_format else {}),
                 **({"filename": row.filename} if row.filename else {}),
                 "category": row.category,
+                **({"start_at": row.start_at} if row.start_at else {}),
                 **({"dash_video_stream_index": row.dash_video_stream_index} if row.dash_video_stream_index is not None else {}),
             }
             if state == "Detected":
@@ -1152,6 +1163,10 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         set_accessible_label(checksum_entry, "Optional checksum")
         group.add(checksum_entry)
 
+        schedule_entry = Adw.EntryRow(title="Start at (YYYY-MM-DD HH:MM)")
+        set_accessible_label(schedule_entry, "Scheduled start time")
+        group.add(schedule_entry)
+
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         content.set_margin_top(12)
         content.set_margin_bottom(12)
@@ -1160,7 +1175,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         content.append(group)
 
         def on_response(response: str, _dialog: Adw.Dialog) -> None:
-            self._on_add_response(response, entry, checksum_entry)
+            self._on_add_response(response, entry, checksum_entry, schedule_entry)
 
         self._present_form_dialog(
             "Add a download",
@@ -1198,6 +1213,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
 
     def _on_add_response(
         self, response: str, entry: Adw.EntryRow, checksum_entry: Adw.EntryRow,
+        schedule_entry: Adw.EntryRow | None = None,
     ) -> None:
         if response not in {"add", "inspect"}:
             return
@@ -1207,10 +1223,23 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             self.toast_overlay.add_toast(Adw.Toast.new("Enter a valid credential-free HTTP(S) URL."))
             return
 
+        start_at: str | None = None
+        if schedule_entry is not None:
+            raw_schedule = schedule_entry.get_text().strip()
+            if raw_schedule:
+                try:
+                    parse_schedule(raw_schedule)
+                except ValueError as exc:
+                    self.toast_overlay.add_toast(Adw.Toast.new(str(exc)))
+                    return
+                start_at = raw_schedule
         if response == "inspect":
             self.inspect_media_url(url)
             return
-        self.add_download_url(url, expected_checksum=checksum_entry.get_text().strip() or None)
+        self.add_download_url(
+            url, expected_checksum=checksum_entry.get_text().strip() or None,
+            start_at=start_at,
+        )
 
     def inspect_media_url(self, url: str, filename: str | None = None) -> None:
         """Inspect a manifest off the GTK thread, then offer available HLS qualities."""
@@ -1528,6 +1557,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         subtitle_url: str | None = None, expected_checksum: str | None = None,
         output_format: str | None = None, dash_video_stream_index: int | None = None,
         filename: str | None = None,
+        start_at: str | None = None,
     ) -> bool:
         """Validate and enqueue a URL from either the UI or browser bridge."""
         if not is_valid_http_url(url):
@@ -1575,6 +1605,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     subtitle_url=subtitle_url,
                     expected_checksum=expected_checksum,
                     filename=filename,
+                    start_at=start_at,
                 )
                 return True
             self._show_completed_duplicate_dialog(
@@ -1583,6 +1614,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 subtitle_url=subtitle_url,
                 expected_checksum=expected_checksum,
                 filename=filename,
+                start_at=start_at,
             )
             return True
 
@@ -1592,6 +1624,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             subtitle_url=subtitle_url,
             expected_checksum=expected_checksum,
             filename=filename,
+            start_at=start_at,
         )
         return True
 
@@ -1606,6 +1639,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         subtitle_url: str | None = None,
         expected_checksum: str | None = None,
         filename: str | None = None,
+        start_at: str | None = None,
     ) -> None:
         """Ask before downloading when history points to an unchanged completed file."""
         # Replacement is offered only for a file whose current size still
@@ -1669,6 +1703,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     subtitle_url=subtitle_url,
                     expected_checksum=expected_checksum,
                     filename=filename,
+                    start_at=start_at,
                 )
             elif response == "replace" and replacement_target and replacement_signature:
                 self._queue_new_download(
@@ -1679,6 +1714,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     replacement_target=replacement_target,
                     replacement_signature=replacement_signature,
                     filename=filename,
+                    start_at=start_at,
                 )
             elif response == "skip":
                 if remember_choice.get_active():
@@ -1704,6 +1740,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         replacement_signature: dict[str, int] | None = None,
         filename: str | None = None,
         category: str | None = None,
+        start_at: str | None = None,
     ) -> None:
         row = DownloadRow(
             self, url, task,
@@ -1714,6 +1751,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             replacement_signature=replacement_signature,
             filename=filename,
             category=category,
+            start_at=start_at,
         )
         self._rows.append(row)
         self.list_box.append(row)
@@ -1735,6 +1773,10 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             and len(self._active_downloads) < self.max_concurrent_downloads
         ):
             row = self._pending_downloads.pop(0)
+            if row.start_at and not is_due(row.start_at):
+                row.status_label.set_text("Scheduled")
+                row.finish("Scheduled")
+                continue
             self._active_downloads.add(row)
             row.is_active = True
             row.status_label.set_text("Starting…")
@@ -1747,6 +1789,11 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self._update_summary()
 
     def cancel_download(self, row: DownloadRow) -> None:
+        if row.status_label.get_text() == "Scheduled":
+            row.finish("Cancelled")
+            self._persist_queue()
+            self.toast_overlay.add_toast(Adw.Toast.new("Scheduled download cancelled."))
+            return
         if row in self._pending_downloads:
             self._pending_downloads.remove(row)
             row.finish("Cancelled")
@@ -2049,7 +2096,7 @@ class MediaGrabApplication(Adw.Application):
         elif action in {"resume", "retry"}:
             if row in window._pending_downloads or row in window._active_downloads:
                 raise RuntimeError(f"Queue item {row_id} is already active or queued.")
-            if row.status_label.get_text() not in {"Failed", "Cancelled", "Interrupted", "Paused", "Detected"}:
+            if row.status_label.get_text() not in {"Failed", "Cancelled", "Interrupted", "Paused", "Detected", "Scheduled"}:
                 raise RuntimeError(f"Queue item {row_id} cannot be resumed from its current state.")
             window.retry_download(row)
         else:
