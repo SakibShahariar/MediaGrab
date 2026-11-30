@@ -78,3 +78,12 @@ def test_manifest_selection_preserves_download_title() -> None:
     source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
     assert "filename=filename or media_title_from_url(original_url)" in source
     assert "inspect_media_url(self.url, filename=self.filename)" in source
+
+
+def test_queue_has_category_filter_bar() -> None:
+    from pathlib import Path
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert "self.category_buttons" in source
+    assert 'active_category = "All"' in source
+    assert "def _apply_category_filter" in source
+    assert '"category": row.category' in source

@@ -90,10 +90,11 @@ def format_size(value: int) -> str:
 class DownloadRow(Adw.ActionRow):
     """One queue item, including progress, cancellation, and retry controls."""
 
-    def __init__(self, window: "MediaGrabWindow", url: str, task: DownloadTask, *, audio_url: str | None = None, subtitle_url: str | None = None, expected_checksum: str | None = None, replacement_target: str | None = None, replacement_signature: dict[str, int] | None = None, filename: str | None = None) -> None:
+    def __init__(self, window: "MediaGrabWindow", url: str, task: DownloadTask, *, audio_url: str | None = None, subtitle_url: str | None = None, expected_checksum: str | None = None, replacement_target: str | None = None, replacement_signature: dict[str, int] | None = None, filename: str | None = None, category: str | None = None) -> None:
         parsed = urlparse(url)
         self.filename = safe_output_filename(filename or media_title_from_url(url))
         title = self.filename
+        self.category = category or categorize_url(url, is_stream_task=not isinstance(task, DownloadTask))
         self.file_type = file_type_label(url)
         super().__init__(title=title, subtitle=self.file_type)
         self.window = window
@@ -353,6 +354,18 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self.clear_completed_button.set_sensitive(False)
         self.clear_completed_button.connect("clicked", self._on_clear_completed)
         heading.append(self.clear_completed_button)
+
+        self.category_buttons: dict[str, Gtk.ToggleButton] = {}
+        self.active_category = "All"
+        category_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        for name in CATEGORIES:
+            button = Gtk.ToggleButton(label=name)
+            button.set_active(name == self.active_category)
+            set_accessible_label(button, f"Category {name}")
+            button.connect("toggled", self._on_category_toggled, name)
+            self.category_buttons[name] = button
+            category_box.append(button)
+        content.append(category_box)
 
         self.list_box = Gtk.ListBox()
         self.list_box.set_selection_mode(Gtk.SelectionMode.NONE)
@@ -969,6 +982,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 replacement_target=entry.get("replacement_target"),
                 replacement_signature=entry.get("replacement_signature"),
                 filename=entry.get("filename"),
+                category=entry.get("category"),
             )
             is_candidate = entry.get("candidate") is True
             row.finish("Detected" if is_candidate else "Interrupted")
@@ -994,6 +1008,21 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         count = len(self._rows)
         self.count_label.set_text(f"{count} item" + ("" if count == 1 else "s"))
         self.clear_completed_button.set_sensitive(self._completed_count > 0)
+        self._apply_category_filter()
+
+    def _on_category_toggled(self, button: Gtk.ToggleButton, name: str) -> None:
+        if not button.get_active():
+            return
+        self.active_category = name
+        for other_name, other in self.category_buttons.items():
+            if other_name != name:
+                other.set_active(False)
+        self._apply_category_filter()
+
+    def _apply_category_filter(self) -> None:
+        for row in self._rows:
+            visible = self.active_category == "All" or row.category == self.active_category
+            row.set_visible(visible)
 
     def _on_search_changed(self, _entry: Gtk.SearchEntry) -> None:
         query = self.search_entry.get_text().strip().casefold()
@@ -1037,6 +1066,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 **({"expected_checksum": row.expected_checksum} if row.expected_checksum else {}),
                 **({"output_format": row.output_format} if row.output_format else {}),
                 **({"filename": row.filename} if row.filename else {}),
+                "category": row.category,
                 **({"dash_video_stream_index": row.dash_video_stream_index} if row.dash_video_stream_index is not None else {}),
             }
             if state == "Detected":
@@ -1673,6 +1703,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         replacement_target: str | None = None,
         replacement_signature: dict[str, int] | None = None,
         filename: str | None = None,
+        category: str | None = None,
     ) -> None:
         row = DownloadRow(
             self, url, task,
@@ -1682,6 +1713,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             replacement_target=replacement_target,
             replacement_signature=replacement_signature,
             filename=filename,
+            category=category,
         )
         self._rows.append(row)
         self.list_box.append(row)
