@@ -17,6 +17,7 @@ DEFAULT_CONNECTIONS = 1
 MAX_CONNECTIONS = 16
 DEFAULT_PROXY_URL = ""
 DEFAULT_AUTO_BACKUP = False
+DEFAULT_THUMBNAILS = True
 
 
 def _validated_bindings(value: object) -> dict[str, str]:
@@ -114,6 +115,9 @@ def load_settings(path: str | Path | None = None) -> dict[str, str | int]:
     auto_backup = raw.get("automatic_backups", DEFAULT_AUTO_BACKUP)
     if not isinstance(auto_backup, bool):
         auto_backup = DEFAULT_AUTO_BACKUP
+    thumbnails = raw.get("extract_thumbnails", DEFAULT_THUMBNAILS)
+    if not isinstance(thumbnails, bool):
+        thumbnails = DEFAULT_THUMBNAILS
     return {
         "download_directory": str(candidate),
         "diagnostics_level": diagnostics_level.upper(),
@@ -124,6 +128,7 @@ def load_settings(path: str | Path | None = None) -> dict[str, str | int]:
         "proxy_url": proxy,
         "key_bindings": _validated_bindings(raw.get("key_bindings")),
         "automatic_backups": auto_backup,
+        "extract_thumbnails": thumbnails,
     }
 
 
@@ -170,8 +175,14 @@ def save_settings(settings: dict[str, str | int], path: str | Path | None = None
     auto_backup = settings.get("automatic_backups", DEFAULT_AUTO_BACKUP)
     if not isinstance(auto_backup, bool):
         raise ValueError("automatic_backups must be a boolean")
+    thumbnails = settings.get("extract_thumbnails", DEFAULT_THUMBNAILS)
+    if not isinstance(thumbnails, bool):
+        raise ValueError("extract_thumbnails must be a boolean")
     if auto_backup and settings_path.is_file():
         _backup_settings_file(settings_path)
+    thumbnails = settings.get("extract_thumbnails", DEFAULT_THUMBNAILS)
+    if not isinstance(thumbnails, bool):
+        raise ValueError("extract_thumbnails must be a boolean")
     payload = json.dumps({
         "download_directory": str(directory),
         "diagnostics_level": diagnostics_level.upper(),
@@ -182,6 +193,7 @@ def save_settings(settings: dict[str, str | int], path: str | Path | None = None
         "proxy_url": _validated_proxy(settings.get("proxy_url", DEFAULT_PROXY_URL)),
         "key_bindings": _validated_bindings(settings.get("key_bindings")),
         "automatic_backups": auto_backup,
+        "extract_thumbnails": thumbnails,
     }, indent=2) + "\n"
     fd, temporary_name = tempfile.mkstemp(
         prefix=f".{settings_path.name}.", suffix=".tmp", dir=settings_path.parent
@@ -246,6 +258,9 @@ def _validated_settings(settings: dict[str, Any]) -> dict[str, str | int | bool]
     auto_backup = settings.get("automatic_backups", DEFAULT_AUTO_BACKUP)
     if not isinstance(auto_backup, bool):
         raise ValueError("automatic_backups must be a boolean")
+    thumbnails = settings.get("extract_thumbnails", DEFAULT_THUMBNAILS)
+    if not isinstance(thumbnails, bool):
+        raise ValueError("extract_thumbnails must be a boolean")
     return {
         "download_directory": str(directory),
         "diagnostics_level": diagnostics_level.upper(),
@@ -256,6 +271,7 @@ def _validated_settings(settings: dict[str, Any]) -> dict[str, str | int | bool]
         "proxy_url": _validated_proxy(settings.get("proxy_url", DEFAULT_PROXY_URL)),
         "key_bindings": _validated_bindings(settings.get("key_bindings")),
         "automatic_backups": auto_backup,
+        "extract_thumbnails": thumbnails,
     }
 
 

@@ -29,6 +29,7 @@ def test_save_and_load_settings_atomically(tmp_path: Path) -> None:
         "connections_per_download": 1,
         "proxy_url": "",
         "automatic_backups": False,
+        "extract_thumbnails": True,
         "key_bindings": {
             "add-download": "<Control>n",
             "focus-search": "<Control>f",
@@ -206,3 +207,9 @@ def test_automatic_backup_is_written_before_save(tmp_path: Path) -> None:
     backup = path.with_suffix(".json.bak")
     assert backup.is_file()
     assert load_settings(path)["automatic_backups"] is True
+
+
+def test_thumbnail_preference_is_persisted(tmp_path: Path) -> None:
+    path = tmp_path / "settings.json"
+    save_settings({"download_directory": str(tmp_path), "extract_thumbnails": False}, path)
+    assert load_settings(path)["extract_thumbnails"] is False

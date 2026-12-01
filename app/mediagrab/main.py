@@ -934,6 +934,14 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self.auto_backup_row.set_active(bool(settings.get("automatic_backups", False)))
         backup.add(self.auto_backup_row)
 
+        self.thumbnail_row = Adw.SwitchRow(
+            title="Extract local thumbnails",
+            subtitle="Create a poster frame for completed media files",
+        )
+        set_accessible_label(self.thumbnail_row, "Extract local thumbnails")
+        self.thumbnail_row.set_active(bool(settings.get("extract_thumbnails", True)))
+        backup.add(self.thumbnail_row)
+
         self.include_queue_row = Adw.SwitchRow(
             title="Include unfinished downloads",
             subtitle="Export and import queue entries with schedules, mirrors, and categories",
@@ -987,6 +995,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     "connections_per_download": connections_row.get_value_as_int(),
                     "proxy_url": proxy_row.get_text().strip(),
                     "automatic_backups": self.auto_backup_row.get_active(),
+                    "extract_thumbnails": self.thumbnail_row.get_active(),
                     "key_bindings": {
                         action: row.get_text().strip()
                         for action, row in binding_entries.items()
@@ -1012,6 +1021,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         connections_row.connect("notify::value", save_current)
         proxy_row.connect("notify::changed", save_current)
         self.auto_backup_row.connect("notify::active", save_current)
+        self.thumbnail_row.connect("notify::active", save_current)
         notifications.connect("notify::active", save_current)
         window.present()
 
@@ -2227,7 +2237,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     row.metadata = probe_media(target)
                     thumbnails = Path(state_dir()) / "thumbnails"
                     thumb = thumbnails / f"{hashlib.sha256(str(target).encode()).hexdigest()[:16]}.png"
-                    if extract_thumbnail(target, thumb) and "duration_seconds" in row.metadata:
+                    if load_settings().get("extract_thumbnails", True) and extract_thumbnail(target, thumb):
                         row.metadata["thumbnail_path"] = str(thumb)
                 except (OSError, ValueError):
                     row.metadata = {}

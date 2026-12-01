@@ -223,3 +223,11 @@ def test_import_confirmation_is_wired() -> None:
     assert "def _confirm_settings_import" in source
     assert 'heading="Import settings?"' in source
     assert 'response != "import"' in source
+
+
+def test_thumbnail_toggle_is_wired() -> None:
+    from pathlib import Path
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert 'title="Extract local thumbnails"' in source
+    assert '"extract_thumbnails": self.thumbnail_row.get_active()' in source
+    assert 'load_settings().get("extract_thumbnails", True)' in source
