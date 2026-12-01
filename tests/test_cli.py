@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -117,3 +118,18 @@ def test_progress_action_is_printed() -> None:
     from pathlib import Path
     source = (Path(__file__).resolve().parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
     assert 'action in {"help", "list", "status", "progress"}' in source
+
+
+def test_parse_add_batch() -> None:
+    payload = json.dumps({"batch": "b1", "items": [{"url": "https://example.test/a"}]})
+    action, argument, title, output_format = parse_command(["--add-batch", payload])
+    assert action == "add-batch"
+    assert json.loads(argument)["batch"] == "b1"
+    assert title is None and output_format is None
+
+
+def test_parse_rejects_invalid_batch() -> None:
+    with pytest.raises(ValueError, match="JSON"):
+        parse_command(["--add-batch", "not json"])
+    with pytest.raises(ValueError, match="invalid URL"):
+        parse_command(["--add-batch", json.dumps({"batch": "b1", "items": [{"url": "file:///etc/passwd"}]})])

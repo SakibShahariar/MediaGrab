@@ -453,20 +453,20 @@ downloadAllButton.addEventListener("click", async () => {
     return;
   }
   downloadAllButton.disabled = true;
-  let sent = 0;
-  let failed = 0;
-  for (const node of cards) {
-    try {
-      const response = await sendNative(node.dataset.url, "add-url", {
-        title: node.dataset.title, format: node.dataset.format
-      });
-      if (response && response.ok) sent += 1;
-      else failed += 1;
-    } catch (error) {
-      failed += 1;
-      console.error("MediaGrab batch handoff failed:", error.message);
-    }
+  const batch = `batch-${Date.now()}`;
+  const items = cards.map((node) => ({
+    url: node.dataset.url,
+    title: node.dataset.title,
+    format: node.dataset.format
+  }));
+  try {
+    const response = await sendNativeMessage({version: 1, type: "add-batch", batch, items});
+    statusNode.textContent = response && response.ok
+      ? `Sent ${items.length} to MediaGrab as one batch`
+      : "Batch handoff failed. Is MediaGrab running?";
+  } catch (error) {
+    statusNode.textContent = "Batch handoff failed. Is MediaGrab running?";
+    console.error("MediaGrab batch handoff failed:", error.message);
   }
-  statusNode.textContent = `Sent ${sent} to MediaGrab` + (failed ? ` · ${failed} failed` : "");
   downloadAllButton.disabled = false;
 });

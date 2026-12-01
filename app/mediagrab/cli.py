@@ -5,11 +5,13 @@ tested in headless environments.
 """
 from __future__ import annotations
 
+import json
+
 from mediagrab.url_utils import is_valid_http_url
 
 _USAGE = (
     "Usage: mediagrab [--help] | [--add-url|--add-candidate HTTP(S)_URL [TITLE [FORMAT]]] | "
-    "[--list|--status|--progress] | [--pause|--resume|--retry|--cancel QUEUE_ID]"
+    "[--list|--status|--progress] | [--add-batch JSON] | [--pause|--resume|--retry|--cancel QUEUE_ID]"
 )
 
 HELP_TEXT = """MediaGrab command-line options:
@@ -20,6 +22,7 @@ HELP_TEXT = """MediaGrab command-line options:
   --list                     Print queue entries as JSON
   --status                   Print queue counts as JSON
   --progress                 Print queue counts and per-download progress as JSON
+  --add-batch JSON           Add a batch of downloads from a JSON payload
   --pause ID                 Pause a direct download
   --resume ID                Resume a download
   --retry ID                 Retry a download
@@ -47,6 +50,18 @@ def parse_command(args: list[str]) -> tuple[str, str | None, str | None, str | N
         return "help", None, None, None
     if len(args) == 1 and args[0] in {"--list", "--status", "--progress"}:
         return args[0][2:], None, None, None
+
+    if len(args) == 2 and args[0] == "--add-batch":
+        try:
+            payload = json.loads(args[1])
+        except json.JSONDecodeError as exc:
+            raise ValueError("add-batch requires a JSON object") from exc
+        if not isinstance(payload, dict) or not isinstance(payload.get("batch"), str) or not isinstance(payload.get("items"), list):
+            raise ValueError("add-batch requires batch and items fields")
+        for item in payload["items"]:
+            if not isinstance(item, dict) or not is_valid_http_url(item.get("url")):
+                raise ValueError("batch contains an invalid URL")
+        return "add-batch", args[1], None, None
 
     if len(args) in {2, 3, 4} and args[0] in {"--add-url", "--add-candidate"}:
         if not is_valid_http_url(args[1]):

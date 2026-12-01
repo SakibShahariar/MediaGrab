@@ -124,6 +124,7 @@ class DownloadRow(Adw.ActionRow):
         self.destination_override = destination
         self.metadata: dict[str, object] = {}
         self.audio_only = bool(getattr(task, "audio_only", False))
+        self.batch_id = getattr(task, "batch_id", None)
         self.mirrors = list(mirrors or [])
         self.mirror_index = 0
         self.category = category or categorize_url(url, is_stream_task=not isinstance(task, DownloadTask))
@@ -304,6 +305,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self.set_title("MediaGrab")
         self.set_default_size(1000, 680)
         self._rows: list[DownloadRow] = []
+        self.batches: dict[str, list[DownloadRow]] = {}
         self._completed_count = 0
         self._pending_downloads: list[DownloadRow] = []
         self._active_downloads: set[DownloadRow] = set()
@@ -450,6 +452,11 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self.summary_label.set_xalign(1)
         footer.append(self.summary_label)
 
+        self.batch_label = Gtk.Label(label="")
+        set_accessible_label(self.batch_label, "Batch progress")
+        self.batch_label.add_css_class("dim-label")
+        footer.append(self.batch_label)
+
         self.speed_history: list[float] = []
         self.speed_graph = Gtk.DrawingArea()
         self.speed_graph.set_content_height(28)
@@ -546,6 +553,25 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         if len(self.speed_history) > 60:
             self.speed_history.pop(0)
         self.speed_graph.queue_draw()
+
+    def _update_batch_label(self) -> None:
+        for batch_id, rows in list(self.batches.items()):
+            active_rows = [row for row in rows if row in self._rows]
+            if not active_rows:
+                self.batches.pop(batch_id, None)
+                continue
+            done = sum(row.status_label.get_text() == "Completed" for row in active_rows)
+            failed = sum(row.status_label.get_text() == "Failed" for row in active_rows)
+            if done + failed == len(active_rows):
+                self.batch_label.set_text(f"Batch {batch_id[:8]} · {done}/{len(active_rows)} done")
+                self.batches.pop(batch_id, None)
+                return
+            self.batch_label.set_text(
+                f"Batch {batch_id[:8]} · {done}/{len(active_rows)} done"
+                + (f" · {failed} failed" if failed else "")
+            )
+            return
+        self.batch_label.set_text("")
 
     def _draw_speed_graph(self, _area: Gtk.DrawingArea, cr: object, width: int, height: int) -> None:
         values = self.speed_history or [0.0]
@@ -1329,6 +1355,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 **({"mirrors": row.mirrors} if row.mirrors else {}),
                 **({"destination": row.destination_override} if row.destination_override else {}),
                 **({"audio_only": True} if row.audio_only else {}),
+                **({"batch_id": row.batch_id} if row.batch_id else {}),
                 **({"mirror_index": row.mirror_index} if row.mirror_index else {}),
                 **({"start_at": row.start_at} if row.start_at else {}),
                 **({"dash_video_stream_index": row.dash_video_stream_index} if row.dash_video_stream_index is not None else {}),
@@ -2360,6 +2387,26 @@ class MediaGrabApplication(Adw.Application):
         if action == "activate":
             self._on_activate(self)
             return "MediaGrab window activated."
+
+        if action == "add-batch":
+            if argument is None:
+                raise ValueError("A batch payload is required")
+            payload = json.loads(argument)
+            batch_id = str(payload["batch"])[:40]
+            accepted = 0
+            rows = []
+            for item in payload["items"]:
+                if window.add_download_url(
+                    item["url"], filename=item.get("title"), output_format=item.get("format") or "mkv"
+                ):
+                    accepted += 1
+                    if window._rows:
+                        window._rows[-1].batch_id = batch_id
+                        rows.append(window._rows[-1])
+            if rows:
+                self.batches[batch_id] = rows
+                self._update_batch_label()
+            return f"batch {batch_id}: {accepted} added"
 
         if action not in {"list", "status", "progress"}:
             self._on_activate(self)

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -96,8 +97,49 @@ def _status_response(executable: str) -> dict[str, object]:
     return {"version": PROTOCOL_VERSION, "ok": True, "status": status}
 
 
+def _batch_response(message: dict[str, object], executable: str) -> dict[str, object]:
+    batch = message.get("batch")
+    items = message.get("items")
+    if not isinstance(batch, str) or not re.fullmatch(r"[a-zA-Z0-9-]{1,40}", batch):
+        raise ProtocolError("batch must be a short identifier")
+    if not isinstance(items, list) or not 1 <= len(items) <= 1000:
+        raise ProtocolError("batch must contain 1 to 1000 items")
+    validated: list[dict[str, object]] = []
+    for item in items:
+        if not isinstance(item, dict):
+            raise ProtocolError("batch items must be objects")
+        url = validate_message({"version": PROTOCOL_VERSION, "type": "add-url", "url": item.get("url")})
+        entry: dict[str, object] = {"url": url}
+        title = item.get("title")
+        if isinstance(title, str) and title.strip() and len(title) <= 200 and not any(ord(c) < 32 for c in title):
+            entry["title"] = title.strip()
+        output_format = item.get("format")
+        if output_format is not None:
+            if output_format not in {"mkv", "mp4"}:
+                raise ProtocolError("format must be mkv or mp4")
+            entry["format"] = output_format
+        validated.append(entry)
+    payload = json.dumps({"batch": batch, "items": validated}, separators=(",", ":"), ensure_ascii=False)
+    try:
+        result = subprocess.run(
+            [executable, "--add-batch", payload],
+            check=False, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE, text=True, timeout=30, env=os.environ.copy(),
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return {"version": PROTOCOL_VERSION, "ok": False, "error": "Could not contact MediaGrab"}
+    if result.returncode:
+        return {"version": PROTOCOL_VERSION, "ok": False, "error": "MediaGrab rejected the batch"}
+    return {"version": PROTOCOL_VERSION, "ok": True}
+
 def handle_message(message: object, *, executable: str = "mediagrab") -> dict[str, object]:
     """Validate a URL handoff, review candidate, or status request."""
+    if (
+        isinstance(message, dict)
+        and message.get("version") == PROTOCOL_VERSION
+        and message.get("type") == "add-batch"
+    ):
+        return _batch_response(message, executable)
     if (
         isinstance(message, dict)
         and message.get("version") == PROTOCOL_VERSION

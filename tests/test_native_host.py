@@ -218,3 +218,18 @@ def test_format_is_forwarded_and_validated(tmp_path: Path) -> None:
             {"version": 1, "type": "add-url", "url": "https://example.test/a", "format": "avi"},
             executable=str(fake),
         )
+
+
+def test_batch_message_is_forwarded_as_json(tmp_path: Path) -> None:
+    log = tmp_path / "args.txt"
+    fake = tmp_path / "fake-mediagrab"
+    fake.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > {log}\n')
+    fake.chmod(0o700)
+    response = handle_message({
+        "version": 1, "type": "add-batch", "batch": "batch-1",
+        "items": [{"url": "https://example.test/a", "title": "A", "format": "mp4"}],
+    }, executable=str(fake))
+    assert response["ok"] is True
+    args = log.read_text().splitlines()
+    assert args[0] == "--add-batch"
+    assert json.loads(args[1])["items"][0]["title"] == "A"

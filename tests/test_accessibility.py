@@ -231,3 +231,13 @@ def test_thumbnail_toggle_is_wired() -> None:
     assert 'title="Extract local thumbnails"' in source
     assert '"extract_thumbnails": self.thumbnail_row.get_active()' in source
     assert 'load_settings().get("extract_thumbnails", True)' in source
+
+
+def test_batch_progress_ui_is_wired() -> None:
+    from pathlib import Path
+    root = Path(__file__).parents[1]
+    main = (root / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    popup = (root / "browser-extension/chromium/popup.js").read_text(encoding="utf-8")
+    assert "action == \"add-batch\"" in main
+    assert "def _update_batch_label" in main
+    assert "type: \"add-batch\"" in popup
