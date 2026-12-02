@@ -271,6 +271,12 @@ class DownloadTask:
         rate = self.max_bytes_per_second / count if self.max_bytes_per_second else 0
         threads = []
         for (start, end), path in zip(ranges, segments):
+            # Reuse a complete segment from a prior attempt; verify exact size.
+            try:
+                if path.exists() and path.stat().st_size == end - start + 1:
+                    continue
+            except OSError:
+                pass
             thread = threading.Thread(
                 target=self._download_range,
                 args=(start, end, path, rate, progress, progress_lock, errors,
@@ -282,8 +288,18 @@ class DownloadTask:
         for thread in threads:
             thread.join()
         try:
+            if self._cancel.is_set():
+                self._set_state("cancelled")
+                raise DownloadError("Download cancelled")
+            if self._pause.is_set():
+                self._set_state("paused")
+                raise DownloadPaused("Download paused")
             if errors:
                 raise errors[0]
+            # A paused/cancelled worker may have appended after checks; re-verify sizes.
+            for (start, end), path in zip(ranges, segments):
+                if not path.exists() or path.stat().st_size != end - start + 1:
+                    raise DownloadError("Incomplete ranged segment")
             with partial.open("wb") as output:
                 for path in segments:
                     with path.open("rb") as source:
@@ -293,18 +309,18 @@ class DownloadTask:
                 os.fsync(output.fileno())
             if partial.stat().st_size != total:
                 raise DownloadError("Assembled download has the wrong size")
+            for path in segments:
+                path.unlink(missing_ok=True)
             return total, total
+        except DownloadPaused:
+            # Keep completed and partial segments for a later retry.
+            raise
         except DownloadError:
+            if self._cancel.is_set() or self._pause.is_set():
+                raise
             for path in segments:
                 path.unlink(missing_ok=True)
             return None
-        except DownloadPaused:
-            for path in segments:
-                path.unlink(missing_ok=True)
-            raise
-        finally:
-            for path in segments:
-                path.unlink(missing_ok=True)
 
     def run(self, on_progress: ProgressCallback | None = None) -> Path:
         """Perform the transfer. Call from a worker thread, not the GTK thread."""

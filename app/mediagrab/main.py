@@ -42,7 +42,7 @@ from mediagrab.duplicate_preferences import (
 from mediagrab.media_stream import MediaStreamTask
 from mediagrab.quality_preferences import load_preferred_video_height, preferred_quality_index, save_preferred_video_height
 from mediagrab.settings_store import export_settings, import_settings, load_settings, restore_settings_backup, save_settings
-from mediagrab.schedule import is_due, parse_schedule
+from mediagrab.schedule import is_due, next_occurrence, parse_schedule
 from mediagrab.diagnostics import configure_logging, get_logger, log_event, read_diagnostics
 from mediagrab.url_utils import is_valid_http_url, parse_mirrors, redact_url
 from mediagrab.cli import HELP_TEXT, parse_command
@@ -121,6 +121,7 @@ class DownloadRow(Adw.ActionRow):
         self.filename = safe_output_filename(filename or media_title_from_url(url))
         title = self.filename
         self.start_at = start_at
+        self.repeat = None
         self.destination_override = destination
         self.metadata: dict[str, object] = {}
         self.audio_only = bool(getattr(task, "audio_only", False))
@@ -306,6 +307,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self.set_default_size(1000, 680)
         self._rows: list[DownloadRow] = []
         self.batches: dict[str, list[DownloadRow]] = {}
+        self._next_repeat: str | None = None
         self._completed_count = 0
         self._pending_downloads: list[DownloadRow] = []
         self._active_downloads: set[DownloadRow] = set()
@@ -1263,6 +1265,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 audio_only=entry.get("audio_only", False),
             )
             row.mirror_index = int(entry.get("mirror_index", 0))
+            row.repeat = entry.get("repeat")
             is_candidate = entry.get("candidate") is True
             row.finish("Detected" if is_candidate else "Interrupted")
             if not is_candidate and entry.get("interrupted_recorded") is not True:
@@ -1372,6 +1375,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 **({"batch_id": row.batch_id} if row.batch_id else {}),
                 **({"mirror_index": row.mirror_index} if row.mirror_index else {}),
                 **({"start_at": row.start_at} if row.start_at else {}),
+                **({"repeat": row.repeat} if row.repeat else {}),
                 **({"dash_video_stream_index": row.dash_video_stream_index} if row.dash_video_stream_index is not None else {}),
             }
             if state == "Detected":
@@ -1461,6 +1465,12 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         set_accessible_label(schedule_entry, "Scheduled start time")
         group.add(schedule_entry)
 
+        self.schedule_repeat_row = Adw.ComboRow(
+            title="Repeat", model=Gtk.StringList.new(["Once", "Daily", "Weekly"]),
+        )
+        set_accessible_label(self.schedule_repeat_row, "Repeat schedule")
+        group.add(self.schedule_repeat_row)
+
         mirror_entry = Adw.EntryRow(title="Mirror URLs (one per line)")
         set_accessible_label(mirror_entry, "Mirror URLs")
         group.add(mirror_entry)
@@ -1545,6 +1555,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             start_at=start_at,
             mirrors=parse_mirrors(mirror_entry.get_text()) if mirror_entry else None,
             destination=destination_entry.get_text().strip() or None if destination_entry else None,
+            repeat={"Daily": "daily", "Weekly": "weekly"}.get(self.schedule_repeat_row.get_selected_item().get_string()) if start_at else None,
         )
 
     def inspect_media_url(self, url: str, filename: str | None = None) -> None:
@@ -1892,6 +1903,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 Adw.Toast.new("This URL is already queued or downloading.")
             )
             return False
+        self._next_repeat = repeat if repeat in {"daily", "weekly"} else None
         if destination is not None:
             candidate = Path(destination).expanduser()
             if not candidate.is_absolute() or not candidate.is_dir():
@@ -2098,6 +2110,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             destination=destination,
             audio_only=audio_only,
         )
+        row.repeat = self._next_repeat
+        self._next_repeat = None
         self._rows.append(row)
         self.list_box.append(row)
         self._update_count()
@@ -2330,6 +2344,17 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             self.toast_overlay.add_toast(Adw.Toast.new("Download cancelled."))
         elif state == "Paused":
             self.toast_overlay.add_toast(Adw.Toast.new("Download paused. Resume to continue from the saved partial when supported."))
+        if (
+            state in {"Completed", "Failed"}
+            and row.repeat in {"daily", "weekly"}
+            and row.start_at
+        ):
+            try:
+                row.start_at = next_occurrence(row.start_at, row.repeat)
+                row.status_label.set_text("Scheduled")
+                row.retry_button.set_visible(False)
+            except ValueError:
+                row.repeat = None
         self._persist_queue()
         self._start_next_downloads()
         return GLib.SOURCE_REMOVE

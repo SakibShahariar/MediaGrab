@@ -21,3 +21,16 @@ def is_due(value: str | None) -> bool:
         return True
     scheduled = parse_schedule(value)
     return scheduled <= datetime.now().astimezone() if scheduled.tzinfo else scheduled <= datetime.now()
+
+
+def next_occurrence(value: str, repeat: str) -> str:
+    """Return the next schedule timestamp for a repeat interval."""
+    from datetime import timedelta
+    scheduled = parse_schedule(value)
+    if scheduled is None:
+        raise ValueError("a schedule is required")
+    if repeat == "daily":
+        return (scheduled + timedelta(days=1)).isoformat(timespec="minutes")
+    if repeat == "weekly":
+        return (scheduled + timedelta(weeks=1)).isoformat(timespec="minutes")
+    raise ValueError("repeat must be daily or weekly")

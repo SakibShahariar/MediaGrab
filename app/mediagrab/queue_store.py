@@ -77,6 +77,8 @@ def _copy_extended_fields(item: dict[str, Any], entry: QueueEntry) -> None:
     start_at = item.get("start_at")
     if isinstance(start_at, str) and 1 <= len(start_at) <= 40:
         entry["start_at"] = start_at
+    if item.get("repeat") in {"daily", "weekly"}:
+        entry["repeat"] = item["repeat"]
     mirrors = item.get("mirrors")
     if isinstance(mirrors, list) and all(_valid_http_url(value) for value in mirrors):
         entry["mirrors"] = mirrors[:10]
