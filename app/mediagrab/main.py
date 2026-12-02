@@ -403,6 +403,23 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self.clear_completed_button.connect("clicked", self._on_clear_completed)
         heading.append(self.clear_completed_button)
 
+        quick_actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        quick_actions.set_hexpand(True)
+        for label, handler in (
+            ("Add", self._on_add_clicked),
+            ("Pause all", lambda *_: self.pause_all_downloads()),
+            ("Resume all", lambda *_: self.resume_all_downloads()),
+            ("Retry failed", lambda *_: self.retry_failed_downloads()),
+            ("Clear completed", self._on_clear_completed),
+            ("History", self._on_history_clicked),
+            ("Settings", self._on_diagnostics_clicked),
+        ):
+            button = Gtk.Button(label=label)
+            button.add_css_class("flat")
+            button.connect("clicked", handler)
+            quick_actions.append(button)
+        content.append(quick_actions)
+
         self.category_buttons: dict[str, Gtk.ToggleButton] = {}
         self.active_category = "All"
         category_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
@@ -540,10 +557,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 self.toast_overlay.add_toast(Adw.Toast.new("Could not open the completed file."))
 
     def _footer_text(self) -> str:
-        return (
-            f"Up to {self.max_concurrent_downloads} simultaneous downloads · "
-            "HLS/DASH streams use FFmpeg · browser detections wait for your review"
-        )
+        return ""
 
     def _update_summary(self) -> None:
         active = [row for row in self._rows if row.is_active]
@@ -2118,6 +2132,21 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 name="mediagrab-download",
             ).start()
         self._update_summary()
+
+    def pause_all_downloads(self) -> None:
+        for row in list(self._rows):
+            if isinstance(row.task, DownloadTask) and (row in self._active_downloads or row in self._pending_downloads):
+                self.pause_download(row)
+
+    def resume_all_downloads(self) -> None:
+        for row in list(self._rows):
+            if row.status_label.get_text() in {"Paused", "Interrupted", "Cancelled", "Scheduled"}:
+                self.retry_download(row)
+
+    def retry_failed_downloads(self) -> None:
+        for row in list(self._rows):
+            if row.status_label.get_text() in {"Failed", "Cancelled"}:
+                self.retry_download(row)
 
     def cancel_download(self, row: DownloadRow) -> None:
         if row.status_label.get_text() == "Scheduled":

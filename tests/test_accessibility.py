@@ -241,3 +241,12 @@ def test_batch_progress_ui_is_wired() -> None:
     assert "action == \"add-batch\"" in main
     assert "def _update_batch_label" in main
     assert "type: \"add-batch\"" in popup
+
+
+def test_quick_actions_toolbar_is_wired() -> None:
+    from pathlib import Path
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert '"Pause all", lambda *_: self.pause_all_downloads()' in source
+    assert '"Retry failed", lambda *_: self.retry_failed_downloads()' in source
+    assert "def pause_all_downloads" in source
+    assert "def retry_failed_downloads" in source
