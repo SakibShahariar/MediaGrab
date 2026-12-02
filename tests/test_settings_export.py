@@ -24,6 +24,7 @@ def test_export_import_round_trip_supported_preferences(tmp_path: Path) -> None:
         "proxy_url": "",
         "automatic_backups": False,
         "extract_thumbnails": True,
+        "routing_rules": [],
         "key_bindings": {
             "add-download": "<Control>n",
             "focus-search": "<Control>f",
@@ -89,6 +90,7 @@ def test_invalid_exports_are_rejected_without_changing_existing_settings(
         "proxy_url": "",
         "automatic_backups": False,
         "extract_thumbnails": True,
+        "routing_rules": [],
         "key_bindings": {
             "add-download": "<Control>n",
             "focus-search": "<Control>f",
@@ -124,6 +126,7 @@ def test_import_creates_atomic_backup_of_previous_settings(tmp_path: Path) -> No
         "proxy_url": "",
         "automatic_backups": False,
         "extract_thumbnails": True,
+        "routing_rules": [],
         "key_bindings": {
             "add-download": "<Control>n",
             "focus-search": "<Control>f",
@@ -146,6 +149,7 @@ def test_import_creates_atomic_backup_of_previous_settings(tmp_path: Path) -> No
         "proxy_url": "",
         "automatic_backups": False,
         "extract_thumbnails": True,
+        "routing_rules": [],
         "key_bindings": {
             "add-download": "<Control>n",
             "focus-search": "<Control>f",
@@ -204,6 +208,7 @@ def test_restore_settings_backup_restores_previous_preferences(tmp_path: Path) -
         "proxy_url": "",
         "automatic_backups": False,
         "extract_thumbnails": True,
+        "routing_rules": [],
         "key_bindings": {
             "add-download": "<Control>n",
             "focus-search": "<Control>f",
@@ -226,6 +231,7 @@ def test_restore_settings_backup_restores_previous_preferences(tmp_path: Path) -
         "proxy_url": "",
         "automatic_backups": False,
         "extract_thumbnails": True,
+        "routing_rules": [],
         "key_bindings": {
             "add-download": "<Control>n",
             "focus-search": "<Control>f",

@@ -82,6 +82,21 @@ def state_dir() -> Path:
     return base / "mediagrab"
 
 
+def _routing_rule(url: str) -> dict[str, object] | None:
+    """Return the first enabled routing rule whose pattern matches the URL."""
+    path = urlparse(url).path.lower().rsplit("/", 1)[-1]
+    for rule in load_settings().get("routing_rules", []):
+        if not rule.get("enabled"):
+            continue
+        pattern = str(rule.get("pattern", "")).lower()
+        if not pattern:
+            continue
+        regex = __import__("re").compile("^" + __import__("re").escape(pattern).replace("\\*", ".*") + "$")
+        if regex.search(path) or regex.search(url.lower()):
+            return rule
+    return None
+
+
 def _effective_bindings() -> dict[str, str]:
     return dict(load_settings().get("key_bindings", SHORTCUTS))
 
@@ -1904,6 +1919,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             )
             return False
         self._next_repeat = repeat if repeat in {"daily", "weekly"} else None
+        routing = _routing_rule(url)
+        if destination is None and routing and routing.get("destination"):
+            destination = str(routing["destination"])
         if destination is not None:
             candidate = Path(destination).expanduser()
             if not candidate.is_absolute() or not candidate.is_dir():

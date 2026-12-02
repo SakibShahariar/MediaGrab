@@ -43,6 +43,33 @@ def _validated_bindings(value: object) -> dict[str, str]:
 
 
 
+def _validated_routing_rules(value: object) -> list[dict[str, object]]:
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise ValueError("routing_rules must be a list")
+    rules: list[dict[str, object]] = []
+    for item in value:
+        if not isinstance(item, dict):
+            raise ValueError("routing rule must be an object")
+        pattern = item.get("pattern")
+        if not isinstance(pattern, str) or not pattern.strip() or len(pattern) > 128:
+            raise ValueError("routing rule pattern is invalid")
+        destination = item.get("destination")
+        if destination is not None and (not isinstance(destination, str) or not destination.startswith("/")):
+            raise ValueError("routing rule destination must be absolute")
+        category = item.get("category")
+        if category is not None and not isinstance(category, str):
+            raise ValueError("routing rule category is invalid")
+        rules.append({
+            "pattern": pattern.strip(),
+            "enabled": bool(item.get("enabled", True)),
+            "destination": destination,
+            "category": category or None,
+        })
+    return rules
+
+
 def _validated_proxy(value: object) -> str:
     """Accept only credential-free http(s) proxies; secrets are never stored."""
     import re
@@ -128,6 +155,7 @@ def load_settings(path: str | Path | None = None) -> dict[str, str | int]:
         "proxy_url": proxy,
         "key_bindings": _validated_bindings(raw.get("key_bindings")),
         "automatic_backups": auto_backup,
+        "routing_rules": _validated_routing_rules(raw.get("routing_rules", [])),
         "extract_thumbnails": thumbnails,
     }
 
@@ -194,6 +222,7 @@ def save_settings(settings: dict[str, str | int], path: str | Path | None = None
         "key_bindings": _validated_bindings(settings.get("key_bindings")),
         "automatic_backups": auto_backup,
         "extract_thumbnails": thumbnails,
+        "routing_rules": _validated_routing_rules(settings.get("routing_rules", [])),
     }, indent=2) + "\n"
     fd, temporary_name = tempfile.mkstemp(
         prefix=f".{settings_path.name}.", suffix=".tmp", dir=settings_path.parent
@@ -272,6 +301,7 @@ def _validated_settings(settings: dict[str, Any]) -> dict[str, str | int | bool]
         "key_bindings": _validated_bindings(settings.get("key_bindings")),
         "automatic_backups": auto_backup,
         "extract_thumbnails": thumbnails,
+        "routing_rules": _validated_routing_rules(settings.get("routing_rules", [])),
     }
 
 

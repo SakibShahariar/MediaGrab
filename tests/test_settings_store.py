@@ -30,6 +30,7 @@ def test_save_and_load_settings_atomically(tmp_path: Path) -> None:
         "proxy_url": "",
         "automatic_backups": False,
         "extract_thumbnails": True,
+        "routing_rules": [],
         "key_bindings": {
             "add-download": "<Control>n",
             "focus-search": "<Control>f",
@@ -213,3 +214,10 @@ def test_thumbnail_preference_is_persisted(tmp_path: Path) -> None:
     path = tmp_path / "settings.json"
     save_settings({"download_directory": str(tmp_path), "extract_thumbnails": False}, path)
     assert load_settings(path)["extract_thumbnails"] is False
+
+
+def test_routing_rules_are_validated_and_persisted(tmp_path: Path) -> None:
+    path = tmp_path / "settings.json"
+    rules = [{"pattern": "*.mp4", "destination": str(tmp_path / "Videos"), "enabled": True, "category": "Videos"}]
+    save_settings({"download_directory": str(tmp_path), "routing_rules": rules}, path)
+    assert load_settings(path)["routing_rules"][0]["pattern"] == "*.mp4"
