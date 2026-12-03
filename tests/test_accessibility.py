@@ -250,3 +250,65 @@ def test_quick_actions_toolbar_is_wired() -> None:
     assert '"Retry failed", lambda *_: self.retry_failed_downloads()' in source
     assert "def pause_all_downloads" in source
     assert "def retry_failed_downloads" in source
+
+
+def test_main_window_uses_library_sidebar() -> None:
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert "Adw.NavigationSplitView()" in source
+    assert "def _build_sidebar" in source
+    for label in (
+        '"All downloads", "folder-download-symbolic"',
+        '"Downloading", "view-list-symbolic"',
+        '"Completed", "object-select-symbolic"',
+        '"Failed", "dialog-error-symbolic"',
+    ):
+        assert label in source
+    assert "self.active_status" in source
+    assert "def _on_status_toggled" in source
+
+
+def test_main_actions_are_not_duplicated() -> None:
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    # History and Settings live in the sidebar; the header keeps one primary Add.
+    assert 'header.pack_start(history_button)' not in source
+    assert '("History", self._on_history_clicked)' not in source
+    assert '("Settings", self._on_diagnostics_clicked)' not in source
+    assert '("Add", self._on_add_clicked)' not in source
+    assert "self.destination_label" not in source
+
+
+def test_empty_state_has_primary_call_to_action() -> None:
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert 'add_button.add_css_class("suggested-action")' in source
+    assert "show_all_button.connect(\"clicked\", self._on_show_all_clicked)" in source
+    assert "def _update_empty_state" in source
+    assert "No matching downloads" in source
+
+
+def test_queue_actions_are_contextual() -> None:
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert "def _refresh_queue_controls" in source
+    assert 'self._queue_action_buttons["Pause all"].set_sensitive(active)' in source
+    assert 'self._queue_action_buttons["Resume all"].set_sensitive(paused)' in source
+    assert 'self._queue_action_buttons["Retry failed"].set_sensitive(failed)' in source
+    assert "self._queue_toolbar.set_visible(count > 0)" in source
+
+
+def test_add_download_url_accepts_recurring_schedule() -> None:
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert "repeat: str | None = None," in source
+    assert "self._next_repeat = repeat" in source
+
+
+def test_queue_new_download_does_not_pass_audio_only_to_row() -> None:
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    block = source[source.index("    def _queue_new_download("):]
+    block = block[:block.index("    def _enqueue_download(")]
+    assert "audio_only=audio_only," not in block
+
+
+def test_duplicate_dialog_accepts_audio_only() -> None:
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    block = source[source.index("    def _show_completed_duplicate_dialog("):]
+    block = block[:block.index("    def _present_form_dialog(")] if "    def _present_form_dialog(" in block else block[:2000]
+    assert "audio_only: bool = False," in block

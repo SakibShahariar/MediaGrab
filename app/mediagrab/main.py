@@ -60,6 +60,30 @@ APP_ID = "io.github.SakibShahariar.MediaGrab"
 MAX_CONCURRENT_DOWNLOADS = 3
 QUEUE_PAGE_SIZE = 100
 
+_QUEUE_ACTION_ICONS = (
+    "media-playback-pause-symbolic",
+    "media-playback-start-symbolic",
+    "view-refresh-symbolic",
+    "edit-clear-all-symbolic",
+)
+_CATEGORY_ICONS = {
+    "Videos": "video-x-generic-symbolic",
+    "Audio": "audio-x-generic-symbolic",
+    "Subtitles": "accessories-text-editor-symbolic",
+    "Streams": "network-workgroup-symbolic",
+    "Files": "folder-symbolic",
+}
+
+
+def _download_status_group(row: DownloadRow) -> str:
+    """Group a queue row into a library view."""
+    state = row.status_label.get_text()
+    if state == "Completed":
+        return "Completed"
+    if state in {"Failed", "Cancelled"}:
+        return "Failed"
+    return "Active"
+
 
 def _rate_limit_bytes_per_second() -> int:
     """Return the saved download speed limit in bytes per second (0 = unlimited)."""
@@ -331,49 +355,43 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self.max_concurrent_downloads = int(settings["max_concurrent_downloads"])
         self.notifications_enabled = bool(settings["notifications_enabled"])
 
+        # A persistent library/category sidebar plus a content sheet, matching
+        # the layout used by modern download managers (Prism, Motrix, FDM).
+        split = Adw.NavigationSplitView()
+        split.set_min_sidebar_width(200)
+        split.set_max_sidebar_width(240)
+        split.set_sidebar_width_fraction(0.22)
+        self.set_content(split)
+
+        sidebar_page = Adw.NavigationPage(title="MediaGrab")
+        sidebar_page.set_child(self._build_sidebar())
+        split.set_sidebar(sidebar_page)
+
         view = Adw.ToolbarView()
-        self.set_content(view)
+        content_page = Adw.NavigationPage(title="Downloads")
+        content_page.set_child(view)
+        split.set_content(content_page)
 
         header = Adw.HeaderBar()
         header.set_title_widget(Adw.WindowTitle(title="MediaGrab", subtitle="Downloads"))
 
-        history_button = Gtk.Button(label="History")
-        history_button.set_tooltip_text("Open download history (Ctrl+Shift+H)")
-        history_button.connect("clicked", self._on_history_clicked)
-        header.pack_start(history_button)
-
-        diagnostics_button = Gtk.Button.new_from_icon_name("dialog-information-symbolic")
-        diagnostics_button.set_tooltip_text("Settings and diagnostics")
-        set_accessible_label(diagnostics_button, "Settings and diagnostics")
-        diagnostics_button.add_css_class("flat")
-        diagnostics_button.connect("clicked", self._on_diagnostics_clicked)
-        header.pack_end(diagnostics_button)
-
-        destination_button = Gtk.Button.new_from_icon_name("folder-open-symbolic")
-        destination_button.set_tooltip_text("Choose download folder")
-        set_accessible_label(destination_button, "Choose download folder")
-        destination_button.add_css_class("flat")
-        destination_button.connect("clicked", self._on_choose_destination)
-        header.pack_end(destination_button)
-
-        add_button = Gtk.Button.new_from_icon_name("list-add-symbolic")
+        # One primary action: every secondary action lives in the sidebar.
+        add_button = Gtk.Button(label="Add URL")
+        add_button.set_icon_name("list-add-symbolic")
         add_button.set_tooltip_text("Add a download URL (Ctrl+N)")
         set_accessible_label(add_button, "Add a download URL")
         add_button.add_css_class("suggested-action")
         add_button.connect("clicked", self._on_add_clicked)
         header.pack_end(add_button)
-        view.add_top_bar(header)
 
         self.search_entry = Gtk.SearchEntry()
         set_accessible_label(self.search_entry, "Search downloads")
         self.search_entry.set_placeholder_text("Search downloads")
         self.search_entry.set_tooltip_text("Search by filename or source URL (Ctrl+F)")
+        self.search_entry.set_width_chars(22)
         self.search_entry.connect("search-changed", self._on_search_changed)
-        search_bar = Gtk.SearchBar()
-        search_bar.connect_entry(self.search_entry)
-        search_bar.set_search_mode(True)
-        search_bar.set_key_capture_widget(self)
-        view.add_top_bar(search_bar)
+        header.pack_end(self.search_entry)
+        view.add_top_bar(header)
 
         self.command_palette = Gtk.Popover()
         self.command_palette.set_position(Gtk.PositionType.BOTTOM)
@@ -399,55 +417,42 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         GLib.timeout_add_seconds(1, self._check_scheduled)
         self.toast_overlay.set_child(content)
 
-        heading = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
-        content.append(heading)
+        # Queue toolbar: a single row of contextual bulk actions. It only
+        # appears when there is a queue, and each action is enabled only when
+        # it can actually do something.
+        queue_toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        queue_toolbar.set_margin_bottom(4)
+        self._queue_toolbar = queue_toolbar
+        self._queue_action_buttons: dict[str, Gtk.Button] = {}
 
-        self.destination_label = Gtk.Label(label=f"Files are saved to {self.download_directory}")
-        self.destination_label.add_css_class("dim-label")
-        self.destination_label.set_xalign(0)
-        self.destination_label.set_hexpand(True)
-        self.destination_label.set_ellipsize(Pango.EllipsizeMode.END)
-        heading.append(self.destination_label)
+        title = Gtk.Label(label="Downloads")
+        title.add_css_class("title-2")
+        title.set_xalign(0)
+        title.set_hexpand(True)
+        queue_toolbar.append(title)
 
         self.count_label = Gtk.Label(label="0 items")
         self.count_label.add_css_class("dim-label")
-        heading.append(self.count_label)
+        queue_toolbar.append(self.count_label)
 
-        self.clear_completed_button = Gtk.Button(label="Clear completed")
-        self.clear_completed_button.add_css_class("flat")
-        self.clear_completed_button.set_tooltip_text("Remove completed downloads from this list")
-        self.clear_completed_button.set_sensitive(False)
-        self.clear_completed_button.connect("clicked", self._on_clear_completed)
-        heading.append(self.clear_completed_button)
-
-        quick_actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        quick_actions.set_hexpand(True)
-        for label, handler in (
-            ("Add", self._on_add_clicked),
+        queue_actions = (
             ("Pause all", lambda *_: self.pause_all_downloads()),
             ("Resume all", lambda *_: self.resume_all_downloads()),
             ("Retry failed", lambda *_: self.retry_failed_downloads()),
             ("Clear completed", self._on_clear_completed),
-            ("History", self._on_history_clicked),
-            ("Settings", self._on_diagnostics_clicked),
-        ):
-            button = Gtk.Button(label=label)
+        )
+        for (label, handler), icon in zip(queue_actions, _QUEUE_ACTION_ICONS):
+            # Icon-only with an explicit accessible name, like a modern
+            # toolbar; this keeps the queue usable in narrow windows.
+            button = Gtk.Button.new_from_icon_name(icon)
             button.add_css_class("flat")
+            set_accessible_label(button, label)
+            button.set_tooltip_text(label)
             button.connect("clicked", handler)
-            quick_actions.append(button)
-        content.append(quick_actions)
-
-        self.category_buttons: dict[str, Gtk.ToggleButton] = {}
-        self.active_category = "All"
-        category_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
-        for name in CATEGORIES:
-            button = Gtk.ToggleButton(label=name)
-            button.set_active(name == self.active_category)
-            set_accessible_label(button, f"Category {name}")
-            button.connect("toggled", self._on_category_toggled, name)
-            self.category_buttons[name] = button
-            category_box.append(button)
-        content.append(category_box)
+            self._queue_action_buttons[label] = button
+            queue_toolbar.append(button)
+        queue_toolbar.set_visible(False)
+        content.append(queue_toolbar)
 
         self.list_box = Gtk.ListBox()
         self.list_box.set_selection_mode(Gtk.SelectionMode.NONE)
@@ -497,11 +502,18 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self.speed_graph.set_content_width(120)
         set_accessible_label(self.speed_graph, "Download speed history")
         self.speed_graph.set_draw_func(self._draw_speed_graph)
+        self.speed_graph.set_visible(False)
         footer.append(self.speed_graph)
         view.add_bottom_bar(footer)
 
-        narrow = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 560px"))
+        # Collapse the sidebar on narrower windows instead of squeezing the
+        # queue into an unreadable column.
+        narrow = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 640px"))
         narrow.add_setter(self, "content-margin", 8)
+        narrow.add_setter(split, "collapsed", True)
+        # In collapsed mode show the queue, with a back button to the sidebar;
+        # otherwise the user would land on navigation and never see downloads.
+        narrow.add_setter(split, "show-content", True)
         self.add_breakpoint(narrow)
         self._restore_queue()
 
@@ -573,6 +585,173 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 _LOG.warning("Could not open completed download: %s", exc)
                 self.toast_overlay.add_toast(Adw.Toast.new("Could not open the completed file."))
 
+    def _section_label(self, text: str) -> Gtk.Widget:
+        label = Gtk.Label(label=text)
+        label.add_css_class("dim-label")
+        label.add_css_class("caption")
+        label.set_xalign(0)
+        label.set_margin_top(10)
+        label.set_margin_bottom(2)
+        label.set_margin_start(6)
+        return label
+
+    def _nav_toggle(self, label: str, icon: str, accessible: str) -> tuple[Gtk.ToggleButton, Gtk.Label]:
+        button = Gtk.ToggleButton()
+        set_accessible_label(button, accessible)
+        button.add_css_class("flat")
+        content = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        image = Gtk.Image.new_from_icon_name(icon)
+        image.set_icon_size(Gtk.IconSize.NORMAL)
+        content.append(image)
+        text = Gtk.Label(label=label)
+        text.set_xalign(0)
+        text.set_hexpand(True)
+        content.append(text)
+        count = Gtk.Label(label="0")
+        count.add_css_class("dim-label")
+        content.append(count)
+        button.set_child(content)
+        return button, count
+
+    def _build_sidebar(self) -> Gtk.Widget:
+        """Build the library/category sidebar used for main-page navigation."""
+        view = Adw.ToolbarView()
+        header = Adw.HeaderBar()
+        header.set_show_start_title_buttons(False)
+        header.set_show_end_title_buttons(False)
+        header.set_title_widget(Adw.WindowTitle(title="MediaGrab"))
+        view.add_top_bar(header)
+
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_vexpand(True)
+        nav = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        nav.set_margin_start(10)
+        nav.set_margin_end(10)
+        nav.set_margin_bottom(10)
+        scroller.set_child(nav)
+
+        self.status_buttons: dict[str, Gtk.ToggleButton] = {}
+        self.status_count_labels: dict[str, Gtk.Label] = {}
+        self.active_status = "All"
+        nav.append(self._section_label("LIBRARY"))
+        first_status: Gtk.ToggleButton | None = None
+        for name, label, icon in (
+            ("All", "All downloads", "folder-download-symbolic"),
+            ("Active", "Downloading", "view-list-symbolic"),
+            ("Completed", "Completed", "object-select-symbolic"),
+            ("Failed", "Failed", "dialog-error-symbolic"),
+        ):
+            button, count = self._nav_toggle(label, icon, f"Show {label}")
+            if first_status is None:
+                first_status = button
+                button.set_active(True)
+            else:
+                button.set_group(first_status)
+            button.connect("toggled", self._on_status_toggled, name)
+            self.status_buttons[name] = button
+            self.status_count_labels[name] = count
+            nav.append(button)
+
+        self.category_buttons: dict[str, Gtk.ToggleButton] = {}
+        self.category_count_labels: dict[str, Gtk.Label] = {}
+        self.active_category = "All"
+        nav.append(self._section_label("CATEGORIES"))
+        first_category: Gtk.ToggleButton | None = None
+        for name in CATEGORIES:
+            if name == "All":
+                continue
+            button, count = self._nav_toggle(
+                name, _CATEGORY_ICONS.get(name, "folder-symbolic"), f"Filter by category {name}"
+            )
+            if first_category is None:
+                first_category = button
+            else:
+                button.set_group(first_category)
+            button.connect("toggled", self._on_category_toggled, name)
+            self.category_buttons[name] = button
+            self.category_count_labels[name] = count
+            nav.append(button)
+
+        foot = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        foot.set_margin_start(10)
+        foot.set_margin_end(10)
+        foot.set_margin_top(6)
+        foot.set_margin_bottom(10)
+        history_button = Gtk.Button()
+        history_content = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        history_content.set_halign(Gtk.Align.START)
+        history_content.append(Gtk.Image.new_from_icon_name("document-open-recent-symbolic"))
+        history_text = Gtk.Label(label="History")
+        history_text.set_xalign(0)
+        history_content.append(history_text)
+        history_button.set_child(history_content)
+        history_button.set_hexpand(True)
+        history_button.add_css_class("flat")
+        history_button.set_tooltip_text("Download history (Ctrl+Shift+H)")
+        set_accessible_label(history_button, "Download history")
+        history_button.connect("clicked", self._on_history_clicked)
+        foot.append(history_button)
+
+        destination_button = Gtk.Button.new_from_icon_name("folder-open-symbolic")
+        destination_button.set_tooltip_text("Choose download folder")
+        set_accessible_label(destination_button, "Choose download folder")
+        destination_button.add_css_class("flat")
+        destination_button.connect("clicked", self._on_choose_destination)
+        foot.append(destination_button)
+
+        diagnostics_button = Gtk.Button.new_from_icon_name("dialog-information-symbolic")
+        diagnostics_button.set_tooltip_text("Settings and diagnostics")
+        set_accessible_label(diagnostics_button, "Settings and diagnostics")
+        diagnostics_button.add_css_class("flat")
+        diagnostics_button.connect("clicked", self._on_diagnostics_clicked)
+        foot.append(diagnostics_button)
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        box.append(scroller)
+        box.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
+        box.append(foot)
+        view.set_content(box)
+        return view
+
+    def _on_status_toggled(self, button: Gtk.ToggleButton, name: str) -> None:
+        if not button.get_active():
+            return
+        self.active_status = name
+        self._apply_category_filter()
+
+    def _refresh_sidebar_counts(self) -> None:
+        status_counts = {"All": len(self._rows), "Active": 0, "Completed": 0, "Failed": 0}
+        category_counts = {name: 0 for name in self.category_buttons}
+        for row in self._rows:
+            status_counts[_download_status_group(row)] += 1
+            if row.category in category_counts:
+                category_counts[row.category] += 1
+        for name, label in self.status_count_labels.items():
+            label.set_text(str(status_counts[name]))
+        for name, label in self.category_count_labels.items():
+            label.set_text(str(category_counts[name]))
+
+    def _refresh_queue_controls(self) -> None:
+        count = len(self._rows)
+        self.count_label.set_text(f"{count} item" + ("" if count == 1 else "s"))
+        self._queue_toolbar.set_visible(count > 0)
+        active = any(
+            row in self._pending_downloads or row in self._active_downloads
+            for row in self._rows
+        )
+        paused = any(
+            row.status_label.get_text() in {"Paused", "Interrupted", "Scheduled"}
+            for row in self._rows
+        )
+        failed = any(
+            row.status_label.get_text() in {"Failed", "Cancelled"}
+            for row in self._rows
+        )
+        self._queue_action_buttons["Pause all"].set_sensitive(active)
+        self._queue_action_buttons["Resume all"].set_sensitive(paused)
+        self._queue_action_buttons["Retry failed"].set_sensitive(failed)
+        self._queue_action_buttons["Clear completed"].set_sensitive(self._completed_count > 0)
+
     def _footer_text(self) -> str:
         return ""
 
@@ -580,9 +759,14 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         active = [row for row in self._rows if row.is_active]
         speed = sum(row.speed_bps for row in active)
         self.summary_label.set_text(format_queue_summary(len(active), speed))
+        self._refresh_queue_controls()
+        self._refresh_sidebar_counts()
         self.speed_history.append(speed)
         if len(self.speed_history) > 60:
             self.speed_history.pop(0)
+        self.speed_graph.set_visible(
+            bool(active) or any(sample > 0 for sample in self.speed_history)
+        )
         self.speed_graph.queue_draw()
 
     def _update_batch_label(self) -> None:
@@ -1157,7 +1341,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             self.max_concurrent_downloads = int(settings["max_concurrent_downloads"])
             self.notifications_enabled = bool(settings["notifications_enabled"])
             configure_logging(settings["diagnostics_level"])
-            self.destination_label.set_text(f"Files are saved to {self.download_directory}")
             self.footer_label.set_text(self._footer_text())
             self._start_next_downloads()
             self.toast_overlay.add_toast(Adw.Toast.new(
@@ -1192,7 +1375,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 self.max_concurrent_downloads = int(settings["max_concurrent_downloads"])
                 self.notifications_enabled = bool(settings["notifications_enabled"])
                 configure_logging(settings["diagnostics_level"])
-                self.destination_label.set_text(f"Files are saved to {self.download_directory}")
                 self.footer_label.set_text(self._footer_text())
                 app = self.get_application()
                 if app is not None:
@@ -1253,7 +1435,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 self.toast_overlay.add_toast(Adw.Toast.new(f"Could not save download folder: {exc}"))
                 return
             self.download_directory = new_directory
-            self.destination_label.set_text(f"Files are saved to {self.download_directory}")
             self.toast_overlay.add_toast(Adw.Toast.new("Download folder updated."))
         finally:
             dialog.destroy()
@@ -1302,9 +1483,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self._persist_queue()
 
     def _update_count(self) -> None:
-        count = len(self._rows)
-        self.count_label.set_text(f"{count} item" + ("" if count == 1 else "s"))
-        self.clear_completed_button.set_sensitive(self._completed_count > 0)
+        self._refresh_queue_controls()
+        self._refresh_sidebar_counts()
         self._apply_category_filter()
 
     def _on_category_toggled(self, button: Gtk.ToggleButton, name: str) -> None:
@@ -1320,7 +1500,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         query = self.search_entry.get_text().strip().casefold()
         return [
             row for row in self._rows
-            if (self.active_category == "All" or row.category == self.active_category)
+            if (self.active_status == "All" or _download_status_group(row) == self.active_status)
+            and (self.active_category == "All" or row.category == self.active_category)
             and (not query or query in row._search_text or query in row.status_label.get_text().casefold())
         ]
 
@@ -1330,6 +1511,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         for row in self._rows:
             row.set_visible(row in shown)
         remaining = len(matching) - len(shown)
+        self._update_empty_state(len(matching))
         self.show_more_button.set_visible(remaining > 0)
         self.show_more_button.set_label(
             f"Show more ({remaining} remaining)" if remaining else "Show more"
@@ -1412,8 +1594,58 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         page = Adw.StatusPage()
         page.set_icon_name(APP_ID + "-symbolic")
         page.set_title("Nothing queued")
-        page.set_description("Add a direct file URL or an HLS/DASH manifest URL to start a download.")
+        page.set_description(
+            "Add a direct file URL, an HLS/DASH manifest, or capture a download in your browser."
+        )
+        actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        actions.set_halign(Gtk.Align.CENTER)
+
+        add_button = Gtk.Button(label="Add URL")
+        add_button.add_css_class("suggested-action")
+        set_accessible_label(add_button, "Add a download URL from the empty state")
+        add_button.connect("clicked", self._on_add_clicked)
+        actions.append(add_button)
+
+        show_all_button = Gtk.Button(label="Show all downloads")
+        show_all_button.add_css_class("flat")
+        set_accessible_label(show_all_button, "Show all downloads")
+        show_all_button.connect("clicked", self._on_show_all_clicked)
+        actions.append(show_all_button)
+
+        page.set_child(actions)
+        self._empty_page = page
+        self._empty_add_button = add_button
+        self._empty_show_all_button = show_all_button
+        show_all_button.set_visible(False)
         return page
+
+    def _on_show_all_clicked(self, _button: Gtk.Button) -> None:
+        self.search_entry.set_text("")
+        self.status_buttons["All"].set_active(True)
+        for button in self.category_buttons.values():
+            button.set_active(False)
+        self.active_category = "All"
+        self._apply_category_filter()
+
+    def _update_empty_state(self, matching_count: int) -> None:
+        filtered = (
+            bool(self.search_entry.get_text().strip())
+            or self.active_category != "All"
+            or self.active_status != "All"
+        )
+        no_matches = bool(self._rows) and filtered and matching_count == 0
+        if no_matches:
+            self._empty_page.set_title("No matching downloads")
+            self._empty_page.set_description(
+                "No downloads match the current search or filters."
+            )
+        else:
+            self._empty_page.set_title("Nothing queued")
+            self._empty_page.set_description(
+                "Add a direct file URL, an HLS/DASH manifest, or capture a download in your browser."
+            )
+        self._empty_add_button.set_visible(not no_matches)
+        self._empty_show_all_button.set_visible(no_matches)
 
     def _present_form_dialog(
         self,
@@ -1902,6 +2134,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         mirrors: list[str] | None = None,
         destination: str | None = None,
         audio_only: bool = False,
+        repeat: str | None = None,
     ) -> bool:
         """Validate and enqueue a URL from either the UI or browser bridge."""
         if not is_valid_http_url(url):
@@ -2005,6 +2238,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         start_at: str | None = None,
         mirrors: list[str] | None = None,
         destination: str | None = None,
+        audio_only: bool = False,
     ) -> None:
         """Ask before downloading when history points to an unchanged completed file."""
         # Replacement is offered only for a file whose current size still
@@ -2126,7 +2360,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             start_at=start_at,
             mirrors=mirrors,
             destination=destination,
-            audio_only=audio_only,
         )
         row.repeat = self._next_repeat
         self._next_repeat = None
