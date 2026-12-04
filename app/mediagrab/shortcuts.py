@@ -14,6 +14,7 @@ SHORTCUTS = {
 
 COMMAND_PALETTE_ACTIONS = (
     ("Add download", "add-download"),
+    ("Add from clipboard", "add-from-clipboard"),
     ("Search downloads", "focus-search"),
     ("Open history", "open-history"),
     ("Open diagnostics", "open-diagnostics"),

@@ -15,7 +15,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
 from mediagrab.downloader import DownloadError, DownloadPaused, DownloadProgress, DownloadTask, filename_from_url, safe_output_filename
 from mediagrab.formatting import file_type_chip, file_type_label, format_eta, format_queue_summary, media_title_from_url
@@ -412,6 +412,12 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self.command_palette.set_child(palette_box)
         self.command_palette.set_parent(self.search_entry)
 
+        # Dropping a browser link (or any HTTP(S) text) onto the window adds
+        # it to the queue, like other modern download managers.
+        drop_target = Gtk.DropTarget.new(GObject.TYPE_STRING, Gdk.DragAction.COPY)
+        drop_target.connect("drop", self._on_link_dropped)
+        self.add_controller(drop_target)
+
         self.toast_overlay = Adw.ToastOverlay()
         view.set_content(self.toast_overlay)
 
@@ -542,6 +548,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self.command_palette.popdown()
         if action_name == "add-download":
             self._on_add_clicked(None)
+        elif action_name == "add-from-clipboard":
+            self._add_from_clipboard()
         elif action_name == "focus-search":
             self.search_entry.grab_focus()
         elif action_name == "open-history":
@@ -760,6 +768,43 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self._queue_action_buttons["Retry failed"].set_sensitive(failed)
         self._queue_action_buttons["Clear completed"].set_sensitive(self._completed_count > 0)
 
+    def _on_link_dropped(
+        self, _target: Gtk.DropTarget, value: object, _x: float, _y: float
+    ) -> bool:
+        text = str(value or "").strip()
+        urls = [item for item in text.split() if is_valid_http_url(item)]
+        if not urls:
+            self.toast_overlay.add_toast(
+                Adw.Toast.new("Drop an HTTP(S) download link to add it.")
+            )
+            return False
+        for url in urls[:10]:
+            self.add_download_url(url)
+        return True
+
+    def _add_from_clipboard(self) -> None:
+        display = Gdk.Display.get_default()
+        if display is None:
+            self.toast_overlay.add_toast(Adw.Toast.new("No clipboard is available."))
+            return
+        clipboard = display.get_clipboard()
+
+        def finished(source: GObject.Object, result: Gio.AsyncResult) -> None:
+            try:
+                text = clipboard.read_text_finish(result)
+            except GLib.Error:
+                text = None
+            urls = [item for item in (text or "").split() if is_valid_http_url(item)]
+            if not urls:
+                self.toast_overlay.add_toast(
+                    Adw.Toast.new("The clipboard has no HTTP(S) download link.")
+                )
+                return
+            for url in urls[:10]:
+                self.add_download_url(url)
+
+        clipboard.read_text_async(None, finished)
+
     def _footer_text(self) -> str:
         return ""
 
@@ -839,12 +884,71 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 fields.append((key.replace("_", " ").title(), str(row.metadata[key])))
         for label, value in fields:
             group.add(Adw.ActionRow(title=label, subtitle=str(value)))
+
+        # Live connection/segment map, as shown by full-featured managers.
+        connections_group = Adw.PreferencesGroup(
+            title="Connections",
+            description="Ranged segments used for this transfer and their current fill.",
+        )
+        configured = getattr(row.task, "connections", 1)
+        connections_group.add(Adw.ActionRow(
+            title="Configured connections", subtitle=str(configured)
+        ))
+        partial_path = getattr(row.task, "partial_path", None)
+        plan_path = (
+            partial_path.with_name(f"{partial_path.name}.segments.json")
+            if isinstance(partial_path, Path) else None
+        )
+        segments: list[tuple[int, int]] = []
+        if plan_path is not None and plan_path.is_file():
+            try:
+                plan = json.loads(plan_path.read_text(encoding="utf-8"))
+                segments = [
+                    (int(item[0]), int(item[1]))
+                    for item in plan.get("ranges", [])
+                    if isinstance(item, list) and len(item) == 2
+                ]
+            except (OSError, ValueError, TypeError):
+                segments = []
+        if segments:
+            for index, (segment_start, segment_end) in enumerate(segments):
+                expected = max(1, segment_end - segment_start + 1)
+                segment_file = partial_path.with_name(
+                    f"{partial_path.name}.seg{index}"
+                )
+                try:
+                    filled = segment_file.stat().st_size
+                except OSError:
+                    filled = 0
+                connections_group.add(Adw.ActionRow(
+                    title=f"Segment {index + 1}",
+                    subtitle=f"{segment_start:,}–{segment_end:,} bytes",
+                ))
+                bar = Gtk.ProgressBar()
+                bar.set_fraction(min(1.0, filled / expected))
+                bar.set_show_text(True)
+                bar.set_text(f"{min(filled, expected):,} / {expected:,} bytes")
+                set_accessible_label(bar, f"Segment {index + 1} progress")
+                bar_wrapper = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+                bar_wrapper.set_margin_start(12)
+                bar_wrapper.set_margin_end(12)
+                bar_wrapper.set_margin_bottom(8)
+                bar.set_hexpand(True)
+                bar_wrapper.append(bar)
+                connections_group.add(bar_wrapper)
+        else:
+            connections_group.add(Adw.ActionRow(
+                title="Segment map",
+                subtitle="Not available until a segmented transfer starts",
+            ))
+
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         content.set_margin_top(12)
         content.set_margin_bottom(12)
         content.set_margin_start(12)
         content.set_margin_end(12)
         content.append(group)
+        content.append(connections_group)
         dialog = Adw.Dialog(title="Download details")
         dialog.set_content_width(520)
         dialog.set_child(content)

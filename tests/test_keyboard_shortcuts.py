@@ -24,6 +24,7 @@ def test_shortcut_accelerators_are_unique() -> None:
 def test_command_palette_exposes_core_actions() -> None:
     assert COMMAND_PALETTE_ACTIONS == (
         ("Add download", "add-download"),
+        ("Add from clipboard", "add-from-clipboard"),
         ("Search downloads", "focus-search"),
         ("Open history", "open-history"),
         ("Open diagnostics", "open-diagnostics"),

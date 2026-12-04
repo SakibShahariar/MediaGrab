@@ -135,6 +135,7 @@ class DownloadTask:
         self.proxy_url = proxy_url or None
         # A validated partial may be reused across mirror URLs: the server must
         # still confirm the offset with If-Range/Content-Range before any append.
+        self.partial_path: Path | None = None
         self._accepted_partial_hashes = frozenset(
             hashlib.sha256(source.encode()).hexdigest()
             for source in (url, *resume_urls)
@@ -206,12 +207,24 @@ class DownloadTask:
         total: int, started: float, last_progress: dict[str, float],
     ) -> None:
         try:
+            # Resume a partial segment instead of discarding it. The server
+            # must confirm the exact range before any bytes are appended.
+            existing = 0
+            try:
+                if target.exists():
+                    existing = target.stat().st_size
+                    if not 0 <= existing <= end - start + 1:
+                        existing = 0
+                        target.write_bytes(b"")
+            except OSError:
+                existing = 0
+            range_start = start + existing
             request = urllib.request.Request(
                 self.url,
                 headers={
                     "User-Agent": self.user_agent,
                     "Accept-Encoding": "identity",
-                    "Range": f"bytes={start}-{end}",
+                    "Range": f"bytes={range_start}-{end}",
                 },
             )
             with self._open(request) as response:
@@ -220,11 +233,11 @@ class DownloadTask:
                 match = re.fullmatch(
                     r"bytes (\d+)-(\d+)/(\d+)", response.headers.get("Content-Range", "")
                 )
-                if not match or (int(match.group(1)), int(match.group(2))) != (start, end):
+                if not match or (int(match.group(1)), int(match.group(2))) != (range_start, end):
                     raise DownloadError("Server returned an inconsistent Content-Range")
-                received = 0
+                received = existing
                 throttle_start = time.monotonic()
-                with target.open("wb") as output:
+                with target.open("ab" if existing else "wb") as output:
                     while True:
                         if self._cancel.is_set():
                             raise DownloadError("Download cancelled")
@@ -271,7 +284,18 @@ class DownloadTask:
             for i in range(count)
         ]
         segments = [partial.with_name(f"{partial.name}.seg{i}") for i in range(count)]
-        progress: dict[str, int] = {"bytes": 0}
+        plan = partial.with_name(f"{partial.name}.segments.json")
+        try:
+            plan.write_text(json.dumps({"count": count, "ranges": ranges}), encoding="utf-8")
+        except OSError:
+            plan = None
+        resumed = 0
+        for path in segments:
+            try:
+                resumed += path.stat().st_size
+            except OSError:
+                pass
+        progress: dict[str, int] = {"bytes": resumed}
         last_progress: dict[str, float] = {"at": 0.0}
         progress_lock = threading.Lock()
         errors: list[BaseException] = []
@@ -318,6 +342,8 @@ class DownloadTask:
                 raise DownloadError("Assembled download has the wrong size")
             for path in segments:
                 path.unlink(missing_ok=True)
+            if plan is not None:
+                plan.unlink(missing_ok=True)
             return total, total
         except DownloadPaused:
             # Keep completed and partial segments for a later retry.
@@ -327,6 +353,8 @@ class DownloadTask:
                 raise
             for path in segments:
                 path.unlink(missing_ok=True)
+            if plan is not None:
+                plan.unlink(missing_ok=True)
             return None
 
     def run(self, on_progress: ProgressCallback | None = None) -> Path:
@@ -347,6 +375,7 @@ class DownloadTask:
             filename = self.filename + suffix if suffix and not self.filename.lower().endswith(suffix.lower()) else self.filename
         target = unique_output_path(self.destination, filename)
         partial = self.destination / f"{target.name}.part"
+        self.partial_path = partial
         metadata = partial.with_name(f"{partial.name}.json")
 
         offset = partial.stat().st_size if partial.exists() else 0

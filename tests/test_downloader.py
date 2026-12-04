@@ -931,3 +931,55 @@ def test_mirror_resumes_partial_validated_by_previous_source(tmp_path: Path) -> 
         httpd.shutdown()
         thread.join(timeout=2)
         httpd.server_close()
+
+
+def test_segmented_download_resumes_partial_segment(tmp_path: Path) -> None:
+    """A partial .segN file is continued from its byte offset, not restarted."""
+    ranges_seen: list[str] = []
+
+    class SegmentHandler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            header = self.headers.get("Range", "")
+            ranges_seen.append(header)
+            if header.startswith("bytes="):
+                start, _, end = header.removeprefix("bytes=").partition("-")
+                first = int(start)
+                last = int(end) if end else len(PAYLOAD) - 1
+                body = PAYLOAD[first:last + 1]
+                self.send_response(206)
+                self.send_header("Content-Range", f"bytes {first}-{last}/{len(PAYLOAD)}")
+            else:
+                body = PAYLOAD
+                self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            try:
+                self.wfile.write(body)
+            except BrokenPipeError:
+                pass
+
+        def log_message(self, _format: str, *_args: object) -> None:
+            pass
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), SegmentHandler)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        url = f"http://127.0.0.1:{httpd.server_port}/payload.bin"
+        partial = tmp_path / "payload.bin.part"
+        first_segment = partial.with_name("payload.bin.part.seg0")
+        resumed_bytes = 128
+        first_segment.write_bytes(PAYLOAD[:resumed_bytes])
+
+        result = DownloadTask(url, tmp_path, connections=2, chunk_size=4096).run()
+
+        assert result.read_bytes() == PAYLOAD
+        assert any(
+            item.startswith(f"bytes={resumed_bytes}-")
+            for item in ranges_seen
+        ), ranges_seen
+        assert not first_segment.exists()
+    finally:
+        httpd.shutdown()
+        thread.join(timeout=2)
+        httpd.server_close()

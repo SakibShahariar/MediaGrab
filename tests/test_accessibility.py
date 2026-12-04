@@ -341,3 +341,28 @@ def test_network_aware_scheduling_is_wired() -> None:
         "Waiting for a network connection",
     ):
         assert expression in source
+
+
+def test_link_drop_and_clipboard_paste_are_wired() -> None:
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    shortcuts = (Path(__file__).parents[1] / "app/mediagrab/shortcuts.py").read_text(encoding="utf-8")
+    assert "Gtk.DropTarget.new(GObject.TYPE_STRING, Gdk.DragAction.COPY)" in source
+    assert "def _on_link_dropped" in source
+    assert "def _add_from_clipboard" in source
+    assert 'elif action_name == "add-from-clipboard"' in source
+    assert '("Add from clipboard", "add-from-clipboard")' in shortcuts
+
+
+def test_details_dialog_shows_connection_segment_map() -> None:
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    downloader = (Path(__file__).parents[1] / "app/mediagrab/downloader.py").read_text(encoding="utf-8")
+    for expression in (
+        'title="Connections"',
+        'title="Configured connections"',
+        'title=f"Segment {index + 1}"',
+        "Gtk.ProgressBar()",
+        'set_accessible_label(bar, f"Segment {index + 1} progress")',
+        'f"{partial_path.name}.segments.json"',
+    ):
+        assert expression in source
+    assert "self.partial_path = partial" in downloader
