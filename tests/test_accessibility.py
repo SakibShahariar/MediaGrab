@@ -312,3 +312,32 @@ def test_duplicate_dialog_accepts_audio_only() -> None:
     block = source[source.index("    def _show_completed_duplicate_dialog("):]
     block = block[:block.index("    def _present_form_dialog(")] if "    def _present_form_dialog(" in block else block[:2000]
     assert "audio_only: bool = False," in block
+
+
+def test_routing_rules_ui_is_wired() -> None:
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert "page.add(rules_group)" in source
+    for expression in (
+        'title="Filename pattern"',
+        'title="Destination folder (absolute)"',
+        'Adw.SwitchRow(title="Enabled")',
+        '"go-up-symbolic", "Move rule up"',
+        '"go-down-symbolic", "Move rule down"',
+        '"user-trash-symbolic", "Delete rule"',
+        'label="Add rule"',
+        '"routing_rules": load_settings().get("routing_rules", []),',
+    ):
+        assert expression in source
+
+
+def test_network_aware_scheduling_is_wired() -> None:
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    for expression in (
+        'title="Network-aware downloads"',
+        '"network_aware": network_aware_row.get_active(),',
+        "monitor.connect(\"network-changed\", self._on_network_changed)",
+        "def _on_network_changed",
+        "def _network_is_usable",
+        "Waiting for a network connection",
+    ):
+        assert expression in source

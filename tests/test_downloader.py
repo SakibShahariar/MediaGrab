@@ -870,3 +870,64 @@ def test_multi_connection_falls_back_when_ranges_unsupported(server: str, tmp_pa
         f"{server}/norange/payload.bin", tmp_path, connections=4
     ).run()
     assert path.read_bytes() == PAYLOAD
+
+
+def test_mirror_resumes_partial_validated_by_previous_source(tmp_path: Path) -> None:
+    """A failover mirror can continue a partial validated by the primary URL."""
+    import hashlib
+    import json
+
+    requests: list[str | None] = []
+
+    class MirrorHandler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            range_header = self.headers.get("Range")
+            if self.headers.get("If-Range") != '"payload-v1"':
+                self.send_error(412)
+                return
+            requests.append(range_header)
+            if not range_header:
+                self.send_response(200)
+                self.send_header("ETag", '"payload-v1"')
+                self.send_header("Content-Length", str(len(PAYLOAD)))
+                self.end_headers()
+                self.wfile.write(PAYLOAD)
+                return
+            offset = int(range_header.removeprefix("bytes=").split("-", 1)[0])
+            body = PAYLOAD[offset:]
+            self.send_response(206)
+            self.send_header("ETag", '"payload-v1"')
+            self.send_header("Content-Range", f"bytes {offset}-{len(PAYLOAD) - 1}/{len(PAYLOAD)}")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, _format: str, *_args: object) -> None:
+            pass
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), MirrorHandler)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        primary = "https://primary.example.invalid/payload.bin"
+        mirror = f"http://127.0.0.1:{httpd.server_port}/payload.bin"
+        offset = 37
+        partial = tmp_path / "payload.bin.part"
+        partial.write_bytes(PAYLOAD[:offset])
+        partial.with_name(f"{partial.name}.json").write_text(json.dumps({
+            "url_sha256": hashlib.sha256(primary.encode()).hexdigest(),
+            "etag": '"payload-v1"',
+            "last_modified": None,
+        }), encoding="utf-8")
+
+        result = DownloadTask(
+            mirror, tmp_path, chunk_size=2048, resume_urls=(primary,)
+        ).run()
+
+        assert result.read_bytes() == PAYLOAD
+        assert requests and requests[0] == f"bytes={offset}-"
+        assert not partial.exists()
+    finally:
+        httpd.shutdown()
+        thread.join(timeout=2)
+        httpd.server_close()

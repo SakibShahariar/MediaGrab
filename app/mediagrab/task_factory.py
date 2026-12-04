@@ -23,6 +23,7 @@ def create_download_task(
     connections: int = 1,
     proxy_url: str | None = None,
     audio_only: bool = False,
+    resume_urls: tuple[str, ...] = (),
 ):
     """Create a transfer task, preserving explicitly selected alternate tracks."""
     parsed = urlparse(url)
@@ -51,4 +52,5 @@ def create_download_task(
         filename=filename,
         connections=connections,
         proxy_url=proxy_url,
+        resume_urls=resume_urls,
     )

@@ -30,6 +30,7 @@ def test_save_and_load_settings_atomically(tmp_path: Path) -> None:
         "proxy_url": "",
         "automatic_backups": False,
         "extract_thumbnails": True,
+        "network_aware": False,
         "routing_rules": [],
         "key_bindings": {
             "add-download": "<Control>n",
@@ -221,3 +222,12 @@ def test_routing_rules_are_validated_and_persisted(tmp_path: Path) -> None:
     rules = [{"pattern": "*.mp4", "destination": str(tmp_path / "Videos"), "enabled": True, "category": "Videos"}]
     save_settings({"download_directory": str(tmp_path), "routing_rules": rules}, path)
     assert load_settings(path)["routing_rules"][0]["pattern"] == "*.mp4"
+
+
+def test_network_aware_setting_is_validated(tmp_path: Path) -> None:
+    path = tmp_path / "settings.json"
+    save_settings({"download_directory": str(tmp_path), "network_aware": True}, path)
+    assert load_settings(path)["network_aware"] is True
+    with pytest.raises(ValueError, match="network_aware must be a boolean"):
+        save_settings({"download_directory": str(tmp_path), "network_aware": "yes"}, path)
+    assert load_settings(path)["network_aware"] is True

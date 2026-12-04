@@ -85,6 +85,9 @@ def _copy_extended_fields(item: dict[str, Any], entry: QueueEntry) -> None:
     mirror_index = item.get("mirror_index")
     if isinstance(mirror_index, int) and not isinstance(mirror_index, bool) and mirror_index >= 0:
         entry["mirror_index"] = mirror_index
+    resume_urls = item.get("resume_urls")
+    if isinstance(resume_urls, list) and all(_valid_http_url(value) for value in resume_urls):
+        entry["resume_urls"] = resume_urls[:10]
     destination = item.get("destination")
     if isinstance(destination, str) and destination.startswith("/") and len(destination) <= 4096:
         entry["destination"] = destination

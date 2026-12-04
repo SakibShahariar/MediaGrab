@@ -104,6 +104,7 @@ class DownloadTask:
         filename: str | None = None,
         connections: int = 1,
         proxy_url: str | None = None,
+        resume_urls: tuple[str, ...] = (),
     ) -> None:
         try:
             parsed = urlparse(url)
@@ -132,6 +133,12 @@ class DownloadTask:
         self.filename = safe_output_filename(filename) if filename else None
         self.connections = connections
         self.proxy_url = proxy_url or None
+        # A validated partial may be reused across mirror URLs: the server must
+        # still confirm the offset with If-Range/Content-Range before any append.
+        self._accepted_partial_hashes = frozenset(
+            hashlib.sha256(source.encode()).hexdigest()
+            for source in (url, *resume_urls)
+        )
         if self.proxy_url:
             self._opener = urllib.request.build_opener(
                 urllib.request.ProxyHandler({"http": self.proxy_url, "https": self.proxy_url})
@@ -347,7 +354,7 @@ class DownloadTask:
         if offset and metadata.exists():
             try:
                 saved = json.loads(metadata.read_text(encoding="utf-8"))
-                if saved.get("url_sha256") == hashlib.sha256(self.url.encode()).hexdigest():
+                if saved.get("url_sha256") in self._accepted_partial_hashes:
                     etag = saved.get("etag")
                     modified = saved.get("last_modified")
                     if etag and not etag.startswith("W/"):

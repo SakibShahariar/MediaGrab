@@ -167,6 +167,7 @@ class DownloadRow(Adw.ActionRow):
         self.batch_id = getattr(task, "batch_id", None)
         self.mirrors = list(mirrors or [])
         self.mirror_index = 0
+        self.resume_urls: list[str] = []
         self.category = category or categorize_url(url, is_stream_task=not isinstance(task, DownloadTask))
         self.file_type = file_type_label(url)
         super().__init__(title=title, subtitle=self.file_type)
@@ -252,6 +253,9 @@ class DownloadRow(Adw.ActionRow):
             return None
         url = self.mirrors[self.mirror_index]
         self.mirror_index += 1
+        # Remember the previous source so its validated partial can be reused
+        # on the mirror when the mirror confirms the offset with If-Range.
+        self.resume_urls.append(self.url)
         self.url = url
         self._source_url = redact_url(url)
         return url
@@ -354,6 +358,10 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self.download_directory = Path(settings["download_directory"])
         self.max_concurrent_downloads = int(settings["max_concurrent_downloads"])
         self.notifications_enabled = bool(settings["notifications_enabled"])
+        self.network_aware = bool(settings.get("network_aware", False))
+        monitor = Gio.NetworkMonitor.get_default()
+        if monitor is not None:
+            monitor.connect("network-changed", self._on_network_changed)
 
         # A persistent library/category sidebar plus a content sheet, matching
         # the layout used by modern download managers (Prism, Motrix, FDM).
@@ -1077,7 +1085,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             title="Settings and diagnostics", transient_for=self, modal=True
         )
         window.set_transient_for(self)
-        window.set_default_size(560, 560)
+        window.set_default_size(660, 640)
         page = Adw.PreferencesPage()
         window.set_content(page)
 
@@ -1117,6 +1125,14 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         set_accessible_label(notifications, "Enable desktop notifications")
         notifications.set_active(bool(settings["notifications_enabled"]))
         downloads.add(notifications)
+
+        network_aware_row = Adw.SwitchRow(
+            title="Network-aware downloads",
+            subtitle="Only start on available, unmetered networks; pause when connectivity is lost",
+        )
+        set_accessible_label(network_aware_row, "Network-aware downloads")
+        network_aware_row.set_active(bool(settings.get("network_aware", False)))
+        downloads.add(network_aware_row)
 
         diagnostics = Adw.PreferencesGroup(
             title="Diagnostics",
@@ -1205,7 +1221,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
 
         shortcuts_group = Adw.PreferencesGroup(
             title="Keyboard shortcuts",
-            description="Use GTK accelerator syntax, for example <Control><Alt>n."
+            description="Use GTK accelerator syntax, for example Ctrl+Alt+n."
         )
         binding_entries: dict[str, Adw.EntryRow] = {}
         bindings = _effective_bindings()
@@ -1221,6 +1237,140 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         page.add(backup)
         page.add(shortcuts_group)
 
+        # Routing rules get their own preferences page. Rules are ordered,
+        # can be disabled, and can carry a per-rule destination and category.
+        rules_group = Adw.PreferencesGroup(
+            title="Routing rules",
+            description=(
+                "The first matching enabled rule chooses the download folder. "
+                "A destination entered in the Add dialog always overrides these rules."
+            ),
+        )
+        page.add(rules_group)
+        rules: list[dict[str, object]] = [
+            {
+                "pattern": str(rule.get("pattern", "")),
+                "enabled": bool(rule.get("enabled", True)),
+                "destination": rule.get("destination"),
+                "category": rule.get("category"),
+            }
+            for rule in load_settings().get("routing_rules", [])
+        ]
+        rule_host = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        rules_group.add(rule_host)
+
+        def persist_rules() -> None:
+            try:
+                current = load_settings()
+                current["routing_rules"] = rules
+                save_settings(current)
+            except (OSError, ValueError) as exc:
+                self.toast_overlay.add_toast(
+                    Adw.Toast.new(f"Could not save routing rules: {exc}")
+                )
+
+        def move_rule(index: int, delta: int) -> None:
+            target = index + delta
+            if 0 <= target < len(rules):
+                rules[index], rules[target] = rules[target], rules[index]
+                persist_rules()
+                render_rules()
+
+        def remove_rule(index: int) -> None:
+            rules.pop(index)
+            persist_rules()
+            render_rules()
+
+        def add_rule() -> None:
+            rules.append({
+                "pattern": "*", "enabled": True, "destination": None, "category": None,
+            })
+            persist_rules()
+            render_rules()
+
+        def render_rules() -> None:
+            child = rule_host.get_first_child()
+            while child is not None:
+                following = child.get_next_sibling()
+                rule_host.remove(child)
+                child = following
+            for index, rule in enumerate(rules):
+                group = Adw.PreferencesGroup(title=f"Rule {index + 1}")
+                pattern_row = Adw.EntryRow(title="Filename pattern")
+                set_accessible_label(pattern_row, f"Routing pattern for rule {index + 1}")
+                pattern_row.set_text(str(rule.get("pattern", "")))
+                pattern_row.connect("changed", lambda _row, r=rule: (
+                    r.__setitem__("pattern", _row.get_text().strip()), persist_rules()
+                ))
+                group.add(pattern_row)
+
+                destination_row = Adw.EntryRow(title="Destination folder (absolute)")
+                set_accessible_label(destination_row, f"Destination for rule {index + 1}")
+                destination_row.set_text(str(rule.get("destination") or ""))
+                destination_row.connect("changed", lambda _row, r=rule: (
+                    r.__setitem__("destination", _row.get_text().strip() or None), persist_rules()
+                ))
+                group.add(destination_row)
+
+                category_row = Adw.ComboRow(
+                    title="Category", model=Gtk.StringList.new(("Any",) + CATEGORIES),
+                )
+                set_accessible_label(category_row, f"Category for rule {index + 1}")
+                selected = rule.get("category")
+                category_row.set_selected(
+                    CATEGORIES.index(selected) + 1 if selected in CATEGORIES else 0
+                )
+                category_row.connect("notify::selected", lambda _row, _pspec, r=rule: (
+                    r.__setitem__(
+                        "category",
+                        (CATEGORIES[_row.get_selected() - 1]
+                         if 0 < _row.get_selected() <= len(CATEGORIES) else None),
+                    ),
+                    persist_rules(),
+                ))
+                group.add(category_row)
+
+                enabled_row = Adw.SwitchRow(title="Enabled")
+                set_accessible_label(enabled_row, f"Enable rule {index + 1}")
+                enabled_row.set_active(bool(rule.get("enabled", True)))
+                enabled_row.connect("notify::active", lambda _row, _pspec, r=rule: (
+                    r.__setitem__("enabled", _row.get_active()), persist_rules()
+                ))
+                group.add(enabled_row)
+
+                actions = Adw.ActionRow()
+                for icon, tooltip, accessible, handler in (
+                    ("go-up-symbolic", "Move rule up", f"Move rule {index + 1} up",
+                     lambda *_a, i=index: move_rule(i, -1)),
+                    ("go-down-symbolic", "Move rule down", f"Move rule {index + 1} down",
+                     lambda *_a, i=index: move_rule(i, 1)),
+                    ("user-trash-symbolic", "Delete rule", f"Delete rule {index + 1}",
+                     lambda *_a, i=index: remove_rule(i)),
+                ):
+                    button = Gtk.Button.new_from_icon_name(icon)
+                    button.set_tooltip_text(tooltip)
+                    set_accessible_label(button, accessible)
+                    button.add_css_class("flat")
+                    button.set_valign(Gtk.Align.CENTER)
+                    button.connect("clicked", handler)
+                    actions.add_suffix(button)
+                group.add(actions)
+                rule_host.append(group)
+
+            add_group = Adw.PreferencesGroup()
+            add_row = Adw.ActionRow(
+                title="Add a rule",
+                subtitle="Match filenames with * wildcards, for example *.mp4",
+            )
+            add_button = Gtk.Button(label="Add rule", valign=Gtk.Align.CENTER)
+            set_accessible_label(add_button, "Add a routing rule")
+            add_button.connect("clicked", lambda *_a: add_rule())
+            add_row.add_suffix(add_button)
+            add_group.add(add_row)
+            rule_host.append(add_group)
+
+        render_rules()
+
         def save_current(*_args: object) -> None:
             selected = level.get_selected()
             if selected >= len(_DIAGNOSTIC_LEVELS):
@@ -1232,11 +1382,13 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     "diagnostics_level": diagnostics_level,
                     "max_concurrent_downloads": concurrency.get_value_as_int(),
                     "notifications_enabled": notifications.get_active(),
+                    "network_aware": network_aware_row.get_active(),
                     "download_rate_limit_kbps": rate_limit.get_value_as_int(),
                     "connections_per_download": connections_row.get_value_as_int(),
                     "proxy_url": proxy_row.get_text().strip(),
                     "automatic_backups": self.auto_backup_row.get_active(),
                     "extract_thumbnails": self.thumbnail_row.get_active(),
+                    "routing_rules": load_settings().get("routing_rules", []),
                     "key_bindings": {
                         action: row.get_text().strip()
                         for action, row in binding_entries.items()
@@ -1461,6 +1613,10 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 audio_only=entry.get("audio_only", False),
             )
             row.mirror_index = int(entry.get("mirror_index", 0))
+            row.resume_urls = [
+                value for value in entry.get("resume_urls", [])
+                if is_valid_http_url(value)
+            ][:10]
             row.repeat = entry.get("repeat")
             is_candidate = entry.get("candidate") is True
             row.finish("Detected" if is_candidate else "Interrupted")
@@ -1571,6 +1727,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 **({"audio_only": True} if row.audio_only else {}),
                 **({"batch_id": row.batch_id} if row.batch_id else {}),
                 **({"mirror_index": row.mirror_index} if row.mirror_index else {}),
+                **({"resume_urls": row.resume_urls} if row.resume_urls else {}),
                 **({"start_at": row.start_at} if row.start_at else {}),
                 **({"repeat": row.repeat} if row.repeat else {}),
                 **({"dash_video_stream_index": row.dash_video_stream_index} if row.dash_video_stream_index is not None else {}),
@@ -2377,7 +2534,27 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         row.status_label.set_text("Queued")
         self._start_next_downloads()
 
+    def _network_is_usable(self) -> bool:
+        if not self.network_aware:
+            return True
+        monitor = Gio.NetworkMonitor.get_default()
+        if monitor is None:
+            return True
+        return bool(monitor.get_network_available()) and not bool(monitor.get_network_metered())
+
+    def _on_network_changed(self, _monitor: Gio.NetworkMonitor, *_args: object) -> None:
+        if not self.network_aware:
+            return
+        if self._network_is_usable():
+            self._start_next_downloads()
+        else:
+            for row in list(self._active_downloads):
+                self.pause_download(row)
+
     def _start_next_downloads(self) -> None:
+        if not self._network_is_usable():
+            self.summary_label.set_text("Waiting for a network connection")
+            return
         while (
             self._pending_downloads
             and len(self._active_downloads) < self.max_concurrent_downloads
@@ -2451,7 +2628,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         if row in self._pending_downloads or row in self._active_downloads:
             return
         try:
-            task = create_download_task(row.url, row.destination_override or self.download_directory, audio_url=row.audio_url, subtitle_url=row.subtitle_url, expected_checksum=row.expected_checksum, output_format=row.output_format or "mkv", dash_video_stream_index=row.dash_video_stream_index, max_bytes_per_second=_rate_limit_bytes_per_second(), connections=_connections_per_download(), proxy_url=_proxy_url(), filename=row.filename)
+            task = create_download_task(row.url, row.destination_override or self.download_directory, audio_url=row.audio_url, subtitle_url=row.subtitle_url, expected_checksum=row.expected_checksum, output_format=row.output_format or "mkv", dash_video_stream_index=row.dash_video_stream_index, max_bytes_per_second=_rate_limit_bytes_per_second(), connections=_connections_per_download(), proxy_url=_proxy_url(), filename=row.filename, resume_urls=tuple(row.resume_urls))
         except ValueError as exc:
             self.toast_overlay.add_toast(Adw.Toast.new(str(exc)))
             return

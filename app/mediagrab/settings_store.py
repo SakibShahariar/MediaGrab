@@ -16,6 +16,7 @@ MAX_RATE_LIMIT_KBPS = 1_000_000
 DEFAULT_CONNECTIONS = 1
 MAX_CONNECTIONS = 16
 DEFAULT_PROXY_URL = ""
+DEFAULT_NETWORK_AWARE = False
 DEFAULT_AUTO_BACKUP = False
 DEFAULT_THUMBNAILS = True
 
@@ -145,6 +146,9 @@ def load_settings(path: str | Path | None = None) -> dict[str, str | int]:
     thumbnails = raw.get("extract_thumbnails", DEFAULT_THUMBNAILS)
     if not isinstance(thumbnails, bool):
         thumbnails = DEFAULT_THUMBNAILS
+    network_aware = raw.get("network_aware", DEFAULT_NETWORK_AWARE)
+    if not isinstance(network_aware, bool):
+        network_aware = DEFAULT_NETWORK_AWARE
     return {
         "download_directory": str(candidate),
         "diagnostics_level": diagnostics_level.upper(),
@@ -157,6 +161,7 @@ def load_settings(path: str | Path | None = None) -> dict[str, str | int]:
         "automatic_backups": auto_backup,
         "routing_rules": _validated_routing_rules(raw.get("routing_rules", [])),
         "extract_thumbnails": thumbnails,
+        "network_aware": network_aware,
     }
 
 
@@ -206,6 +211,9 @@ def save_settings(settings: dict[str, str | int], path: str | Path | None = None
     thumbnails = settings.get("extract_thumbnails", DEFAULT_THUMBNAILS)
     if not isinstance(thumbnails, bool):
         raise ValueError("extract_thumbnails must be a boolean")
+    network_aware = settings.get("network_aware", DEFAULT_NETWORK_AWARE)
+    if not isinstance(network_aware, bool):
+        raise ValueError("network_aware must be a boolean")
     if auto_backup and settings_path.is_file():
         _backup_settings_file(settings_path)
     thumbnails = settings.get("extract_thumbnails", DEFAULT_THUMBNAILS)
@@ -223,6 +231,7 @@ def save_settings(settings: dict[str, str | int], path: str | Path | None = None
         "automatic_backups": auto_backup,
         "extract_thumbnails": thumbnails,
         "routing_rules": _validated_routing_rules(settings.get("routing_rules", [])),
+        "network_aware": network_aware,
     }, indent=2) + "\n"
     fd, temporary_name = tempfile.mkstemp(
         prefix=f".{settings_path.name}.", suffix=".tmp", dir=settings_path.parent
@@ -290,6 +299,9 @@ def _validated_settings(settings: dict[str, Any]) -> dict[str, str | int | bool]
     thumbnails = settings.get("extract_thumbnails", DEFAULT_THUMBNAILS)
     if not isinstance(thumbnails, bool):
         raise ValueError("extract_thumbnails must be a boolean")
+    network_aware = settings.get("network_aware", DEFAULT_NETWORK_AWARE)
+    if not isinstance(network_aware, bool):
+        raise ValueError("network_aware must be a boolean")
     return {
         "download_directory": str(directory),
         "diagnostics_level": diagnostics_level.upper(),
@@ -302,6 +314,7 @@ def _validated_settings(settings: dict[str, Any]) -> dict[str, str | int | bool]
         "automatic_backups": auto_backup,
         "extract_thumbnails": thumbnails,
         "routing_rules": _validated_routing_rules(settings.get("routing_rules", [])),
+        "network_aware": network_aware,
     }
 
 
