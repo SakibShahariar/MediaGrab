@@ -27,9 +27,12 @@ _LAST_MODIFIED = "Wed, 01 Jan 2025 00:00:00 GMT"
 
 
 class _ServerState:
-    def __init__(self, payload: bytes, latency_seconds: float) -> None:
+    def __init__(
+        self, payload: bytes, latency_seconds: float, per_connection_bytes_per_second: float
+    ) -> None:
         self.payload = payload
         self.latency_seconds = latency_seconds
+        self.per_connection_bytes_per_second = per_connection_bytes_per_second
         self.lock = threading.Lock()
         self.requests = 0
         self.active = 0
@@ -56,8 +59,10 @@ class _ServerState:
             }
 
 
-def _make_server(payload: bytes, latency_seconds: float) -> tuple[ThreadingHTTPServer, _ServerState]:
-    state = _ServerState(payload, latency_seconds)
+def _make_server(
+    payload: bytes, latency_seconds: float, per_connection_bytes_per_second: float
+) -> tuple[ThreadingHTTPServer, _ServerState]:
+    state = _ServerState(payload, latency_seconds, per_connection_bytes_per_second)
 
     class RangeHandler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -106,6 +111,8 @@ def _make_server(payload: bytes, latency_seconds: float) -> tuple[ThreadingHTTPS
                     block = body[offset : offset + block_size]
                     self.wfile.write(block)
                     sent += len(block)
+                    if state.per_connection_bytes_per_second:
+                        time.sleep(len(block) / state.per_connection_bytes_per_second)
             except (BrokenPipeError, ConnectionResetError):
                 pass
             finally:
@@ -129,16 +136,20 @@ def benchmark_case(
     connections: int,
     latency_ms: float,
     repeats: int = 3,
+    per_connection_mib: float = 0,
 ) -> dict[str, Any]:
     """Run repeated verified downloads and return median performance metrics."""
-    if size_bytes <= 0 or repeats < 1 or latency_ms < 0:
-        raise ValueError("size_bytes and repeats must be positive; latency_ms cannot be negative")
+    if size_bytes <= 0 or repeats < 1 or latency_ms < 0 or per_connection_mib < 0:
+        raise ValueError(
+            "size_bytes and repeats must be positive; latency_ms and per_connection_mib cannot be negative"
+        )
     if not 1 <= connections <= 16:
         raise ValueError("connections must be between 1 and 16")
 
     payload = _payload(size_bytes)
     expected_digest = hashlib.sha256(payload).hexdigest()
-    server, state = _make_server(payload, latency_ms / 1000)
+    bytes_per_second = per_connection_mib * 1024 * 1024
+    server, state = _make_server(payload, latency_ms / 1000, bytes_per_second)
     thread = threading.Thread(target=server.serve_forever, name="mediagrab-benchmark-server", daemon=True)
     thread.start()
     durations: list[float] = []
@@ -179,6 +190,7 @@ def benchmark_case(
         "size_bytes": size_bytes,
         "connections": connections,
         "latency_ms": latency_ms,
+        "per_connection_mib": per_connection_mib,
         "repeats": repeats,
         "median_seconds": round(median_seconds, 6),
         "min_seconds": round(min(durations), 6),
@@ -204,6 +216,10 @@ def _parse_args() -> argparse.Namespace:
         "--latency-ms", nargs="+", type=float, default=[0, 30],
         help="simulated latency before each HTTP response (default: 0 30)",
     )
+    parser.add_argument(
+        "--per-connection-mib", nargs="+", type=float, default=[0, 8],
+        help="per-response bandwidth cap in MiB/s (0 disables the cap; default: 0 8)",
+    )
     parser.add_argument("--runs", type=int, default=3, help="repetitions per configuration (default: 3)")
     parser.add_argument("--json", type=Path, help="also write the complete results as JSON")
     return parser.parse_args()
@@ -217,21 +233,27 @@ def main() -> int:
         raise SystemExit("--connections values must be between 1 and 16")
     if any(latency < 0 for latency in args.latency_ms):
         raise SystemExit("--latency-ms values cannot be negative")
+    if any(rate < 0 for rate in args.per_connection_mib):
+        raise SystemExit("--per-connection-mib values cannot be negative")
 
     results: list[dict[str, Any]] = []
     configurations = [
         (size * 1024 * 1024, count, latency)
         for size in args.sizes_mib
+        for rate in args.per_connection_mib
         for latency in args.latency_ms
         for count in args.connections
     ]
-    for index, (size_bytes, connections, latency_ms) in enumerate(configurations, start=1):
+    for index, (size_bytes, per_connection_mib, latency_ms, connections) in enumerate(configurations, start=1):
         print(
             f"[{index}/{len(configurations)}] {size_bytes / (1024 * 1024):g} MiB, "
-            f"{connections} connection(s), {latency_ms:g} ms response latency ...",
+            f"{connections} connection(s), {latency_ms:g} ms response latency, "
+            f"{per_connection_mib:g} MiB/s per-response cap ...",
             flush=True,
         )
-        result = benchmark_case(size_bytes, connections, latency_ms, args.runs)
+        result = benchmark_case(
+            size_bytes, connections, latency_ms, args.runs, per_connection_mib
+        )
         results.append(result)
         print(
             f"  {result['median_mib_per_second']:.2f} MiB/s median; "
@@ -240,12 +262,15 @@ def main() -> int:
         )
 
     print("\nResults (median throughput):")
-    print(f"{'MiB':>7} {'Latency':>9} {'Conn.':>6} {'MiB/s':>10} {'Req/run':>9} {'Max active':>11}")
+    print(
+        f"{'MiB':>7} {'Latency':>9} {'Cap':>7} {'Conn.':>6} "
+        f"{'MiB/s':>10} {'Req/run':>9} {'Max active':>11}"
+    )
     for result in results:
         print(
             f"{result['size_bytes'] / (1024 * 1024):7.0f} "
-            f"{result['latency_ms']:8.1f}ms {result['connections']:6d} "
-            f"{result['median_mib_per_second']:10.2f} "
+            f"{result['latency_ms']:8.1f}ms {result['per_connection_mib']:6.1f} "
+            f"{result['connections']:6d} {result['median_mib_per_second']:10.2f} "
             f"{result['requests_per_run']:9.1f} {result['max_active_requests']:11d}"
         )
 
