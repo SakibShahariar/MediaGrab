@@ -1088,6 +1088,7 @@ def test_segmented_resume_keeps_saved_layout_when_connection_count_changes(
                     "Content-Range", f"bytes {start}-{end}/{len(payload)}"
                 )
             self.send_header("Content-Length", str(len(body)))
+            self.send_header("ETag", '"resume-layout-v1"')
             self.end_headers()
             self.wfile.write(body)
 
@@ -1114,7 +1115,7 @@ def test_segmented_resume_keeps_saved_layout_when_connection_count_changes(
                 "version": 2,
                 "url_sha256": hashlib.sha256(url.encode()).hexdigest(),
                 "total": len(payload),
-                "etag": None,
+                "etag": '"resume-layout-v1"',
                 "last_modified": None,
                 "ranges": original_ranges,
             }),
@@ -1355,3 +1356,68 @@ def test_segmented_http_errors_use_transient_retry_policy(
     else:
         assert len(errors) == 1
         assert isinstance(errors[0], HTTPError)
+
+
+
+def test_segmented_resume_without_representation_validator_restarts_ranges(
+    tmp_path: Path,
+) -> None:
+    import hashlib
+    import json
+
+    payload = b"no-validator-content-" * 13000
+    requested_ranges: list[str] = []
+
+    class NoValidatorHandler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            header = self.headers.get("Range", "")
+            requested_ranges.append(header)
+            if header == "bytes=0-0":
+                start, end = 0, 0
+            else:
+                first, _, last_text = header.removeprefix("bytes=").partition("-")
+                start = int(first)
+                end = min(int(last_text), len(payload) - 1)
+            body = payload[start : end + 1]
+            self.send_response(206)
+            self.send_header("Content-Range", f"bytes {start}-{end}/{len(payload)}")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, _format: str, *_args: object) -> None:
+            pass
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), NoValidatorHandler)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        url = f"http://127.0.0.1:{httpd.server_port}/large.bin"
+        partial = tmp_path / "large.bin.part"
+        partial.with_name(f"{partial.name}.seg00000").write_bytes(payload[:123])
+        chunk_size = (len(payload) + 3) // 4
+        ranges = [
+            [start, min(start + chunk_size, len(payload)) - 1]
+            for start in range(0, len(payload), chunk_size)
+        ]
+        partial.with_name(f"{partial.name}.segments.json").write_text(
+            json.dumps({
+                "version": 2,
+                "url_sha256": hashlib.sha256(url.encode()).hexdigest(),
+                "total": len(payload),
+                "etag": None,
+                "last_modified": None,
+                "ranges": ranges,
+            }),
+            encoding="utf-8",
+        )
+
+        result = DownloadTask(url, tmp_path, connections=2).run()
+
+        assert result.read_bytes() == payload
+        assert f"bytes=0-{ranges[0][1]}" in requested_ranges
+        assert f"bytes=123-{ranges[0][1]}" not in requested_ranges
+    finally:
+        httpd.shutdown()
+        thread.join(timeout=2)
+        httpd.server_close()
