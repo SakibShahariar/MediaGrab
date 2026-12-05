@@ -405,6 +405,16 @@ class DownloadTask:
         except (OSError, ValueError, TypeError):
             pass
 
+        # Reuse a saved range layout only when the representation has a
+        # validator suitable for byte-for-byte resume. A weak ETag alone is
+        # not sufficient for If-Range; without a strong ETag or Last-Modified,
+        # old segments must be fetched again rather than risk mixing versions.
+        has_resume_validator = bool(
+            (etag and not etag.startswith("W/")) or last_modified
+        )
+        if not has_resume_validator:
+            saved_manifest = None
+
         # Reuse a valid saved range layout even when the user changes the
         # connection count. Otherwise a harmless settings change would discard
         # every completed segment and defeat resumability.
