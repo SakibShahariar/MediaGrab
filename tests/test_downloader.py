@@ -1421,3 +1421,61 @@ def test_segmented_resume_without_representation_validator_restarts_ranges(
         httpd.shutdown()
         thread.join(timeout=2)
         httpd.server_close()
+
+
+
+def test_segmented_retry_after_wait_stops_promptly_when_cancelled(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+    from urllib.error import HTTPError
+
+    task = DownloadTask("https://example.test/payload.bin", tmp_path, connections=2)
+    calls = 0
+    clock = [0.0]
+    delays: list[float] = []
+
+    def open_response(_request):
+        nonlocal calls
+        calls += 1
+        raise HTTPError(
+            "https://example.test/payload.bin",
+            503,
+            "temporarily unavailable",
+            {"Retry-After": "20"},
+            None,
+        )
+
+    def sleep(duration: float) -> None:
+        delays.append(duration)
+        clock[0] += duration
+        task.cancel()
+
+    monkeypatch.setattr(task, "_open", open_response)
+    monkeypatch.setattr(
+        "mediagrab.downloader.time",
+        SimpleNamespace(monotonic=lambda: clock[0], sleep=sleep),
+    )
+
+    errors: list[BaseException] = []
+    task._download_range(
+        0,
+        1023,
+        tmp_path / "payload.seg00000",
+        0,
+        {"bytes": 0},
+        threading.Lock(),
+        errors,
+        None,
+        1024,
+        {"at": 0.0},
+        None,
+        None,
+        None,
+    )
+
+    assert calls == 1
+    assert delays == [0.25]
+    assert len(errors) == 1
+    assert isinstance(errors[0], DownloadError)
+    assert str(errors[0]) == "Download cancelled"
