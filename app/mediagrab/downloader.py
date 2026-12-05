@@ -223,6 +223,59 @@ class DownloadTask:
             return self._opener.open(request, timeout=self.timeout)
         return urllib.request.urlopen(request, timeout=self.timeout)
 
+
+    @staticmethod
+    def _retry_after_seconds(error: urllib.error.HTTPError, attempt: int) -> float:
+        """Return a bounded delay for a transient HTTP response."""
+        delay = 0.2 * (attempt + 1)
+        retry_after = error.headers.get("Retry-After") if error.headers else None
+        if retry_after:
+            try:
+                delay = min(30.0, max(0.0, float(retry_after)))
+            except ValueError:
+                try:
+                    retry_at = parsedate_to_datetime(retry_after)
+                    if retry_at.tzinfo is None:
+                        retry_at = retry_at.replace(tzinfo=timezone.utc)
+                    delay = min(
+                        30.0,
+                        max(0.0, (retry_at - datetime.now(timezone.utc)).total_seconds()),
+                    )
+                except (TypeError, ValueError, OverflowError):
+                    pass
+        return delay
+
+    def _wait_for_retry(self, delay: float) -> bool:
+        """Wait interruptibly; return false when the task is paused or cancelled."""
+        deadline = time.monotonic() + delay
+        while not self._cancel.is_set() and not self._pause.is_set():
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return True
+            time.sleep(min(remaining, 0.25))
+        return False
+
+    def _open_with_retry(self, request: urllib.request.Request):
+        """Open a single-stream response, retrying temporary HTTP statuses."""
+        retryable_statuses = {408, 425, 429, 500, 502, 503, 504}
+        for attempt in range(3):
+            if self._cancel.is_set():
+                raise DownloadError("Download cancelled")
+            if self._pause.is_set():
+                raise DownloadPaused("Download paused")
+            try:
+                return self._open(request)
+            except urllib.error.HTTPError as exc:
+                if exc.code not in retryable_statuses or attempt == 2:
+                    raise
+                delay = self._retry_after_seconds(exc, attempt)
+                exc.close()
+                if not self._wait_for_retry(delay):
+                    if self._pause.is_set():
+                        raise DownloadPaused("Download paused")
+                    raise DownloadError("Download cancelled")
+        raise DownloadError("HTTP retry attempts exhausted")
+
     def _probe_range_info(self) -> tuple[int, str | None, str | None] | None:
         """Return the size and representation validators for a ranged resource."""
         try:
@@ -365,29 +418,14 @@ class DownloadTask:
                     errors.append(exc)
                     return
 
-                delay = 0.2 * (attempt + 1)
-                retry_after = exc.headers.get("Retry-After") if exc.headers else None
-                if retry_after:
-                    try:
-                        delay = min(30.0, max(0.0, float(retry_after)))
-                    except ValueError:
-                        try:
-                            retry_at = parsedate_to_datetime(retry_after)
-                            if retry_at.tzinfo is None:
-                                retry_at = retry_at.replace(tzinfo=timezone.utc)
-                            delay = min(
-                                30.0,
-                                max(0.0, (retry_at - datetime.now(timezone.utc)).total_seconds()),
-                            )
-                        except (TypeError, ValueError, OverflowError):
-                            pass
+                delay = self._retry_after_seconds(exc, attempt)
                 exc.close()
-                retry_deadline = time.monotonic() + delay
-                while not self._cancel.is_set() and not self._pause.is_set():
-                    remaining = retry_deadline - time.monotonic()
-                    if remaining <= 0:
-                        break
-                    time.sleep(min(remaining, 0.25))
+                if not self._wait_for_retry(delay):
+                    if self._pause.is_set():
+                        errors.append(DownloadPaused("Download paused"))
+                    else:
+                        errors.append(DownloadError("Download cancelled"))
+                    return
             except (OSError, urllib.error.URLError, http.client.HTTPException) as exc:
                 if attempt == 2 or self._cancel.is_set() or self._pause.is_set():
                     errors.append(exc)
@@ -671,7 +709,7 @@ class DownloadTask:
                             headers[validator[0]] = validator[1]
                     request = urllib.request.Request(self.url, headers=headers)
 
-                    with self._open(request) as response:
+                    with self._open_with_retry(request) as response:
                         get_final_url = getattr(response, "geturl", None)
                         final_url = get_final_url() if callable(get_final_url) else request.full_url
                         if final_url != request.full_url:
