@@ -364,32 +364,72 @@ class DownloadTask:
         if total < self.connections * 16 * 1024:
             return None
 
-        # Keep enough independently schedulable work for load balancing without
-        # creating thousands of tiny files for large downloads.
-        chunk_size = max(16 * 1024, min(4 * 1024 * 1024, math.ceil(total / (self.connections * 4))))
-        ranges = [
-            (start, min(start + chunk_size, total) - 1)
-            for start in range(0, total, chunk_size)
-        ]
         plan = partial.with_name(f"{partial.name}.segments.json")
+        url_hash = hashlib.sha256(self.url.encode()).hexdigest()
+        saved_manifest = None
+        try:
+            saved_manifest = json.loads(plan.read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError):
+            pass
+
+        # Reuse a valid saved range layout even when the user changes the
+        # connection count. Otherwise a harmless settings change would discard
+        # every completed segment and defeat resumability.
+        ranges: list[tuple[int, int]] = []
+        if (
+            isinstance(saved_manifest, dict)
+            and saved_manifest.get("version") == 2
+            and saved_manifest.get("url_sha256") == url_hash
+            and saved_manifest.get("total") == total
+            and saved_manifest.get("etag") == etag
+            and saved_manifest.get("last_modified") == last_modified
+            and isinstance(saved_manifest.get("ranges"), list)
+            and 0 < len(saved_manifest["ranges"]) <= 1_000_000
+        ):
+            expected_start = 0
+            valid_layout = True
+            for item in saved_manifest["ranges"]:
+                if (
+                    not isinstance(item, list)
+                    or len(item) != 2
+                    or any(type(value) is not int for value in item)
+                ):
+                    valid_layout = False
+                    break
+                start, end = item
+                if start != expected_start or end < start or end >= total:
+                    valid_layout = False
+                    break
+                ranges.append((start, end))
+                expected_start = end + 1
+            if not valid_layout or expected_start != total:
+                ranges.clear()
+
+        if not ranges:
+            # Keep enough independently schedulable work for load balancing
+            # without creating thousands of tiny files for large downloads.
+            chunk_size = max(
+                16 * 1024,
+                min(4 * 1024 * 1024, math.ceil(total / (self.connections * 4))),
+            )
+            ranges = [
+                (start, min(start + chunk_size, total) - 1)
+                for start in range(0, total, chunk_size)
+            ]
+
         segments = [
             partial.with_name(f"{partial.name}.seg{index:05d}")
             for index in range(len(ranges))
         ]
         manifest = {
             "version": 2,
-            "url_sha256": hashlib.sha256(self.url.encode()).hexdigest(),
+            "url_sha256": url_hash,
             "total": total,
             "etag": etag,
             "last_modified": last_modified,
             "ranges": [[start, end] for start, end in ranges],
         }
 
-        saved_manifest = None
-        try:
-            saved_manifest = json.loads(plan.read_text(encoding="utf-8"))
-        except (OSError, ValueError, TypeError):
-            pass
         if saved_manifest != manifest:
             # Orphaned segment files are never trusted without a matching plan.
             for path in partial.parent.glob(f"{partial.name}.seg*"):
@@ -422,12 +462,19 @@ class DownloadTask:
         last_progress: dict[str, float] = {"at": 0.0}
         progress_lock = threading.Lock()
         errors: list[BaseException] = []
-        rate = self.max_bytes_per_second / self.connections if self.max_bytes_per_second else 0
         jobs = [
             (start, end, path)
             for (start, end), path in zip(ranges, segments)
             if not (path.exists() and path.stat().st_size == end - start + 1)
         ]
+        active_workers = min(self.connections, len(jobs))
+        # Divide the aggregate rate limit among workers that will actually run;
+        # using the configured maximum here needlessly throttles small queues.
+        rate = (
+            self.max_bytes_per_second / active_workers
+            if self.max_bytes_per_second and active_workers
+            else 0
+        )
         next_job = {"index": 0}
         job_lock = threading.Lock()
 
@@ -446,7 +493,7 @@ class DownloadTask:
 
         workers = [
             threading.Thread(target=worker, daemon=True)
-            for _ in range(min(self.connections, len(jobs)))
+            for _ in range(active_workers)
         ]
         for thread in workers:
             thread.start()
