@@ -41,7 +41,10 @@ from mediagrab.duplicate_preferences import (
 )
 from mediagrab.media_stream import MediaStreamTask
 from mediagrab.quality_preferences import load_preferred_video_height, preferred_quality_index, save_preferred_video_height
-from mediagrab.settings_store import export_settings, import_settings, load_settings, restore_settings_backup, save_settings
+from mediagrab.settings_store import (
+    ACCENTS, DENSITIES, export_settings, import_settings, load_settings,
+    restore_settings_backup, save_settings,
+)
 from mediagrab.schedule import is_due, next_occurrence, parse_schedule
 from mediagrab.diagnostics import configure_logging, get_logger, log_event, read_diagnostics
 from mediagrab.url_utils import is_valid_http_url, parse_mirrors, redact_url
@@ -56,6 +59,23 @@ from mediagrab.extractors import (
 from mediagrab.shortcuts import COMMAND_PALETTE_ACTIONS, SHORTCUTS
 from mediagrab.i18n import _, setup_translations
 
+
+_APPEARANCE_CSS = """
+window.mg-accent-blue button.suggested-action { background-color: #3584e4; color: #ffffff; }
+window.mg-accent-cyan button.suggested-action { background-color: #0a9a9a; color: #ffffff; }
+window.mg-accent-emerald button.suggested-action { background-color: #168a5b; color: #ffffff; }
+window.mg-accent-amber button.suggested-action { background-color: #b5761a; color: #ffffff; }
+window.mg-accent-rose button.suggested-action { background-color: #b04a72; color: #ffffff; }
+window.mg-accent-graphite button.suggested-action { background-color: #5a6068; color: #ffffff; }
+window.mg-accent-blue togglebutton:checked { background-color: #3584e4; color: #ffffff; }
+window.mg-accent-cyan togglebutton:checked { background-color: #0a9a9a; color: #ffffff; }
+window.mg-accent-emerald togglebutton:checked { background-color: #168a5b; color: #ffffff; }
+window.mg-accent-amber togglebutton:checked { background-color: #b5761a; color: #ffffff; }
+window.mg-accent-rose togglebutton:checked { background-color: #b04a72; color: #ffffff; }
+window.mg-accent-graphite togglebutton:checked { background-color: #5a6068; color: #ffffff; }
+window.mg-compact row { min-height: 34px; padding-top: 2px; padding-bottom: 2px; }
+window.mg-reduced-motion * { transition: 0s; }
+"""
 
 APP_ID = "io.github.SakibShahariar.MediaGrab"
 MAX_CONCURRENT_DOWNLOADS = 3
@@ -362,6 +382,14 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self.max_concurrent_downloads = int(settings["max_concurrent_downloads"])
         self.notifications_enabled = bool(settings["notifications_enabled"])
         self.network_aware = bool(settings.get("network_aware", False))
+        provider = Gtk.CssProvider()
+        provider.load_from_data(_APPEARANCE_CSS.encode("utf-8"))
+        display = Gdk.Display.get_default()
+        if display is not None:
+            Gtk.StyleContext.add_provider_for_display(
+                display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+            )
+        self._apply_appearance(settings)
         monitor = Gio.NetworkMonitor.get_default()
         if monitor is not None:
             monitor.connect("network-changed", self._on_network_changed)
@@ -1326,6 +1354,47 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             "Restore", self._on_restore_settings_backup,
         )
 
+        appearance = Adw.PreferencesGroup(
+            title="Appearance",
+            description="Accent, row density, and motion follow your choice immediately.",
+        )
+        accent_row = Adw.ComboRow(
+            title="Accent", model=Gtk.StringList.new(tuple(ACCENTS))
+        )
+        set_accessible_label(accent_row, "Accent color")
+        accent_row.set_selected(
+            ACCENTS.index(settings.get("accent", "system"))
+            if settings.get("accent", "system") in ACCENTS else 0
+        )
+        appearance.add(accent_row)
+
+        density_row = Adw.ComboRow(
+            title="Row density", model=Gtk.StringList.new(tuple(DENSITIES))
+        )
+        set_accessible_label(density_row, "Row density")
+        density_row.set_selected(
+            DENSITIES.index(settings.get("density", "comfortable"))
+            if settings.get("density", "comfortable") in DENSITIES else 0
+        )
+        appearance.add(density_row)
+
+        reduced_motion_row = Adw.SwitchRow(title="Reduced motion")
+        set_accessible_label(reduced_motion_row, "Reduced motion")
+        reduced_motion_row.set_active(bool(settings.get("reduced_motion", False)))
+        appearance.add(reduced_motion_row)
+
+        def preview_appearance(*_args: object) -> None:
+            self._apply_appearance({
+                "accent": ACCENTS[accent_row.get_selected()],
+                "density": DENSITIES[density_row.get_selected()],
+                "reduced_motion": reduced_motion_row.get_active(),
+            })
+
+        accent_row.connect("notify::selected", preview_appearance)
+        density_row.connect("notify::selected", preview_appearance)
+        reduced_motion_row.connect("notify::active", preview_appearance)
+        page.add(appearance)
+
         shortcuts_group = Adw.PreferencesGroup(
             title="Keyboard shortcuts",
             description="Use GTK accelerator syntax, for example Ctrl+Alt+n."
@@ -1490,6 +1559,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     "max_concurrent_downloads": concurrency.get_value_as_int(),
                     "notifications_enabled": notifications.get_active(),
                     "network_aware": network_aware_row.get_active(),
+                    "accent": ACCENTS[accent_row.get_selected()],
+                    "density": DENSITIES[density_row.get_selected()],
+                    "reduced_motion": reduced_motion_row.get_active(),
                     "download_rate_limit_kbps": rate_limit.get_value_as_int(),
                     "connections_per_download": connections_row.get_value_as_int(),
                     "proxy_url": proxy_row.get_text().strip(),
@@ -1502,6 +1574,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     },
                 })
                 configure_logging(diagnostics_level)
+                preview_appearance()
+                self.network_aware = network_aware_row.get_active()
                 self.max_concurrent_downloads = concurrency.get_value_as_int()
                 self.notifications_enabled = notifications.get_active()
                 self.footer_label.set_text(self._footer_text())
@@ -2640,6 +2714,16 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self._pending_downloads.append(row)
         row.status_label.set_text("Queued")
         self._start_next_downloads()
+
+    def _apply_appearance(self, settings: dict[str, object]) -> None:
+        for name in (*ACCENTS, "compact", "reduced-motion"):
+            self.remove_css_class(f"mg-accent-{name}" if name in ACCENTS else f"mg-{name}")
+        accent = settings.get("accent", "system")
+        self.add_css_class(f"mg-accent-{accent if accent in ACCENTS else 'system'}")
+        if settings.get("density") == "compact":
+            self.add_css_class("mg-compact")
+        if settings.get("reduced_motion") is True:
+            self.add_css_class("mg-reduced-motion")
 
     def _network_is_usable(self) -> bool:
         if not self.network_aware:

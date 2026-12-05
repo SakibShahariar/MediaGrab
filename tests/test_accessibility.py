@@ -366,3 +366,20 @@ def test_details_dialog_shows_connection_segment_map() -> None:
     ):
         assert expression in source
     assert "self.partial_path = partial" in downloader
+
+
+def test_appearance_controls_are_wired() -> None:
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    for expression in (
+        "_APPEARANCE_CSS",
+        "def _apply_appearance",
+        'title="Accent"',
+        'title="Row density"',
+        'title="Reduced motion"',
+        '"accent": ACCENTS[accent_row.get_selected()]',
+        '"density": DENSITIES[density_row.get_selected()]',
+        '"reduced_motion": reduced_motion_row.get_active()',
+        "window.mg-compact row",
+        "window.mg-reduced-motion * { transition: 0s; }",
+    ):
+        assert expression in source

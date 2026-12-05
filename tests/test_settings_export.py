@@ -25,6 +25,9 @@ def test_export_import_round_trip_supported_preferences(tmp_path: Path) -> None:
         "automatic_backups": False,
         "extract_thumbnails": True,
         "network_aware": False,
+        "accent": "system",
+        "density": "comfortable",
+        "reduced_motion": False,
         "routing_rules": [],
         "key_bindings": {
             "add-download": "<Control>n",
@@ -92,6 +95,9 @@ def test_invalid_exports_are_rejected_without_changing_existing_settings(
         "automatic_backups": False,
         "extract_thumbnails": True,
         "network_aware": False,
+        "accent": "system",
+        "density": "comfortable",
+        "reduced_motion": False,
         "routing_rules": [],
         "key_bindings": {
             "add-download": "<Control>n",
@@ -129,6 +135,9 @@ def test_import_creates_atomic_backup_of_previous_settings(tmp_path: Path) -> No
         "automatic_backups": False,
         "extract_thumbnails": True,
         "network_aware": False,
+        "accent": "system",
+        "density": "comfortable",
+        "reduced_motion": False,
         "routing_rules": [],
         "key_bindings": {
             "add-download": "<Control>n",
@@ -153,6 +162,9 @@ def test_import_creates_atomic_backup_of_previous_settings(tmp_path: Path) -> No
         "automatic_backups": False,
         "extract_thumbnails": True,
         "network_aware": False,
+        "accent": "system",
+        "density": "comfortable",
+        "reduced_motion": False,
         "routing_rules": [],
         "key_bindings": {
             "add-download": "<Control>n",
@@ -213,6 +225,9 @@ def test_restore_settings_backup_restores_previous_preferences(tmp_path: Path) -
         "automatic_backups": False,
         "extract_thumbnails": True,
         "network_aware": False,
+        "accent": "system",
+        "density": "comfortable",
+        "reduced_motion": False,
         "routing_rules": [],
         "key_bindings": {
             "add-download": "<Control>n",
@@ -237,6 +252,9 @@ def test_restore_settings_backup_restores_previous_preferences(tmp_path: Path) -
         "automatic_backups": False,
         "extract_thumbnails": True,
         "network_aware": False,
+        "accent": "system",
+        "density": "comfortable",
+        "reduced_motion": False,
         "routing_rules": [],
         "key_bindings": {
             "add-download": "<Control>n",

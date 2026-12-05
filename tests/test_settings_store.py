@@ -31,6 +31,9 @@ def test_save_and_load_settings_atomically(tmp_path: Path) -> None:
         "automatic_backups": False,
         "extract_thumbnails": True,
         "network_aware": False,
+        "accent": "system",
+        "density": "comfortable",
+        "reduced_motion": False,
         "routing_rules": [],
         "key_bindings": {
             "add-download": "<Control>n",
@@ -231,3 +234,19 @@ def test_network_aware_setting_is_validated(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="network_aware must be a boolean"):
         save_settings({"download_directory": str(tmp_path), "network_aware": "yes"}, path)
     assert load_settings(path)["network_aware"] is True
+
+
+def test_appearance_settings_are_validated(tmp_path: Path) -> None:
+    path = tmp_path / "settings.json"
+    save_settings({
+        "download_directory": str(tmp_path),
+        "accent": "emerald",
+        "density": "compact",
+        "reduced_motion": True,
+    }, path)
+    loaded = load_settings(path)
+    assert loaded["accent"] == "emerald"
+    assert loaded["density"] == "compact"
+    assert loaded["reduced_motion"] is True
+    with pytest.raises(ValueError, match="accent must be"):
+        save_settings({"download_directory": str(tmp_path), "accent": "neon"}, path)
