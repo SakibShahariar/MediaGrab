@@ -1581,3 +1581,53 @@ def test_single_stream_retry_backoff_preserves_cancelled_state(
 
     assert calls == 1
     assert task.state == "cancelled"
+
+
+def test_segmented_socket_retry_backoff_stops_promptly_when_cancelled(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    task = DownloadTask("https://example.test/payload.bin", tmp_path, connections=2)
+    calls = 0
+    clock = [0.0]
+    delays: list[float] = []
+
+    def open_response(_request):
+        nonlocal calls
+        calls += 1
+        raise ConnectionResetError("connection reset")
+
+    def sleep(duration: float) -> None:
+        delays.append(duration)
+        clock[0] += duration
+        task.cancel()
+
+    monkeypatch.setattr(task, "_open", open_response)
+    monkeypatch.setattr(
+        "mediagrab.downloader.time",
+        SimpleNamespace(monotonic=lambda: clock[0], sleep=sleep),
+    )
+
+    errors: list[BaseException] = []
+    task._download_range(
+        0,
+        1023,
+        tmp_path / "payload.seg00000",
+        0,
+        {"bytes": 0},
+        threading.Lock(),
+        errors,
+        None,
+        1024,
+        {"at": 0.0},
+        None,
+        None,
+        None,
+    )
+
+    assert calls == 1
+    assert delays == [0.2]
+    assert len(errors) == 1
+    assert isinstance(errors[0], DownloadError)
+    assert str(errors[0]) == "Download cancelled"
