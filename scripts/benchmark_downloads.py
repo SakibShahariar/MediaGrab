@@ -1,0 +1,260 @@
+#!/usr/bin/env python3
+"""Benchmark MediaGrab's HTTP downloader against a deterministic local server.
+
+This is a manual performance tool, not a CI performance gate. It measures the
+real DownloadTask implementation while varying connection count and simulated
+per-request latency. No external network or third-party package is required.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import statistics
+import tempfile
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+from mediagrab.downloader import DownloadTask
+
+_PATTERN = bytes(range(256))
+_ETAG = '"mediagrab-benchmark-v1"'
+_LAST_MODIFIED = "Wed, 01 Jan 2025 00:00:00 GMT"
+
+
+class _ServerState:
+    def __init__(self, payload: bytes, latency_seconds: float) -> None:
+        self.payload = payload
+        self.latency_seconds = latency_seconds
+        self.lock = threading.Lock()
+        self.requests = 0
+        self.active = 0
+        self.max_active = 0
+        self.bytes_sent = 0
+
+    def begin(self) -> None:
+        with self.lock:
+            self.requests += 1
+            self.active += 1
+            self.max_active = max(self.max_active, self.active)
+
+    def finish(self, sent: int) -> None:
+        with self.lock:
+            self.active -= 1
+            self.bytes_sent += sent
+
+    def snapshot(self) -> dict[str, int]:
+        with self.lock:
+            return {
+                "requests": self.requests,
+                "max_active_requests": self.max_active,
+                "bytes_sent": self.bytes_sent,
+            }
+
+
+def _make_server(payload: bytes, latency_seconds: float) -> tuple[ThreadingHTTPServer, _ServerState]:
+    state = _ServerState(payload, latency_seconds)
+
+    class RangeHandler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_GET(self) -> None:  # noqa: N802
+            state.begin()
+            sent = 0
+            try:
+                if state.latency_seconds:
+                    time.sleep(state.latency_seconds)
+
+                range_header = self.headers.get("Range")
+                if range_header:
+                    import re
+
+                    match = re.fullmatch(r"bytes=(\d+)-(\d*)", range_header.strip())
+                    if not match:
+                        self.send_error(416)
+                        return
+                    start = int(match.group(1))
+                    end = int(match.group(2)) if match.group(2) else len(payload) - 1
+                    if start >= len(payload) or end < start:
+                        self.send_response(416)
+                        self.send_header("Content-Range", f"bytes */{len(payload)}")
+                        self.send_header("Content-Length", "0")
+                        self.end_headers()
+                        return
+                    end = min(end, len(payload) - 1)
+                    body = memoryview(payload)[start : end + 1]
+                    self.send_response(206)
+                    self.send_header("Content-Range", f"bytes {start}-{end}/{len(payload)}")
+                else:
+                    body = memoryview(payload)
+                    self.send_response(200)
+
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("ETag", _ETAG)
+                self.send_header("Last-Modified", _LAST_MODIFIED)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Connection", "close")
+                self.end_headers()
+
+                block_size = 256 * 1024
+                for offset in range(0, len(body), block_size):
+                    block = body[offset : offset + block_size]
+                    self.wfile.write(block)
+                    sent += len(block)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            finally:
+                state.finish(sent)
+                self.close_connection = True
+
+        def log_message(self, _format: str, *_args: object) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), RangeHandler)
+    server.daemon_threads = True
+    return server, state
+
+
+def _payload(size_bytes: int) -> bytes:
+    return (_PATTERN * ((size_bytes + len(_PATTERN) - 1) // len(_PATTERN)))[:size_bytes]
+
+
+def benchmark_case(
+    size_bytes: int,
+    connections: int,
+    latency_ms: float,
+    repeats: int = 3,
+) -> dict[str, Any]:
+    """Run repeated verified downloads and return median performance metrics."""
+    if size_bytes <= 0 or repeats < 1 or latency_ms < 0:
+        raise ValueError("size_bytes and repeats must be positive; latency_ms cannot be negative")
+    if not 1 <= connections <= 16:
+        raise ValueError("connections must be between 1 and 16")
+
+    payload = _payload(size_bytes)
+    expected_digest = hashlib.sha256(payload).hexdigest()
+    server, state = _make_server(payload, latency_ms / 1000)
+    thread = threading.Thread(target=server.serve_forever, name="mediagrab-benchmark-server", daemon=True)
+    thread.start()
+    durations: list[float] = []
+    verified = True
+    try:
+        url = f"http://127.0.0.1:{server.server_port}/payload.bin"
+        with tempfile.TemporaryDirectory(prefix="mediagrab-bench-") as temporary:
+            destination = Path(temporary)
+            for repeat in range(repeats):
+                target = destination / "payload.bin"
+                target.unlink(missing_ok=True)
+                started = time.perf_counter()
+                result = DownloadTask(
+                    url,
+                    destination,
+                    filename="payload.bin",
+                    connections=connections,
+                    chunk_size=128 * 1024,
+                    timeout=30,
+                ).run()
+                durations.append(time.perf_counter() - started)
+                digest = hashlib.sha256(result.read_bytes()).hexdigest()
+                if result.stat().st_size != size_bytes or digest != expected_digest:
+                    verified = False
+                    raise RuntimeError(
+                        f"download verification failed on repeat {repeat + 1}: "
+                        f"expected {size_bytes} bytes / {expected_digest}, "
+                        f"got {result.stat().st_size} bytes / {digest}"
+                    )
+    finally:
+        server.shutdown()
+        thread.join(timeout=2)
+        server.server_close()
+
+    metrics = state.snapshot()
+    median_seconds = statistics.median(durations)
+    return {
+        "size_bytes": size_bytes,
+        "connections": connections,
+        "latency_ms": latency_ms,
+        "repeats": repeats,
+        "median_seconds": round(median_seconds, 6),
+        "min_seconds": round(min(durations), 6),
+        "max_seconds": round(max(durations), 6),
+        "median_mib_per_second": round(size_bytes / median_seconds / (1024 * 1024), 3),
+        "requests_per_run": round(metrics["requests"] / repeats, 2),
+        "max_active_requests": metrics["max_active_requests"],
+        "verified": verified,
+    }
+
+
+def _parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--sizes-mib", nargs="+", type=int, default=[16],
+        help="payload sizes in MiB (default: 16); use 64 or 128 for larger transfers",
+    )
+    parser.add_argument(
+        "--connections", nargs="+", type=int, default=[1, 2, 4, 8, 16],
+        help="connection counts to compare (default: 1 2 4 8 16)",
+    )
+    parser.add_argument(
+        "--latency-ms", nargs="+", type=float, default=[0, 30],
+        help="simulated latency before each HTTP response (default: 0 30)",
+    )
+    parser.add_argument("--runs", type=int, default=3, help="repetitions per configuration (default: 3)")
+    parser.add_argument("--json", type=Path, help="also write the complete results as JSON")
+    return parser.parse_args()
+
+
+def main() -> int:
+    args = _parse_args()
+    if args.runs < 1 or any(size < 1 for size in args.sizes_mib):
+        raise SystemExit("--runs and every --sizes-mib value must be positive")
+    if any(not 1 <= count <= 16 for count in args.connections):
+        raise SystemExit("--connections values must be between 1 and 16")
+    if any(latency < 0 for latency in args.latency_ms):
+        raise SystemExit("--latency-ms values cannot be negative")
+
+    results: list[dict[str, Any]] = []
+    configurations = [
+        (size * 1024 * 1024, count, latency)
+        for size in args.sizes_mib
+        for latency in args.latency_ms
+        for count in args.connections
+    ]
+    for index, (size_bytes, connections, latency_ms) in enumerate(configurations, start=1):
+        print(
+            f"[{index}/{len(configurations)}] {size_bytes / (1024 * 1024):g} MiB, "
+            f"{connections} connection(s), {latency_ms:g} ms response latency ...",
+            flush=True,
+        )
+        result = benchmark_case(size_bytes, connections, latency_ms, args.runs)
+        results.append(result)
+        print(
+            f"  {result['median_mib_per_second']:.2f} MiB/s median; "
+            f"{result['max_active_requests']} max concurrent requests; verified",
+            flush=True,
+        )
+
+    print("\nResults (median throughput):")
+    print(f"{'MiB':>7} {'Latency':>9} {'Conn.':>6} {'MiB/s':>10} {'Req/run':>9} {'Max active':>11}")
+    for result in results:
+        print(
+            f"{result['size_bytes'] / (1024 * 1024):7.0f} "
+            f"{result['latency_ms']:8.1f}ms {result['connections']:6d} "
+            f"{result['median_mib_per_second']:10.2f} "
+            f"{result['requests_per_run']:9.1f} {result['max_active_requests']:11d}"
+        )
+
+    if args.json:
+        args.json.parent.mkdir(parents=True, exist_ok=True)
+        args.json.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+        print(f"\nSaved JSON results to {args.json}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
