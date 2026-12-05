@@ -54,6 +54,7 @@ from mediagrab.extractors import (
     reserve_extractor_worker,
 )
 from mediagrab.shortcuts import COMMAND_PALETTE_ACTIONS, SHORTCUTS
+from mediagrab.i18n import _, setup_translations
 
 
 APP_ID = "io.github.SakibShahariar.MediaGrab"
@@ -347,7 +348,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
     def __init__(self, **kwargs: object) -> None:
         super().__init__(**kwargs)
         self.set_title("MediaGrab")
-        self.set_default_size(1000, 680)
+        self.set_default_size(1100, 720)
+        # Session restore can remember a tiny geometry; keep the shell usable.
+        self.set_size_request(760, 520)
         self._rows: list[DownloadRow] = []
         self.batches: dict[str, list[DownloadRow]] = {}
         self._next_repeat: str | None = None
@@ -381,10 +384,10 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         split.set_content(content_page)
 
         header = Adw.HeaderBar()
-        header.set_title_widget(Adw.WindowTitle(title="MediaGrab", subtitle="Downloads"))
+        header.set_title_widget(Adw.WindowTitle(title="MediaGrab", subtitle=_("Downloads")))
 
         # One primary action: every secondary action lives in the sidebar.
-        add_button = Gtk.Button(label="Add URL")
+        add_button = Gtk.Button(label=_("Add URL"))
         add_button.set_icon_name("list-add-symbolic")
         add_button.set_tooltip_text("Add a download URL (Ctrl+N)")
         set_accessible_label(add_button, "Add a download URL")
@@ -439,7 +442,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self._queue_toolbar = queue_toolbar
         self._queue_action_buttons: dict[str, Gtk.Button] = {}
 
-        title = Gtk.Label(label="Downloads")
+        title = Gtk.Label(label=_("Downloads"))
         title.add_css_class("title-2")
         title.set_xalign(0)
         title.set_hexpand(True)
@@ -652,10 +655,10 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         nav.append(self._section_label("LIBRARY"))
         first_status: Gtk.ToggleButton | None = None
         for name, label, icon in (
-            ("All", "All downloads", "folder-download-symbolic"),
-            ("Active", "Downloading", "view-list-symbolic"),
-            ("Completed", "Completed", "object-select-symbolic"),
-            ("Failed", "Failed", "dialog-error-symbolic"),
+            ("All", _("All downloads"), "folder-download-symbolic"),
+            ("Active", _("Downloading"), "view-list-symbolic"),
+            ("Completed", _("Completed"), "object-select-symbolic"),
+            ("Failed", _("Failed"), "dialog-error-symbolic"),
         ):
             button, count = self._nav_toggle(label, icon, f"Show {label}")
             if first_status is None:
@@ -697,7 +700,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         history_content = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         history_content.set_halign(Gtk.Align.START)
         history_content.append(Gtk.Image.new_from_icon_name("document-open-recent-symbolic"))
-        history_text = Gtk.Label(label="History")
+        history_text = Gtk.Label(label=_("History"))
         history_text.set_xalign(0)
         history_content.append(history_text)
         history_button.set_child(history_content)
@@ -1854,7 +1857,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
     def _make_empty_state(self) -> Gtk.Widget:
         page = Adw.StatusPage()
         page.set_icon_name(APP_ID + "-symbolic")
-        page.set_title("Nothing queued")
+        page.set_title(_("Nothing queued"))
         page.set_description(
             "Add a direct file URL, an HLS/DASH manifest, or capture a download in your browser."
         )
@@ -1896,12 +1899,12 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         )
         no_matches = bool(self._rows) and filtered and matching_count == 0
         if no_matches:
-            self._empty_page.set_title("No matching downloads")
+            self._empty_page.set_title(_("No matching downloads"))
             self._empty_page.set_description(
                 "No downloads match the current search or filters."
             )
         else:
-            self._empty_page.set_title("Nothing queued")
+            self._empty_page.set_title(_("Nothing queued"))
             self._empty_page.set_description(
                 "Add a direct file URL, an HLS/DASH manifest, or capture a download in your browser."
             )
@@ -3084,6 +3087,7 @@ class MediaGrabApplication(Adw.Application):
 
 
 def main() -> int:
+    setup_translations()
     app = MediaGrabApplication()
     return app.run(sys.argv)
 

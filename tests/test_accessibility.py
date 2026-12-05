@@ -257,10 +257,10 @@ def test_main_window_uses_library_sidebar() -> None:
     assert "Adw.NavigationSplitView()" in source
     assert "def _build_sidebar" in source
     for label in (
-        '"All downloads", "folder-download-symbolic"',
-        '"Downloading", "view-list-symbolic"',
-        '"Completed", "object-select-symbolic"',
-        '"Failed", "dialog-error-symbolic"',
+        '_("All downloads"), "folder-download-symbolic"',
+        '_("Downloading"), "view-list-symbolic"',
+        '_("Completed"), "object-select-symbolic"',
+        '_("Failed"), "dialog-error-symbolic"',
     ):
         assert label in source
     assert "self.active_status" in source

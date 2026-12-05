@@ -1,0 +1,31 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: mediagrab\n"
+"Language: pseudo\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Downloads"
+msgstr "Ðöwnlöads"
+
+msgid "All downloads"
+msgstr "Åll döwnlöads"
+
+msgid "Downloading"
+msgstr "Ðöwnlöading"
+
+msgid "Completed"
+msgstr "Çömpleted"
+
+msgid "Failed"
+msgstr "Fäiled"
+
+msgid "History"
+msgstr "Ħistörý"
+
+msgid "Add URL"
+msgstr "Ådd ÜRĻ"
+
+msgid "Nothing queued"
+msgstr "Ñöthing qüeüed"

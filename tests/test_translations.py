@@ -23,3 +23,23 @@ def test_committed_catalog_exists() -> None:
     pot = (ROOT / "po/mediagrab.pot").read_text(encoding="utf-8")
     assert 'msgid "Audio only (M4A)"' in pot
     assert (ROOT / "docs/translations.md").is_file()
+
+
+def test_runtime_catalog_translates_ui_strings() -> None:
+    from mediagrab.i18n import _, locale_directory, setup_translations
+
+    assert (locale_directory() / "pseudo" / "LC_MESSAGES" / "mediagrab.mo").is_file()
+    translation = setup_translations("pseudo")
+    assert type(translation).__name__ == "GNUTranslations"
+    assert _("Downloads") == "Ðöwnlöads"
+    assert _("Add URL") == "Ådd ÜRĻ"
+    setup_translations(None)
+    assert _("Downloads") == "Downloads"
+
+
+def test_main_window_uses_runtime_translations() -> None:
+    source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
+    assert "from mediagrab.i18n import _, setup_translations" in source
+    assert "setup_translations()" in source
+    assert 'subtitle=_("Downloads")' in source
+    assert 'Gtk.Button(label=_("Add URL"))' in source
