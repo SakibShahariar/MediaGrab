@@ -1631,3 +1631,45 @@ def test_segmented_socket_retry_backoff_stops_promptly_when_cancelled(
     assert len(errors) == 1
     assert isinstance(errors[0], DownloadError)
     assert str(errors[0]) == "Download cancelled"
+
+
+def test_range_probe_retries_transient_http_status(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from urllib.error import HTTPError
+
+    class Response:
+        status = 206
+        headers = {
+            "Content-Range": "bytes 0-0/65536",
+            "ETag": '"probe-v1"',
+        }
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+    calls = 0
+
+    def open_response(_request):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise HTTPError(
+                "https://example.test/payload.bin",
+                503,
+                "temporarily unavailable",
+                {"Retry-After": "0"},
+                None,
+            )
+        return Response()
+
+    task = DownloadTask(
+        "https://example.test/payload.bin", tmp_path, connections=4
+    )
+    monkeypatch.setattr(task, "_open", open_response)
+
+    assert task._probe_range_info() == (65536, '"probe-v1"', None)
+    assert calls == 2
