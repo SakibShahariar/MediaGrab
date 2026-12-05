@@ -1265,3 +1265,93 @@ def test_segmented_rate_limit_excludes_bytes_already_resumed(
     assert target.read_bytes() == payload
     # Only the 64 KiB transferred in this attempt is charged to the rate cap.
     assert sum(sleeps) == pytest.approx(1.0)
+
+
+
+@pytest.mark.parametrize(
+    ("status", "headers", "expected_calls", "expected_delays"),
+    [
+        (503, {"Retry-After": "2"}, 2, [2.0]),
+        (404, {}, 1, []),
+    ],
+)
+def test_segmented_http_errors_use_transient_retry_policy(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    status: int,
+    headers: dict[str, str],
+    expected_calls: int,
+    expected_delays: list[float],
+) -> None:
+    from types import SimpleNamespace
+    from urllib.error import HTTPError
+
+    payload = b"r" * 16_384
+
+    class Response:
+        status = 206
+        headers = {
+            "Content-Range": f"bytes 0-{len(payload) - 1}/{len(payload)}",
+            "Content-Length": str(len(payload)),
+        }
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+        def read(self, _size: int) -> bytes:
+            nonlocal payload
+            block, payload = payload, b""
+            return block
+
+    calls = 0
+    delays: list[float] = []
+
+    def open_response(_request):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise HTTPError(
+                "https://example.test/payload.bin",
+                status,
+                "test response",
+                headers,
+                None,
+            )
+        return Response()
+
+    task = DownloadTask("https://example.test/payload.bin", tmp_path)
+    monkeypatch.setattr(task, "_open", open_response)
+    monkeypatch.setattr(
+        "mediagrab.downloader.time",
+        SimpleNamespace(monotonic=lambda: 0.0, sleep=delays.append),
+    )
+
+    target = tmp_path / "payload.seg00000"
+    errors: list[BaseException] = []
+    task._download_range(
+        0,
+        len(payload) - 1,
+        target,
+        0,
+        {"bytes": 0},
+        threading.Lock(),
+        errors,
+        None,
+        len(payload),
+        {"at": 0.0},
+        None,
+        None,
+        None,
+    )
+
+    assert calls == expected_calls
+    assert delays == expected_delays
+    if status == 503:
+        assert errors == []
+        assert target.read_bytes() == b"r" * 16_384
+    else:
+        assert len(errors) == 1
+        assert isinstance(errors[0], HTTPError)
