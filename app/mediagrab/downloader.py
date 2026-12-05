@@ -858,7 +858,7 @@ class DownloadTask:
                                     if body_retry_attempts >= 2:
                                         raise
                                     body_retry_attempts += 1
-                                    if validator is not None and total is not None:
+                                    if validator is not None:
                                         offset = received
                                     else:
                                         # Without a stable representation validator, never
@@ -918,7 +918,7 @@ class DownloadTask:
                                     f"Incomplete response: expected {expected_response} bytes, received {actual_response}"
                                 )
                             body_retry_attempts += 1
-                            if validator is not None and total is not None:
+                            if validator is not None:
                                 offset = received
                             else:
                                 offset = 0
