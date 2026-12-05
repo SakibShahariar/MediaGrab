@@ -1193,3 +1193,75 @@ def test_segmented_download_retries_from_last_written_byte_after_truncated_respo
         httpd.shutdown()
         thread.join(timeout=2)
         httpd.server_close()
+
+
+
+def test_segmented_rate_limit_excludes_bytes_already_resumed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    from mediagrab.downloader import _TransferRate
+
+    total = 128 * 1024
+    resumed = 64 * 1024
+    payload = b"x" * total
+    target = tmp_path / "payload.seg00000"
+    target.write_bytes(payload[:resumed])
+
+    class Response:
+        status = 206
+        headers = {
+            "Content-Range": f"bytes {resumed}-{total - 1}/{total}",
+            "Content-Length": str(total - resumed),
+        }
+
+        def __init__(self) -> None:
+            self.offset = resumed
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+        def read(self, size: int) -> bytes:
+            block = payload[self.offset : self.offset + size]
+            self.offset += len(block)
+            return block
+
+    clock = [0.0]
+    sleeps: list[float] = []
+
+    def sleep(duration: float) -> None:
+        sleeps.append(duration)
+        clock[0] += duration
+
+    task = DownloadTask("https://example.test/payload.bin", tmp_path)
+    monkeypatch.setattr(task, "_open", lambda _request: Response())
+    monkeypatch.setattr(
+        "mediagrab.downloader.time",
+        SimpleNamespace(monotonic=lambda: clock[0], sleep=sleep),
+    )
+
+    errors: list[BaseException] = []
+    task._download_range(
+        0,
+        total - 1,
+        target,
+        64 * 1024,
+        {"bytes": resumed},
+        threading.Lock(),
+        errors,
+        None,
+        total,
+        {"at": 0.0},
+        _TransferRate(0.0, resumed),
+        None,
+        None,
+    )
+
+    assert errors == []
+    assert target.read_bytes() == payload
+    # Only the 64 KiB transferred in this attempt is charged to the rate cap.
+    assert sum(sleeps) == pytest.approx(1.0)
