@@ -406,11 +406,12 @@ class DownloadTask:
                 ranges.clear()
 
         if not ranges:
-            # Keep enough independently schedulable work for load balancing
-            # without creating thousands of tiny files for large downloads.
+            # Keep one spare chunk per worker for load balancing, but avoid
+            # multiplying request/connection setup overhead on high-latency
+            # servers. The 4 MiB ceiling still bounds individual range files.
             chunk_size = max(
                 16 * 1024,
-                min(4 * 1024 * 1024, math.ceil(total / (self.connections * 4))),
+                min(4 * 1024 * 1024, math.ceil(total / (self.connections * 2))),
             )
             ranges = [
                 (start, min(start + chunk_size, total) - 1)
