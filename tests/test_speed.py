@@ -1,5 +1,7 @@
 """Focused tests for recent-throughput estimation."""
 
+import pytest
+
 from mediagrab.downloader import _TransferRate
 
 
@@ -27,4 +29,4 @@ def test_transfer_rate_handles_non_advancing_clock_without_division_by_zero() ->
     meter = _TransferRate(started=1.0)
 
     assert meter.update(100, 1.0) == 0.0
-    assert meter.update(100, 1.1) == 1_000
+    assert meter.update(100, 1.1) == pytest.approx(1_000)
