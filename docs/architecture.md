@@ -66,3 +66,10 @@ The repository includes a user-level native-host installer for Firefox, Chromium
 ## Command-line and desktop activation boundary
 
 The `mediagrab` entry point uses `GApplicationFlags.HANDLES_COMMAND_LINE`. A second invocation is forwarded to the primary application over GApplication's D-Bus activation channel, so queue actions operate on the same in-memory GTK queue rather than a second process editing state files. The CLI supports add-url/add-candidate, JSON list/status, and pause/resume/retry/cancel by the current 1-based queue position. Queue IDs are intentionally ephemeral. Inputs are validated before reaching queue methods; the native host applies its own independent HTTP(S)-only validation. This is a CLI-over-GApplication integration, not yet a stable separately exported D-Bus method/signal contract.
+
+
+## Direct-download recovery and integrity
+
+The direct HTTP(S) downloader uses a single-stream path by default and can optionally split sufficiently large, range-capable resources into independently resumable segments. Segmented transfers require a strong ETag or Last-Modified validator; each range is checked against the probed representation before its bytes are accepted.
+
+Single-stream transfers persist partial data and response validators. If a connection drops mid-body, the downloader makes up to two additional attempts: it resumes from the last written byte with `If-Range` when a usable validator exists, and otherwise truncates/restarts from byte zero. A resumed response must provide a matching validator and a consistent `Content-Range`; it is never appended solely because the server accepted a Range header. Retry waits remain interruptible by pause and cancellation. Final output is checksum-verified when configured and atomically renamed only after the expected byte count is complete.
