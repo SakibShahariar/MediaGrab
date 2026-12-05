@@ -130,3 +130,15 @@ class ExampleExtractor:
 ```
 
 When a browser candidate enters the review inbox, MediaGrab discovers compatible plugins on a worker thread. Returned candidates are revalidated, de-duplicated, and added as **Detected** rows. No plugin result starts a download automatically. The plugin API supplies only the source URL—not browser cookies, request headers, authorization data, or page-session objects. Exceptions are isolated per plugin and logged without exception text or candidate URLs. Plugins execute as ordinary installed Python code with the user's permissions; they are not sandboxed. At most two extractor workers run concurrently; each plugin is limited to 50 returned candidates per source URL, with a total cap of 100. A plugin that hangs can occupy one of those slots, but cannot create an unbounded number of extractor threads. Only install plugins you trust.
+
+
+## Benchmark direct-download throughput
+
+Use the local-only benchmark to compare the actual HTTP download core across connection counts without involving an external server:
+
+```fish
+python scripts/benchmark_downloads.py
+python scripts/benchmark_downloads.py --sizes-mib 16 64 128 --connections 1 2 4 8 16 --latency-ms 0 25 75 --runs 5 --json /tmp/mediagrab-download-benchmark.json
+```
+
+The benchmark starts a deterministic local HTTP range server, verifies every downloaded payload by size and SHA-256, and reports median throughput, request count, and peak concurrent requests. Simulated latency is applied once per HTTP request, including the range probe; it is intended to expose request/round-trip overhead, not emulate a particular ISP or server. Run it on an otherwise idle machine and compare repeated runs on the same system. Results are diagnostic, not CI pass/fail thresholds. Do not enable automatic connection scaling or change defaults based on one machine's result.
