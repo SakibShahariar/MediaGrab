@@ -34,7 +34,7 @@ export default class MediaGrabExtension extends Extension {
             icon_name: 'folder-download-symbolic',
         });
         this._toggle.connect('clicked', () => this._launchApp());
-        Main.panel.statusArea.quickSettings.menu._grid.add_child(this._toggle);
+        this._addToQuickSettings();
         this._refresh();
         this._timeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 3, () => {
             this._refresh();
@@ -48,10 +48,32 @@ export default class MediaGrabExtension extends Extension {
             this._timeoutId = 0;
         }
         if (this._toggle) {
+            const menu = Main.panel.statusArea.quickSettings?.menu;
+            try {
+                if (menu && typeof menu.removeChild === 'function')
+                    menu.removeChild(this._toggle);
+                else if (menu?._grid)
+                    menu._grid.remove_child(this._toggle);
+            } catch (error) {
+                log(`MediaGrab Quick Settings: remove failed: ${error.message}`);
+            }
             this._toggle.destroy();
             this._toggle = null;
         }
         this._proxy = null;
+    }
+
+    _addToQuickSettings() {
+        const menu = Main.panel.statusArea.quickSettings?.menu;
+        if (menu && typeof menu.addChild === 'function') {
+            menu.addChild(this._toggle);
+            return;
+        }
+        if (menu?._grid) {
+            menu._grid.add_child(this._toggle);
+            return;
+        }
+        log('MediaGrab Quick Settings: no available menu grid');
     }
 
     _refresh() {

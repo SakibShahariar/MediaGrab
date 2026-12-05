@@ -2,7 +2,15 @@
   "uuid": "mediagrab@github.com",
   "name": "MediaGrab Quick Settings",
   "description": "Show MediaGrab download counts and launch the app from GNOME Quick Settings.",
-  "shell-version": ["45", "46", "47", "48", "49"],
+  "shell-version": [
+    "45",
+    "46",
+    "47",
+    "48",
+    "49",
+    "50",
+    "51"
+  ],
   "version": 1,
   "url": "https://github.com/SakibShahariar/MediaGrab"
 }

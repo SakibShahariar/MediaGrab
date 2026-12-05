@@ -11,23 +11,23 @@ python -m pip install --editable ".[test]"
 python scripts/install_native_host.py --browser firefox
 ```
 
-For Chromium-family browsers, first load `browser-extension/chromium` as an unpacked extension, open its details page, and copy the extension ID. Then choose the browser you use:
+For Chromium-family browsers, load `browser-extension/chromium` as an unpacked extension. Its manifest contains a committed public key, so the extension ID is stable: `mblmpbogjdhlipmpfhiihmoobomfedpe`. Pass it explicitly only if you rebuilt the extension with a different key:
 
 ```fish
-python scripts/install_native_host.py --browser chromium --extension-id YOUR_32_LETTER_EXTENSION_ID
-python scripts/install_native_host.py --browser chrome --extension-id YOUR_32_LETTER_EXTENSION_ID
-python scripts/install_native_host.py --browser brave --extension-id YOUR_32_LETTER_EXTENSION_ID
-python scripts/install_native_host.py --browser vivaldi --extension-id YOUR_32_LETTER_EXTENSION_ID
-python scripts/install_native_host.py --browser edge --extension-id YOUR_32_LETTER_EXTENSION_ID
+python scripts/install_native_host.py --browser chromium --extension-id mblmpbogjdhlipmpfhiihmoobomfedpe
+python scripts/install_native_host.py --browser chrome --extension-id mblmpbogjdhlipmpfhiihmoobomfedpe
+python scripts/install_native_host.py --browser brave --extension-id mblmpbogjdhlipmpfhiihmoobomfedpe
+python scripts/install_native_host.py --browser vivaldi --extension-id mblmpbogjdhlipmpfhiihmoobomfedpe
+python scripts/install_native_host.py --browser edge --extension-id mblmpbogjdhlipmpfhiihmoobomfedpe
 ```
 
 For Firefox and Chromium, pass both settings:
 
 ```fish
-python scripts/install_native_host.py --browser both --extension-id YOUR_32_LETTER_EXTENSION_ID
+python scripts/install_native_host.py --browser both --extension-id mblmpbogjdhlipmpfhiihmoobomfedpe
 ```
 
-Firefox uses the fixed ID `mediagrab@github.com`. Chromium-family extension IDs must be exactly 32 lowercase letters from `a` to `p`. The installer locates `mediagrab-native-host` on `PATH`; use `--host-path /absolute/path/to/mediagrab-native-host` if necessary. It refuses to register a missing or non-executable host.
+Firefox uses the fixed ID `mediagrab@github.com`. The Chromium-family ID defaults to the committed extension key above; a custom `--extension-id` must be exactly 32 lowercase letters from `a` to `p`. The installer locates `mediagrab-native-host` on `PATH`; use `--host-path /absolute/path/to/mediagrab-native-host` if necessary. It refuses to register a missing or non-executable host.
 
 The default user-level Linux registration directories are:
 

@@ -188,3 +188,33 @@ def test_gnome_quick_settings_extension_contract() -> None:
     assert "QuickMenuToggle" in source
     assert (root / "scripts/install_gnome_extension.py").is_file()
     assert (root / "docs/gnome-quick-settings.md").is_file()
+
+
+def test_gnome_extension_declares_current_shell_versions() -> None:
+    from pathlib import Path
+    import json
+
+    root = Path(__file__).parents[1]
+    metadata = json.loads(
+        (root / "gnome-extension/mediagrab@github.com/metadata.json").read_text(encoding="utf-8")
+    )
+    assert metadata["uuid"] == "mediagrab@github.com"
+    assert {"45", "46", "47", "48", "49", "50", "51"} <= set(metadata["shell-version"])
+    source = (root / "gnome-extension/mediagrab@github.com/extension.js").read_text(encoding="utf-8")
+    assert "_addToQuickSettings" in source
+    assert "menu.addChild" in source
+    assert "menu._grid.add_child" in source
+
+
+def test_chromium_extension_has_stable_key() -> None:
+    from pathlib import Path
+    import json
+
+    root = Path(__file__).parents[1]
+    manifest = json.loads(
+        (root / "browser-extension/chromium/manifest.json").read_text(encoding="utf-8")
+    )
+    assert len(manifest["key"]) > 100
+    installer = (root / "scripts/install_native_host.py").read_text(encoding="utf-8")
+    assert 'CHROMIUM_EXTENSION_ID = "mblmpbogjdhlipmpfhiihmoobomfedpe"' in installer
+    assert "default=CHROMIUM_EXTENSION_ID" in installer

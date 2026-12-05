@@ -13,6 +13,8 @@ from pathlib import Path
 from mediagrab.native_host import HOST_NAME
 
 FIREFOX_ID = "mediagrab@github.com"
+# Derived from the committed public key in browser-extension/chromium/manifest.json.
+CHROMIUM_EXTENSION_ID = "mblmpbogjdhlipmpfhiihmoobomfedpe"
 CHROMIUM_CONFIG_DIRS = {
     "chromium": Path("chromium"),
     "chrome": Path("google-chrome"),
@@ -112,6 +114,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--browser", choices=BROWSER_CHOICES, default="both")
     parser.add_argument(
         "--extension-id",
+        default=CHROMIUM_EXTENSION_ID,
         help="Chromium-family extension ID shown on its details page",
     )
     parser.add_argument(
