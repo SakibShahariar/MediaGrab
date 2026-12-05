@@ -1490,3 +1490,55 @@ def test_segmented_retry_after_wait_stops_promptly_when_cancelled(
     assert len(errors) == 1
     assert isinstance(errors[0], DownloadError)
     assert str(errors[0]) == "Download cancelled"
+
+
+
+def test_single_stream_retries_transient_http_status(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from urllib.error import HTTPError
+
+    payload = b"retryable-single-stream" * 2048
+
+    class Response:
+        status = 200
+        headers = {"Content-Length": str(len(payload))}
+
+        def __init__(self) -> None:
+            self.sent = False
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+        def read(self, _size: int) -> bytes:
+            if self.sent:
+                return b""
+            self.sent = True
+            return payload
+
+    calls = 0
+
+    def open_response(_request):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise HTTPError(
+                "https://example.test/payload.bin",
+                503,
+                "temporarily unavailable",
+                {"Retry-After": "0"},
+                None,
+            )
+        return Response()
+
+    task = DownloadTask("https://example.test/payload.bin", tmp_path)
+    monkeypatch.setattr(task, "_open", open_response)
+
+    result = task.run()
+
+    assert calls == 2
+    assert result.read_bytes() == payload
+    assert task.state == "completed"
