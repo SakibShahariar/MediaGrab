@@ -712,6 +712,7 @@ class DownloadTask:
 
         try:
             if segmented is None:
+                body_retry_attempts = 0
                 while True:
                     headers = {"User-Agent": self.user_agent, "Accept-Encoding": "identity"}
                     if offset:
@@ -824,6 +825,7 @@ class DownloadTask:
                             speedometer.reset(time.monotonic(), received)
                             speedometer_started = True
                         segment_received = 0
+                        retry_body = False
                         with partial.open(mode) as output:
                             while True:
                                 if self._cancel.is_set():
@@ -832,7 +834,37 @@ class DownloadTask:
                                 if self._pause.is_set():
                                     self._set_state("paused")
                                     raise DownloadPaused("Download paused")
-                                chunk = response.read(self.chunk_size)
+                                try:
+                                    chunk = response.read(self.chunk_size)
+                                except (OSError, urllib.error.URLError, http.client.HTTPException) as exc:
+                                    # IncompleteRead can carry bytes that were read from the
+                                    # socket before the connection failed. Persist them before
+                                    # calculating the next safe resume offset.
+                                    pending = getattr(exc, "partial", b"")
+                                    if pending:
+                                        output.write(pending)
+                                        received += len(pending)
+                                        segment_received += len(pending)
+                                    output.flush()
+                                    os.fsync(output.fileno())
+                                    if body_retry_attempts >= 2:
+                                        raise
+                                    body_retry_attempts += 1
+                                    if validator is not None and total is not None:
+                                        offset = received
+                                    else:
+                                        # Without a stable representation validator, never
+                                        # append after a broken response: restart from byte 0.
+                                        offset = 0
+                                        received = 0
+                                    if not self._wait_for_retry(0.2 * body_retry_attempts):
+                                        if self._pause.is_set():
+                                            self._set_state("paused")
+                                            raise DownloadPaused("Download paused") from exc
+                                        self._set_state("cancelled")
+                                        raise DownloadError("Download cancelled") from exc
+                                    retry_body = True
+                                    break
                                 if not chunk:
                                     break
                                 # The buffered file is flushed on normal completion and
@@ -850,7 +882,6 @@ class DownloadTask:
                                             break
                                         time.sleep(min(remaining, 0.25))
                                 now = time.monotonic()
-                                elapsed = max(now - started, 0.001)
                                 if on_progress is not None and (
                                     last_progress_at is None
                                     or now - last_progress_at >= PROGRESS_UPDATE_INTERVAL
@@ -867,15 +898,30 @@ class DownloadTask:
                             output.flush()
                             os.fsync(output.fileno())
 
-                        if append and segment_received != range_end - range_start + 1:
-                            raise DownloadError(
-                                "Incomplete range response: expected "
-                                f"{range_end - range_start + 1} bytes, received {segment_received}"
-                            )
-                        if not append and total is not None and received != total:
-                            raise DownloadError(
-                                f"Incomplete response: expected {total} bytes, received {received}"
-                            )
+                        if retry_body:
+                            continue
+                        expected_response = (
+                            range_end - range_start + 1 if append else total
+                        )
+                        actual_response = segment_received if append else received
+                        if expected_response is not None and actual_response != expected_response:
+                            if body_retry_attempts >= 2:
+                                raise DownloadError(
+                                    f"Incomplete response: expected {expected_response} bytes, received {actual_response}"
+                                )
+                            body_retry_attempts += 1
+                            if validator is not None and total is not None:
+                                offset = received
+                            else:
+                                offset = 0
+                                received = 0
+                            if not self._wait_for_retry(0.2 * body_retry_attempts):
+                                if self._pause.is_set():
+                                    self._set_state("paused")
+                                    raise DownloadPaused("Download paused")
+                                self._set_state("cancelled")
+                                raise DownloadError("Download cancelled")
+                            continue
 
                     if self._cancel.is_set():
                         self._set_state("cancelled")
