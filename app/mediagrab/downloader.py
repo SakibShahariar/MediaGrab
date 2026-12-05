@@ -434,7 +434,14 @@ class DownloadTask:
                 if attempt == 2 or self._cancel.is_set() or self._pause.is_set():
                     errors.append(exc)
                     return
-                time.sleep(0.2 * (attempt + 1))
+                # Socket failures use the same interruptible backoff as HTTP
+                # retries so a long retry delay never blocks pause/cancel.
+                if not self._wait_for_retry(0.2 * (attempt + 1)):
+                    if self._pause.is_set():
+                        errors.append(DownloadPaused("Download paused"))
+                    else:
+                        errors.append(DownloadError("Download cancelled"))
+                    return
             except BaseException as exc:
                 errors.append(exc)
                 return
