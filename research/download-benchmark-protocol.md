@@ -9,6 +9,7 @@ The opt-in GitHub Actions benchmark runs:
 - Payload: 16 MiB
 - Connections: 1, 2, 4, 8, 16
 - Server response latency: 0 ms and 30 ms per HTTP request
+- Per-response bandwidth cap: unlimited and 8 MiB/s
 - Repetitions: 3 per configuration
 - Measurements: median/min/max elapsed time, median MiB/s, requests per run, peak concurrent requests
 
@@ -17,7 +18,8 @@ The local script supports larger payloads and custom latency values. A local mac
 ## Interpretation
 
 - The 0 ms case is primarily a loopback/client overhead check; it is not a realistic WAN speed estimate.
-- The 30 ms case approximates a fixed request round-trip penalty. It does not model packet loss, bandwidth caps, congestion, server-side per-client limits, or real network jitter.
+- The 30 ms case approximates a fixed request round-trip penalty. It does not model packet loss, congestion, server-side aggregate limits, or real network jitter.
+- The 8 MiB/s cap is applied independently to each HTTP response body. It approximates a server that caps each parallel transfer separately, not an aggregate link cap.
 - More concurrent requests are not automatically better. Compare throughput and concurrency together, and watch for a plateau or regression as connections increase.
 - The 1-connection path is the baseline; multi-connection runs exercise segmented range scheduling.
 - GitHub-hosted results are useful as a repeatable shared-runner reference, not a substitute for measurements on the target Fedora laptop and network.
