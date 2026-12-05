@@ -255,6 +255,12 @@ class DownloadTask:
     ) -> None:
         """Download one independently resumable chunk, retrying transient failures."""
         for attempt in range(3):
+            if self._cancel.is_set():
+                errors.append(DownloadError("Download cancelled"))
+                return
+            if self._pause.is_set():
+                errors.append(DownloadPaused("Download paused"))
+                return
             try:
                 existing = 0
                 if target.exists():
@@ -376,7 +382,12 @@ class DownloadTask:
                         except (TypeError, ValueError, OverflowError):
                             pass
                 exc.close()
-                time.sleep(delay)
+                retry_deadline = time.monotonic() + delay
+                while not self._cancel.is_set() and not self._pause.is_set():
+                    remaining = retry_deadline - time.monotonic()
+                    if remaining <= 0:
+                        break
+                    time.sleep(min(remaining, 0.25))
             except (OSError, urllib.error.URLError, http.client.HTTPException) as exc:
                 if attempt == 2 or self._cancel.is_set() or self._pause.is_set():
                     errors.append(exc)
