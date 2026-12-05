@@ -26,6 +26,14 @@ _ETAG = '"mediagrab-benchmark-v1"'
 _LAST_MODIFIED = "Wed, 01 Jan 2025 00:00:00 GMT"
 
 
+class _BenchmarkHTTPServer(ThreadingHTTPServer):
+    # The standard library default backlog is only five connections. That
+    # would make 16-worker cases benchmark the fixture's accept queue instead
+    # of MediaGrab's scheduler.
+    request_queue_size = 128
+    daemon_threads = True
+
+
 class _ServerState:
     def __init__(
         self, payload: bytes, latency_seconds: float, per_connection_bytes_per_second: float
@@ -122,8 +130,7 @@ def _make_server(
         def log_message(self, _format: str, *_args: object) -> None:
             pass
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), RangeHandler)
-    server.daemon_threads = True
+    server = _BenchmarkHTTPServer(("127.0.0.1", 0), RangeHandler)
     return server, state
 
 
