@@ -99,4 +99,5 @@ jobs:
             --sizes-mib 16 \
             --connections 1 2 4 8 16 \
             --latency-ms 0 30 \
+            --per-connection-mib 0 8 \
             --runs 3
