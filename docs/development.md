@@ -48,7 +48,7 @@ Unfinished queue entries are stored in `$XDG_STATE_HOME/mediagrab/queue.json` (o
 
 Segmented downloads require a strong ETag or Last-Modified validator. If the server supports byte ranges but provides neither, MediaGrab falls back to one response instead of combining parallel ranges that might belong to different versions of a same-sized resource. Saved segment layouts are reused only when the probed representation and URL still match; changing the connection count does not invalidate a matching layout.
 
-Segment requests retry transient HTTP statuses (408, 425, 429, 500, 502, 503, and 504) up to three attempts. A numeric or HTTP-date `Retry-After` is honored up to 30 seconds. Permanent client errors are not retried. Retry waits are interruptible by pause/cancel. The same transient-status policy applies to single-stream requests. Rate limits apply to bytes transferred in the current attempt, not bytes already present in a resumed segment.
+The initial range capability probe and segment requests retry transient HTTP statuses (408, 425, 429, 500, 502, 503, and 504) up to three attempts. A numeric or HTTP-date `Retry-After` is honored up to 30 seconds. Permanent client errors are not retried. Retry waits are interruptible by pause/cancel. The same transient-status policy applies to single-stream requests. Rate limits apply to bytes transferred in the current attempt, not bytes already present in a resumed segment.
 
 ## Diagnostics
 
