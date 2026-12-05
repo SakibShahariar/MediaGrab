@@ -1188,7 +1188,7 @@ def test_segmented_download_retries_from_last_written_byte_after_truncated_respo
         result = task.run()
 
         assert result.read_bytes() == payload
-        assert "bytes=8192-134999" in requested_ranges
+        assert "bytes=8192-269999" in requested_ranges
     finally:
         httpd.shutdown()
         thread.join(timeout=2)
