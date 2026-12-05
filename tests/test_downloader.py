@@ -34,18 +34,20 @@ class Handler(BaseHTTPRequestHandler):
         body = PAYLOAD
         if range_header and range_header.startswith("bytes="):
             try:
-                offset = int(range_header.removeprefix("bytes=").split("-", 1)[0])
+                first, _, last_text = range_header.removeprefix("bytes=").partition("-")
+                offset = int(first)
+                last = min(int(last_text), len(PAYLOAD) - 1) if last_text else len(PAYLOAD) - 1
             except ValueError:
                 self.send_error(400, "Invalid Range")
                 return
-            if offset >= len(PAYLOAD):
+            if offset >= len(PAYLOAD) or last < offset:
                 self.send_response(416)
                 self.send_header("Content-Range", f"bytes */{len(PAYLOAD)}")
                 self.end_headers()
                 return
-            body = PAYLOAD[offset:]
+            body = PAYLOAD[offset:last + 1]
             self.send_response(206)
-            self.send_header("Content-Range", f"bytes {offset}-{len(PAYLOAD) - 1}/{len(PAYLOAD)}")
+            self.send_header("Content-Range", f"bytes {offset}-{last}/{len(PAYLOAD)}")
         else:
             self.send_response(200)
         self.send_header("Content-Length", str(len(body)))
@@ -967,9 +969,28 @@ def test_segmented_download_resumes_partial_segment(tmp_path: Path) -> None:
     try:
         url = f"http://127.0.0.1:{httpd.server_port}/payload.bin"
         partial = tmp_path / "payload.bin.part"
-        first_segment = partial.with_name("payload.bin.part.seg0")
+        import hashlib
+        import json
+
+        first_segment = partial.with_name("payload.bin.part.seg00000")
         resumed_bytes = 128
         first_segment.write_bytes(PAYLOAD[:resumed_bytes])
+        segment_size = 16 * 1024
+        ranges = [
+            [offset, min(offset + segment_size, len(PAYLOAD)) - 1]
+            for offset in range(0, len(PAYLOAD), segment_size)
+        ]
+        partial.with_name(f"{partial.name}.segments.json").write_text(
+            json.dumps({
+                "version": 2,
+                "url_sha256": hashlib.sha256(url.encode()).hexdigest(),
+                "total": len(PAYLOAD),
+                "etag": None,
+                "last_modified": None,
+                "ranges": ranges,
+            }),
+            encoding="utf-8",
+        )
 
         result = DownloadTask(url, tmp_path, connections=2, chunk_size=4096).run()
 
@@ -979,6 +1000,62 @@ def test_segmented_download_resumes_partial_segment(tmp_path: Path) -> None:
             for item in ranges_seen
         ), ranges_seen
         assert not first_segment.exists()
+        ranged_requests = [item for item in ranges_seen if item != "bytes=0-0"]
+        assert len(ranged_requests) > 2, ranged_requests
+    finally:
+        httpd.shutdown()
+        thread.join(timeout=2)
+        httpd.server_close()
+
+
+def test_segmented_download_discards_orphaned_segments(server: str, tmp_path: Path) -> None:
+    """Segment bytes without a matching manifest must never be reused."""
+    orphan = tmp_path / "payload.bin.part.seg00000"
+    orphan.write_bytes(b"X" * (16 * 1024))
+
+    result = DownloadTask(
+        f"{server}/payload.bin", tmp_path, connections=4, chunk_size=4096
+    ).run()
+
+    assert result.read_bytes() == PAYLOAD
+    assert not orphan.exists()
+    assert not (tmp_path / "payload.bin.part.segments.json").exists()
+
+
+def test_segmented_download_rejects_changed_representation(tmp_path: Path) -> None:
+    class ChangingRepresentationHandler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            header = self.headers.get("Range", "")
+            self.send_response(206)
+            if header == "bytes=0-0":
+                body = PAYLOAD[:1]
+                self.send_header("ETag", '"version-one"')
+                self.send_header("Content-Range", f"bytes 0-0/{len(PAYLOAD)}")
+            else:
+                first, last = map(int, header.removeprefix("bytes=").split("-", 1))
+                body = PAYLOAD[first:last + 1]
+                self.send_header("ETag", '"version-two"')
+                self.send_header("Content-Range", f"bytes {first}-{last}/{len(PAYLOAD)}")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, _format: str, *_args: object) -> None:
+            pass
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), ChangingRepresentationHandler)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        task = DownloadTask(
+            f"http://127.0.0.1:{httpd.server_port}/payload.bin",
+            tmp_path,
+            connections=2,
+        )
+        with pytest.raises(DownloadError, match="ETag changed"):
+            task.run()
+        assert task.state == "failed"
+        assert (tmp_path / "payload.bin.part.segments.json").exists()
     finally:
         httpd.shutdown()
         thread.join(timeout=2)

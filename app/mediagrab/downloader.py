@@ -221,8 +221,8 @@ class DownloadTask:
             return self._opener.open(request, timeout=self.timeout)
         return urllib.request.urlopen(request, timeout=self.timeout)
 
-    def _probe_range_total(self) -> int | None:
-        """Return the server-reported total size when byte ranges are supported."""
+    def _probe_range_info(self) -> tuple[int, str | None, str | None] | None:
+        """Return the size and representation validators for a ranged resource."""
         try:
             request = urllib.request.Request(
                 self.url,
@@ -234,169 +234,254 @@ class DownloadTask:
                 match = re.fullmatch(
                     r"bytes 0-0/(\d+)", response.headers.get("Content-Range", "")
                 )
-                return int(match.group(1)) if match else None
-        except (OSError, ValueError, urllib.error.URLError):
+                if not match:
+                    return None
+                return (
+                    int(match.group(1)),
+                    response.headers.get("ETag"),
+                    response.headers.get("Last-Modified"),
+                )
+        except (OSError, ValueError, urllib.error.URLError, http.client.HTTPException):
             return None
 
     def _download_range(
         self, start: int, end: int, target: Path, rate: float,
         progress: dict[str, int], progress_lock: threading.Lock,
         errors: list[BaseException], on_progress: ProgressCallback | None,
-        total: int, started: float, last_progress: dict[str, float],
-        speedometer: _TransferRate,
+        total: int, last_progress: dict[str, float],
+        speedometer: _TransferRate, etag: str | None, last_modified: str | None,
     ) -> None:
-        try:
-            # Resume a partial segment instead of discarding it. The server
-            # must confirm the exact range before any bytes are appended.
-            existing = 0
+        """Download one independently resumable chunk, retrying transient failures."""
+        for attempt in range(3):
             try:
+                existing = 0
                 if target.exists():
                     existing = target.stat().st_size
                     if not 0 <= existing <= end - start + 1:
+                        target.unlink(missing_ok=True)
                         existing = 0
-                        target.write_bytes(b"")
-            except OSError:
-                existing = 0
-            range_start = start + existing
-            request = urllib.request.Request(
-                self.url,
-                headers={
+                if existing == end - start + 1:
+                    return
+
+                range_start = start + existing
+                headers = {
                     "User-Agent": self.user_agent,
                     "Accept-Encoding": "identity",
                     "Range": f"bytes={range_start}-{end}",
-                },
-            )
-            with self._open(request) as response:
-                if getattr(response, "status", 200) != 206:
-                    raise DownloadError("Server ignored a ranged request")
-                match = re.fullmatch(
-                    r"bytes (\d+)-(\d+)/(\d+)", response.headers.get("Content-Range", "")
-                )
-                if not match or (int(match.group(1)), int(match.group(2))) != (range_start, end):
-                    raise DownloadError("Server returned an inconsistent Content-Range")
-                received = existing
-                throttle_start = time.monotonic()
-                with target.open("ab" if existing else "wb") as output:
-                    while True:
-                        if self._cancel.is_set():
-                            raise DownloadError("Download cancelled")
-                        if self._pause.is_set():
-                            raise DownloadPaused("Download paused")
-                        chunk = response.read(self.chunk_size)
-                        if not chunk:
-                            break
-                        output.write(chunk)
-                        received += len(chunk)
-                        with progress_lock:
-                            progress["bytes"] += len(chunk)
-                            now = time.monotonic()
-                            if on_progress is not None and now - last_progress["at"] >= PROGRESS_UPDATE_INTERVAL:
-                                on_progress(DownloadProgress(
-                                    received=progress["bytes"], total=total,
-                                    bytes_per_second=speedometer.update(progress["bytes"], now),
-                                    state="downloading",
-                                ))
-                                last_progress["at"] = now
-                        if rate:
-                            target_time = throttle_start + received / rate
-                            remaining = target_time - time.monotonic()
-                            if remaining > 0:
-                                time.sleep(min(remaining, 0.25))
-                    output.flush()
-                    os.fsync(output.fileno())
-                if received != end - start + 1:
-                    raise DownloadError("Incomplete ranged segment")
-        except BaseException as exc:  # reported to the caller after join
-            errors.append(exc)
+                }
+                if etag and not etag.startswith("W/"):
+                    headers["If-Range"] = etag
+                elif last_modified:
+                    headers["If-Range"] = last_modified
+
+                request = urllib.request.Request(self.url, headers=headers)
+                with self._open(request) as response:
+                    if getattr(response, "status", 200) != 206:
+                        raise DownloadError("Server ignored a ranged request")
+                    match = re.fullmatch(
+                        r"bytes (\d+)-(\d+)/(\d+)",
+                        response.headers.get("Content-Range", ""),
+                    )
+                    if not match:
+                        raise DownloadError("Server returned an invalid Content-Range")
+                    actual_start, actual_end, actual_total = map(int, match.groups())
+                    if (actual_start, actual_end, actual_total) != (range_start, end, total):
+                        raise DownloadError("Server returned a range for a different representation")
+                    if etag is not None and response.headers.get("ETag") != etag:
+                        raise DownloadError("Server ETag changed during segmented download")
+                    if last_modified is not None and response.headers.get("Last-Modified") != last_modified:
+                        raise DownloadError("Server Last-Modified changed during segmented download")
+                    content_length = response.headers.get("Content-Length")
+                    expected_length = end - range_start + 1
+                    if content_length is not None and (
+                        not re.fullmatch(r"\d+", content_length)
+                        or int(content_length) != expected_length
+                    ):
+                        raise DownloadError("Content-Length does not match requested range")
+
+                    received = existing
+                    throttle_start = time.monotonic()
+                    with target.open("ab" if existing else "wb") as output:
+                        while True:
+                            if self._cancel.is_set():
+                                raise DownloadError("Download cancelled")
+                            if self._pause.is_set():
+                                raise DownloadPaused("Download paused")
+                            chunk = response.read(self.chunk_size)
+                            if not chunk:
+                                break
+                            output.write(chunk)
+                            received += len(chunk)
+                            with progress_lock:
+                                progress["bytes"] += len(chunk)
+                                now = time.monotonic()
+                                if on_progress is not None and now - last_progress["at"] >= PROGRESS_UPDATE_INTERVAL:
+                                    on_progress(DownloadProgress(
+                                        received=progress["bytes"], total=total,
+                                        bytes_per_second=speedometer.update(progress["bytes"], now),
+                                        state="downloading",
+                                    ))
+                                    last_progress["at"] = now
+                            if rate:
+                                target_time = throttle_start + received / rate
+                                remaining = target_time - time.monotonic()
+                                if remaining > 0:
+                                    time.sleep(min(remaining, 0.25))
+                        output.flush()
+                        os.fsync(output.fileno())
+                    if received != end - start + 1:
+                        raise OSError("Incomplete ranged chunk")
+                return
+            except DownloadPaused:
+                errors.append(DownloadPaused("Download paused"))
+                return
+            except DownloadError as exc:
+                errors.append(exc)
+                return
+            except (OSError, urllib.error.URLError, http.client.HTTPException) as exc:
+                if attempt == 2 or self._cancel.is_set() or self._pause.is_set():
+                    errors.append(exc)
+                    return
+                time.sleep(0.2 * (attempt + 1))
+            except BaseException as exc:
+                errors.append(exc)
+                return
 
     def _segmented_download(
         self, partial: Path, on_progress: ProgressCallback | None, started: float,
         speedometer: _TransferRate,
     ) -> tuple[int, int] | None:
-        """Try a parallel ranged download; None means fall back to one connection."""
-        total = self._probe_range_total()
-        if total is None or total < self.connections * 16 * 1024:
+        """Download byte ranges through a shared chunk queue.
+
+        The manifest binds resumable chunks to the URL and probed representation.
+        Workers claim another chunk as soon as they finish, avoiding one large
+        fixed range per worker and preserving completed chunks after failures.
+        """
+        probe = self._probe_range_info()
+        if probe is None:
             return None
-        count = min(self.connections, max(1, total // (16 * 1024)))
-        step = total // count
+        total, etag, last_modified = probe
+        if total < self.connections * 16 * 1024:
+            return None
+
+        # Keep enough independently schedulable work for load balancing without
+        # creating thousands of tiny files for large downloads.
+        chunk_size = max(16 * 1024, min(4 * 1024 * 1024, math.ceil(total / (self.connections * 4))))
         ranges = [
-            (i * step, (i + 1) * step - 1 if i < count - 1 else total - 1)
-            for i in range(count)
+            (start, min(start + chunk_size, total) - 1)
+            for start in range(0, total, chunk_size)
         ]
-        segments = [partial.with_name(f"{partial.name}.seg{i}") for i in range(count)]
         plan = partial.with_name(f"{partial.name}.segments.json")
+        segments = [
+            partial.with_name(f"{partial.name}.seg{index:05d}")
+            for index in range(len(ranges))
+        ]
+        manifest = {
+            "version": 2,
+            "url_sha256": hashlib.sha256(self.url.encode()).hexdigest(),
+            "total": total,
+            "etag": etag,
+            "last_modified": last_modified,
+            "ranges": [[start, end] for start, end in ranges],
+        }
+
+        saved_manifest = None
         try:
-            plan.write_text(json.dumps({"count": count, "ranges": ranges}), encoding="utf-8")
+            saved_manifest = json.loads(plan.read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError):
+            pass
+        if saved_manifest != manifest:
+            # Orphaned segment files are never trusted without a matching plan.
+            for path in partial.parent.glob(f"{partial.name}.seg*"):
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+        try:
+            temporary_plan = plan.with_name(f"{plan.name}.tmp")
+            temporary_plan.write_text(json.dumps(manifest, sort_keys=True), encoding="utf-8")
+            os.replace(temporary_plan, plan)
         except OSError:
-            plan = None
+            for path in partial.parent.glob(f"{partial.name}.seg*"):
+                path.unlink(missing_ok=True)
+            return None
+
         resumed = 0
-        for path in segments:
+        for (start, end), path in zip(ranges, segments):
             try:
-                resumed += path.stat().st_size
+                size = path.stat().st_size
+                if size > end - start + 1:
+                    path.unlink(missing_ok=True)
+                else:
+                    resumed += size
             except OSError:
                 pass
+
         progress: dict[str, int] = {"bytes": resumed}
         speedometer.reset(time.monotonic(), resumed)
         last_progress: dict[str, float] = {"at": 0.0}
         progress_lock = threading.Lock()
         errors: list[BaseException] = []
-        rate = self.max_bytes_per_second / count if self.max_bytes_per_second else 0
-        threads = []
-        for (start, end), path in zip(ranges, segments):
-            # Reuse a complete segment from a prior attempt; verify exact size.
-            try:
-                if path.exists() and path.stat().st_size == end - start + 1:
-                    continue
-            except OSError:
-                pass
-            thread = threading.Thread(
-                target=self._download_range,
-                args=(start, end, path, rate, progress, progress_lock, errors,
-                      on_progress, total, started, last_progress, speedometer),
-                daemon=True,
-            )
+        rate = self.max_bytes_per_second / self.connections if self.max_bytes_per_second else 0
+        jobs = [
+            (start, end, path)
+            for (start, end), path in zip(ranges, segments)
+            if not (path.exists() and path.stat().st_size == end - start + 1)
+        ]
+        next_job = {"index": 0}
+        job_lock = threading.Lock()
+
+        def worker() -> None:
+            while True:
+                with job_lock:
+                    index = next_job["index"]
+                    if index >= len(jobs):
+                        return
+                    next_job["index"] += 1
+                start, end, path = jobs[index]
+                self._download_range(
+                    start, end, path, rate, progress, progress_lock, errors,
+                    on_progress, total, last_progress, speedometer, etag, last_modified,
+                )
+
+        workers = [
+            threading.Thread(target=worker, daemon=True)
+            for _ in range(min(self.connections, len(jobs)))
+        ]
+        for thread in workers:
             thread.start()
-            threads.append(thread)
-        for thread in threads:
+        for thread in workers:
             thread.join()
-        try:
-            if self._cancel.is_set():
-                self._set_state("cancelled")
-                raise DownloadError("Download cancelled")
-            if self._pause.is_set():
-                self._set_state("paused")
-                raise DownloadPaused("Download paused")
-            if errors:
-                raise errors[0]
-            # A paused/cancelled worker may have appended after checks; re-verify sizes.
-            for (start, end), path in zip(ranges, segments):
-                if not path.exists() or path.stat().st_size != end - start + 1:
-                    raise DownloadError("Incomplete ranged segment")
-            with partial.open("wb") as output:
-                for path in segments:
-                    with path.open("rb") as source:
-                        while chunk := source.read(self.chunk_size):
-                            output.write(chunk)
-                output.flush()
-                os.fsync(output.fileno())
-            if partial.stat().st_size != total:
-                raise DownloadError("Assembled download has the wrong size")
+
+        if self._cancel.is_set():
+            self._set_state("cancelled")
+            raise DownloadError("Download cancelled")
+        if self._pause.is_set() or any(isinstance(error, DownloadPaused) for error in errors):
+            self._set_state("paused")
+            raise DownloadPaused("Download paused")
+        if errors:
+            self._set_state("failed")
+            raise DownloadError(f"Segmented download failed: {errors[0]}") from errors[0]
+
+        for (start, end), path in zip(ranges, segments):
+            if not path.exists() or path.stat().st_size != end - start + 1:
+                self._set_state("failed")
+                raise DownloadError("Incomplete ranged chunk; completed chunks were preserved")
+
+        with partial.open("wb") as output:
             for path in segments:
-                path.unlink(missing_ok=True)
-            if plan is not None:
-                plan.unlink(missing_ok=True)
-            return total, total
-        except DownloadPaused:
-            # Keep completed and partial segments for a later retry.
-            raise
-        except DownloadError:
-            if self._cancel.is_set() or self._pause.is_set():
-                raise
-            for path in segments:
-                path.unlink(missing_ok=True)
-            if plan is not None:
-                plan.unlink(missing_ok=True)
-            return None
+                with path.open("rb") as source:
+                    while chunk := source.read(self.chunk_size):
+                        output.write(chunk)
+            output.flush()
+            os.fsync(output.fileno())
+        if partial.stat().st_size != total:
+            self._set_state("failed")
+            raise DownloadError("Assembled download has the wrong size")
+        for path in segments:
+            path.unlink(missing_ok=True)
+        plan.unlink(missing_ok=True)
+        return total, total
 
     def run(self, on_progress: ProgressCallback | None = None) -> Path:
         """Perform the transfer. Call from a worker thread, not the GTK thread."""
