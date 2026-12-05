@@ -300,6 +300,9 @@ class DownloadTask:
                         raise DownloadError("Content-Length does not match requested range")
 
                     received = existing
+                    # Only bytes transferred in this attempt count toward its
+                    # throttle deadline. Resumed bytes were downloaded earlier.
+                    attempt_received = 0
                     throttle_start = time.monotonic()
                     with target.open("ab" if existing else "wb") as output:
                         while True:
@@ -312,6 +315,7 @@ class DownloadTask:
                                 break
                             output.write(chunk)
                             received += len(chunk)
+                            attempt_received += len(chunk)
                             with progress_lock:
                                 progress["bytes"] += len(chunk)
                                 now = time.monotonic()
@@ -323,7 +327,7 @@ class DownloadTask:
                                     ))
                                     last_progress["at"] = now
                             if rate:
-                                target_time = throttle_start + received / rate
+                                target_time = throttle_start + attempt_received / rate
                                 remaining = target_time - time.monotonic()
                                 if remaining > 0:
                                     time.sleep(min(remaining, 0.25))
