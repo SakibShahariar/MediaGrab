@@ -45,7 +45,7 @@ const filterInput = document.getElementById("candidate-filter");
 const queueStatus = document.getElementById("queue-status");
 const queueProgress = document.getElementById("queue-progress");
 const MAX_CANDIDATES = 40;
-let pageMeta = {title: "", thumbnail: ""};
+let pageMeta = {title: "", thumbnail: "", duration: 0, width: 0, height: 0};
 let activeRules = [];
 
 function classify(url, hint = "", mime = "") {
@@ -165,13 +165,51 @@ function candidateTitle(url, kind) {
 function readPageMeta(tabId) {
   return api.scripting.executeScript({
     target: {tabId},
-    func: () => ({
-      title: document.title || "",
-      thumbnail: (document.querySelector('meta[property="og:image"]') || {}).content ||
-        (document.querySelector('meta[name="twitter:image"]') || {}).content ||
-        (document.querySelector("video[poster]") || {}).poster || ""
-    })
-  }).then((results) => (results && results[0] && results[0].result) || {title: "", thumbnail: ""});
+    func: () => {
+      const video = document.querySelector("video");
+      return {
+        title: document.title || "",
+        thumbnail: (document.querySelector('meta[property="og:image"]') || {}).content ||
+          (document.querySelector('meta[name="twitter:image"]') || {}).content ||
+          (video && video.poster) ||
+          (document.querySelector("video[poster]") || {}).poster || "",
+        duration: video && Number.isFinite(video.duration) ? video.duration : 0,
+        width: video ? video.videoWidth : 0,
+        height: video ? video.videoHeight : 0
+      };
+    }
+  }).then((results) => (results && results[0] && results[0].result) ||
+    {title: "", thumbnail: "", duration: 0, width: 0, height: 0});
+}
+
+function formatDuration(seconds) {
+  if (!Number.isFinite(seconds) || seconds <= 0) return "";
+  const total = Math.floor(seconds);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  return hours
+    ? `${hours}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`
+    : `${minutes}:${String(secs).padStart(2, "0")}`;
+}
+
+function resolutionLabel(height) {
+  if (!height) return "";
+  if (height >= 2160) return "4K";
+  if (height >= 1440) return "1440p";
+  if (height >= 1080) return "1080p";
+  if (height >= 720) return "720p";
+  if (height >= 480) return "480p";
+  return `${height}p`;
+}
+
+function displayTitle(url, kind) {
+  const base = candidateTitle(url, kind).replace(/\.[a-z0-9]+$/i, "");
+  const extension = kind.includes("HLS") ? "m3u8"
+    : kind.includes("DASH") ? "mpd"
+    : kind.includes("Subtitle") ? "srt"
+    : kind.includes("Audio") ? "mp3" : "mp4";
+  return `${base}.${extension}`;
 }
 
 function scanTab(tabId) {
@@ -232,7 +270,7 @@ function addCandidate(url, item, tabId) {
     + (effect === "ignore" ? " ignored" : "");
   const parsed = new URL(url);
   const chipText = formatChip(url, item.kind);
-  let titleText = candidateTitle(url, item.kind);
+  let titleText = displayTitle(url, item.kind);
   let outputFormat = "mp4";
   let nameEntry = null;
 
@@ -247,16 +285,34 @@ function addCandidate(url, item, tabId) {
   } else {
     thumb.textContent = chipText.slice(0, 1);
   }
+  const durationText = formatDuration(pageMeta.duration);
+  if (durationText) {
+    const duration = document.createElement("span");
+    duration.className = "duration";
+    duration.textContent = durationText;
+    thumb.append(duration);
+  }
 
   const body = document.createElement("div");
   body.className = "candidate-body";
   const title = document.createElement("div");
   title.className = "title";
   title.textContent = titleText;
+  title.setAttribute("title", titleText);
+
+  const meta = document.createElement("div");
+  meta.className = "meta";
   const chip = document.createElement("span");
   chip.className = "format-chip";
   chip.textContent = chipText;
-  title.append(chip);
+  meta.append(chip);
+  const qualityText = resolutionLabel(pageMeta.height);
+  if (qualityText) {
+    const quality = document.createElement("span");
+    quality.className = "quality-chip";
+    quality.textContent = qualityText;
+    meta.append(quality);
+  }
 
   const display = document.createElement("div");
   display.className = "url";
@@ -300,6 +356,7 @@ function addCandidate(url, item, tabId) {
     nameEntry.addEventListener("change", () => {
       titleText = nameEntry.value.trim() || titleText;
       title.textContent = titleText;
+      title.setAttribute("title", titleText);
       node.dataset.title = titleText;
     });
     body.insertBefore(nameEntry, display);
@@ -319,14 +376,40 @@ function addCandidate(url, item, tabId) {
 
   const actions = document.createElement("div");
   actions.className = "actions";
-  actions.append(
-    editButton,
-    formatButton,
-    makeAction("add-url", "Download", "Downloading", "download"),
+  const downloadGroup = document.createElement("div");
+  downloadGroup.className = "download-split";
+  downloadGroup.append(
+    makeAction("add-url", "Download", "Downloading", "download")
+  );
+  const chevron = document.createElement("button");
+  chevron.className = "icon chevron";
+  chevron.textContent = "⌄";
+  chevron.title = "More actions";
+  chevron.setAttribute("aria-label", "More actions");
+  const menu = document.createElement("div");
+  menu.className = "action-menu";
+  menu.hidden = true;
+  menu.append(
     makeAction("add-candidate", "Review", "Sent", "review")
   );
+  const copyButton = document.createElement("button");
+  copyButton.className = "icon copy";
+  copyButton.textContent = "Copy link";
+  copyButton.title = "Copy media link";
+  copyButton.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      copyButton.textContent = "Copied";
+    } catch (error) {
+      copyButton.textContent = "Failed";
+    }
+  });
+  menu.append(copyButton);
+  chevron.addEventListener("click", () => { menu.hidden = !menu.hidden; });
+  downloadGroup.append(chevron);
+  actions.append(editButton, formatButton, downloadGroup, menu);
 
-  body.append(title, display, actions);
+  body.append(title, meta, display, actions);
   node.append(thumb, body);
   node.dataset.url = url;
   node.dataset.title = titleText;
@@ -356,7 +439,7 @@ async function showObservedCandidates() {
     const [tab] = await api.tabs.query({active: true, currentWindow: true});
     if (!tab || typeof tab.id !== "number") return;
     const [observed, meta] = await Promise.all([getObservedCandidates(tab.id), readPageMeta(tab.id)]);
-    pageMeta = meta || {title: "", thumbnail: ""};
+    pageMeta = meta || {title: "", thumbnail: "", duration: 0, width: 0, height: 0};
     if (!observed.length) return;
     for (const item of observed) {
       const kind = item.kind || classify(item.url);
@@ -414,7 +497,7 @@ scanButton.addEventListener("click", async () => {
     const [resources, observed, meta] = await Promise.all([
       scanTab(tab.id), getObservedCandidates(tab.id), readPageMeta(tab.id)
     ]);
-    pageMeta = meta || {title: "", thumbnail: ""};
+    pageMeta = meta || {title: "", thumbnail: "", duration: 0, width: 0, height: 0};
     const found = new Map();
     for (const item of observed) {
       const kind = item.kind || classify(item.url);

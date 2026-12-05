@@ -14,16 +14,25 @@ button:disabled { opacity: .55; cursor: default; }
 #candidate-filter { width: 100%; box-sizing: border-box; padding: 7px 9px; border-radius: 8px; border: 1px solid color-mix(in srgb, CanvasText 18%, transparent); background: Canvas; color: CanvasText; font: inherit; font-size: 12px; }
 #candidates { padding: 0; margin: 10px 0 0; list-style: none; max-height: 360px; overflow: auto; }
 .candidate.card { display: flex; gap: 9px; padding: 8px 0; border-top: 1px solid color-mix(in srgb, CanvasText 12%, transparent); align-items: center; }
-.candidate .thumb { flex: 0 0 38px; width: 38px; height: 38px; border-radius: 8px; overflow: hidden; display: grid; place-items: center; background: color-mix(in srgb, CanvasText 10%, Canvas); font-weight: 700; font-size: 15px; opacity: .8; }
+.candidate .thumb { flex: 0 0 56px; width: 56px; height: 56px; border-radius: 9px; overflow: hidden; display: grid; place-items: center; position: relative; background: color-mix(in srgb, CanvasText 10%, Canvas); font-weight: 700; font-size: 18px; opacity: .9; }
 .candidate .thumb img { width: 100%; height: 100%; object-fit: cover; }
+.candidate .thumb .duration { position: absolute; left: 0; right: 0; bottom: 0; background: color-mix(in srgb, CanvasText 85%, transparent); color: Canvas; font-size: 9px; font-weight: 700; text-align: center; padding: 2px 0; opacity: .95; }
 .candidate-body { flex: 1 1 auto; min-width: 0; }
-.candidate .title { font-weight: 650; font-size: 12px; line-height: 1.25; overflow-wrap: anywhere; display: flex; align-items: center; gap: 5px; }
-.format-chip { flex: 0 0 auto; font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 5px; background: color-mix(in srgb, #39734a 22%, Canvas); color: #39734a; }
-.candidate .url { font-size: 10px; opacity: .55; overflow-wrap: anywhere; margin-top: 1px; }
-.actions { display: flex; gap: 5px; margin-top: 5px; }
+.candidate .title { font-weight: 650; font-size: 12px; line-height: 1.3; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.candidate .meta { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+.format-chip, .quality-chip { flex: 0 0 auto; font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 5px; background: color-mix(in srgb, #39734a 22%, Canvas); color: #39734a; }
+.quality-chip { background: color-mix(in srgb, CanvasText 14%, Canvas); color: CanvasText; }
+.candidate .url { font-size: 10px; opacity: .5; overflow-wrap: anywhere; margin-top: 2px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 6px; }
 .candidate button { font-size: 11px; padding: 4px 8px; }
 .candidate button.download { background: var(--accent); color: var(--accent-text); border-color: transparent; font-weight: 650; }
 .candidate button.review { opacity: .8; }
+.download-split { display: inline-flex; }
+.download-split button.download { border-radius: 8px 0 0 8px; }
+.download-split button.chevron { border-radius: 0 8px 8px 0; border-left: none; padding: 4px 7px; }
+.action-menu { display: flex; gap: 5px; width: 100%; margin-top: 4px; }
+.action-menu[hidden] { display: none; }
+.action-menu button.copy { opacity: .8; }
 
 .candidate button.icon { font-size: 11px; padding: 4px 7px; opacity: .8; }
 .candidate button.format-toggle { min-width: 42px; }

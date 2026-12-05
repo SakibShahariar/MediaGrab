@@ -160,3 +160,33 @@ def test_popup_renders_per_download_progress() -> None:
     source = (EXT / "chromium" / "popup.js").read_text(encoding="utf-8")
     assert "counts.items" in source
     assert "queueProgress.textContent" in source
+
+
+def test_popup_cards_show_rich_metadata() -> None:
+    for browser in ("firefox", "chromium"):
+        js = (EXT / browser / "popup.js").read_text(encoding="utf-8")
+        css = (EXT / browser / "popup.css").read_text(encoding="utf-8")
+        for expression in (
+            "function formatDuration(seconds)",
+            "function resolutionLabel(height)",
+            "function displayTitle(url, kind)",
+            'duration.className = "duration"',
+            'quality.className = "quality-chip"',
+            'downloadGroup.className = "download-split"',
+            'copyButton.textContent = "Copy link"',
+            "video.videoHeight",
+            "-webkit-line-clamp: 2",
+            ".candidate .thumb .duration",
+        ):
+            assert expression in js or expression in css, (browser, expression)
+
+
+def test_popup_uses_clean_filename_titles() -> None:
+    js = (EXT / "chromium" / "popup.js").read_text(encoding="utf-8")
+    source = js[js.index("function displayTitle("):]
+    for expression in (
+        'kind.includes("HLS") ? "m3u8"',
+        'kind.includes("Subtitle") ? "srt"',
+        "return `${base}.${extension}`;",
+    ):
+        assert expression in source
