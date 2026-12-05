@@ -399,3 +399,16 @@ def test_mini_window_and_clipboard_monitor_are_wired() -> None:
     ):
         assert expression in source
     assert '("Toggle mini window", "toggle-mini-window")' in shortcuts
+
+
+def test_per_download_speed_limit_is_wired() -> None:
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    for expression in (
+        "def _effective_rate_limit",
+        'title="Speed limit KB/s (optional, 0 = default)"',
+        "max_bytes_per_second=_effective_rate_limit(speed_limit_kbps)",
+        "max_bytes_per_second=_effective_rate_limit(row.speed_limit_kbps)",
+        '"speed_limit_kbps": row.speed_limit_kbps',
+        '("Speed limit", f"{row.speed_limit_kbps} KB/s")',
+    ):
+        assert expression in source

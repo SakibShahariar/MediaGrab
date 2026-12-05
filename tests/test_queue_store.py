@@ -265,3 +265,17 @@ def test_extended_download_fields_survive_persistence(tmp_path: Path) -> None:
     stored = load_queue(path)[0]
     for key, value in entry.items():
         assert stored[key] == value
+
+
+def test_per_download_speed_limit_is_persisted(tmp_path: Path) -> None:
+    from mediagrab.queue_store import save_queue, load_queue
+
+    path = tmp_path / "queue.json"
+    entry = {
+        "url": "http://127.0.0.1:1/a.bin",
+        "filename": "a.bin",
+        "destination": "/tmp/opencode",
+        "speed_limit_kbps": 250,
+    }
+    save_queue([entry], path)
+    assert load_queue(path)[0]["speed_limit_kbps"] == 250

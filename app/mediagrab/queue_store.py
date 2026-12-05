@@ -93,6 +93,9 @@ def _copy_extended_fields(item: dict[str, Any], entry: QueueEntry) -> None:
         entry["destination"] = destination
     if item.get("audio_only") is True:
         entry["audio_only"] = True
+    speed_limit = item.get("speed_limit_kbps")
+    if isinstance(speed_limit, int) and not isinstance(speed_limit, bool) and 0 <= speed_limit <= 1_000_000:
+        entry["speed_limit_kbps"] = speed_limit
 
 
 def _valid_checksum(value: Any) -> bool:
