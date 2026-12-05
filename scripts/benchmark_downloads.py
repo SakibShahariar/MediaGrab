@@ -238,7 +238,7 @@ def main() -> int:
 
     results: list[dict[str, Any]] = []
     configurations = [
-        (size * 1024 * 1024, count, latency)
+        (size * 1024 * 1024, rate, latency, count)
         for size in args.sizes_mib
         for rate in args.per_connection_mib
         for latency in args.latency_ms
