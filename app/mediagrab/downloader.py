@@ -772,6 +772,14 @@ class DownloadTask:
                                     "Server returned an inconsistent Content-Range for resume"
                                 )
                             total = range_total
+                            if (
+                                validator is not None
+                                and response.headers.get("ETag") != validator[1]
+                                and response.headers.get("Last-Modified") != validator[1]
+                            ):
+                                raise DownloadError(
+                                    "Server representation validator changed during resume"
+                                )
 
                         etag = response.headers.get("ETag")
                         last_modified = response.headers.get("Last-Modified")
