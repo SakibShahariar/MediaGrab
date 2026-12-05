@@ -32,3 +32,44 @@ All 30 downloads completed with matching size and SHA-256.
 ## Next experiment
 
 The next run adds an independent 8 MiB/s response-body cap. This tests whether segmented transfers recover their expected advantage when the server limits each parallel response separately. The next comparison should also reduce the number of range jobs per worker and compare against this baseline before changing production behavior.
+
+
+## Second run: independent per-response bandwidth cap
+
+Run: [GitHub Actions #165?](https://github.com/SakibShahariar/MediaGrab/actions/runs/47539803740)  
+Benchmark job: `145735274658`  
+Benchmark commit: `5ed2cbcfefbf62b594c136fab79f3f61c16849e2`  
+Runner: GitHub-hosted Ubuntu 26.04, CPython 3.12  
+Payload: 16 MiB, 3 repetitions per configuration
+
+| Response latency | Per-response cap | Connections | Median MiB/s | Requests per run | Peak active requests |
+|---:|---:|---:|---:|---:|---:|
+| 0 ms | unlimited | 1 | 223.31 | 1 | 1 |
+| 0 ms | unlimited | 2 | 89.32 | 9 | 2 |
+| 0 ms | unlimited | 4 | 100.80 | 17 | 4 |
+| 0 ms | unlimited | 8 | 103.11 | 33 | 4 |
+| 0 ms | unlimited | 16 | 14.06 | 65 | 3 |
+| 30 ms | unlimited | 1 | 161.12 | 1 | 1 |
+| 30 ms | unlimited | 2 | 54.68 | 9 | 2 |
+| 30 ms | unlimited | 4 | 53.64 | 17 | 4 |
+| 30 ms | unlimited | 8 | 57.64 | 33 | 8 |
+| 30 ms | unlimited | 16 | 13.70 | 65 | 16 |
+| 0 ms | 8 MiB/s | 1 | 7.83 | 1 | 1 |
+| 0 ms | 8 MiB/s | 2 | 15.70 | 9 | 4 |
+| 0 ms | 8 MiB/s | 4 | 30.96 | 17 | 8 |
+| 0 ms | 8 MiB/s | 8 | 65.18 | 33 | 16 |
+| 0 ms | 8 MiB/s | 16 | 14.11 | 65 | 33 |
+| 30 ms | 8 MiB/s | 1 | 7.72 | 1 | 1 |
+| 30 ms | 8 MiB/s | 2 | 13.71 | 9 | 4 |
+| 30 ms | 8 MiB/s | 4 | 24.02 | 17 | 8 |
+| 30 ms | 8 MiB/s | 8 | 41.19 | 33 | 16 |
+| 30 ms | 8 MiB/s | 16 | 13.27 | 65 | 32 |
+
+All 60 downloads completed with matching size and SHA-256.
+
+### Additional findings
+
+- The independent per-response cap makes the intended advantage visible: 8 connections reached 65.18 MiB/s versus 7.83 MiB/s at one connection with no added latency, and 41.19 versus 7.72 MiB/s with 30 ms latency.
+- Sixteen connections remained a severe regression even under the capped case. The current four-jobs-per-worker layout issued 64 ranges plus the probe and peaked at 33 active request handlers in the capped case.
+- Absolute throughput on the uncapped cases varied substantially between two GitHub-hosted runs (for example, one-connection throughput was 846.75 MiB/s in the first run and 223.31 MiB/s in this run). Treat absolute runner numbers as noisy; the repeated relative pattern is more useful.
+- The current scheduler creates about four range jobs per configured worker. Reducing this to two should retain a spare queued chunk for load balancing while halving the number of requests per worker. That is the next production-code experiment.
