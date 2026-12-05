@@ -260,8 +260,10 @@ class DownloadTask:
         retryable_statuses = {408, 425, 429, 500, 502, 503, 504}
         for attempt in range(3):
             if self._cancel.is_set():
+                self._set_state("cancelled")
                 raise DownloadError("Download cancelled")
             if self._pause.is_set():
+                self._set_state("paused")
                 raise DownloadPaused("Download paused")
             try:
                 return self._open(request)
@@ -272,7 +274,9 @@ class DownloadTask:
                 exc.close()
                 if not self._wait_for_retry(delay):
                     if self._pause.is_set():
+                        self._set_state("paused")
                         raise DownloadPaused("Download paused")
+                    self._set_state("cancelled")
                     raise DownloadError("Download cancelled")
         raise DownloadError("HTTP retry attempts exhausted")
 
