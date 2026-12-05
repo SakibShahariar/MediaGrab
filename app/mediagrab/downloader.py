@@ -330,8 +330,14 @@ class DownloadTask:
                                     last_progress["at"] = now
                             if rate:
                                 target_time = throttle_start + attempt_received / rate
-                                remaining = target_time - time.monotonic()
-                                if remaining > 0:
+                                while True:
+                                    remaining = target_time - time.monotonic()
+                                    if (
+                                        remaining <= 0
+                                        or self._cancel.is_set()
+                                        or self._pause.is_set()
+                                    ):
+                                        break
                                     time.sleep(min(remaining, 0.25))
                         output.flush()
                         os.fsync(output.fileno())
