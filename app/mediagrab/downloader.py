@@ -430,7 +430,16 @@ class DownloadTask:
             (etag and not etag.startswith("W/")) or last_modified
         )
         if not has_resume_validator:
-            saved_manifest = None
+            # Parallel ranges can otherwise combine bytes from different
+            # versions of a same-sized resource. Fall back to one response
+            # when the server cannot identify the representation reliably.
+            for path in partial.parent.glob(f"{partial.name}.seg*"):
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+            plan.unlink(missing_ok=True)
+            return None
 
         # Reuse a valid saved range layout even when the user changes the
         # connection count. Otherwise a harmless settings change would discard
