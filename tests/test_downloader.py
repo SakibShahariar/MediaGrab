@@ -1150,6 +1150,7 @@ def test_segmented_download_retries_from_last_written_byte_after_truncated_respo
                 self.send_response(206)
                 self.send_header("Content-Range", f"bytes 0-0/{len(payload)}")
                 self.send_header("Content-Length", "1")
+                self.send_header("ETag", '"truncated-payload-v1"')
                 self.end_headers()
                 self.wfile.write(body)
                 return
@@ -1164,6 +1165,7 @@ def test_segmented_download_retries_from_last_written_byte_after_truncated_respo
                 "Content-Range", f"bytes {start}-{end}/{len(payload)}"
             )
             self.send_header("Content-Length", str(len(body)))
+            self.send_header("ETag", '"truncated-payload-v1"')
             self.end_headers()
 
             if start == 0 and first_attempt:
@@ -1360,7 +1362,7 @@ def test_segmented_http_errors_use_transient_retry_policy(
 
 
 
-def test_segmented_resume_without_representation_validator_restarts_ranges(
+def test_segmented_download_falls_back_without_representation_validator(
     tmp_path: Path,
 ) -> None:
     import hashlib
@@ -1375,13 +1377,19 @@ def test_segmented_resume_without_representation_validator_restarts_ranges(
             requested_ranges.append(header)
             if header == "bytes=0-0":
                 start, end = 0, 0
-            else:
+                body = payload[:1]
+                self.send_response(206)
+                self.send_header("Content-Range", f"bytes 0-0/{len(payload)}")
+            elif header.startswith("bytes="):
                 first, _, last_text = header.removeprefix("bytes=").partition("-")
                 start = int(first)
                 end = min(int(last_text), len(payload) - 1)
-            body = payload[start : end + 1]
-            self.send_response(206)
-            self.send_header("Content-Range", f"bytes {start}-{end}/{len(payload)}")
+                body = payload[start : end + 1]
+                self.send_response(206)
+                self.send_header("Content-Range", f"bytes {start}-{end}/{len(payload)}")
+            else:
+                body = payload
+                self.send_response(200)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -1416,8 +1424,10 @@ def test_segmented_resume_without_representation_validator_restarts_ranges(
         result = DownloadTask(url, tmp_path, connections=2).run()
 
         assert result.read_bytes() == payload
-        assert f"bytes=0-{ranges[0][1]}" in requested_ranges
-        assert f"bytes=123-{ranges[0][1]}" not in requested_ranges
+        assert "bytes=0-0" in requested_ranges
+        assert "" in requested_ranges
+        assert not any(header.startswith("bytes=123-") for header in requested_ranges)
+        assert not list(tmp_path.glob("*.seg*"))
     finally:
         httpd.shutdown()
         thread.join(timeout=2)
