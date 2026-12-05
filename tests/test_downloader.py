@@ -1776,3 +1776,56 @@ def test_single_stream_restarts_after_truncation_without_validator(tmp_path: Pat
         httpd.shutdown()
         thread.join(timeout=2)
         httpd.server_close()
+
+
+
+def test_single_stream_rejects_changed_validator_on_resume(tmp_path: Path) -> None:
+    payload = b"representation-change-" * 12000
+    first_attempt = True
+
+    class ChangedValidatorHandler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            nonlocal first_attempt
+            header = self.headers.get("Range")
+            if header:
+                start = int(header.removeprefix("bytes=").split("-", 1)[0])
+                body = payload[start:]
+                self.send_response(206)
+                self.send_header("Content-Range", f"bytes {start}-{len(payload) - 1}/{len(payload)}")
+                self.send_header("ETag", '"version-two"')
+            else:
+                body = payload
+                self.send_response(200)
+                self.send_header("ETag", '"version-one"')
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            if not header and first_attempt:
+                first_attempt = False
+                self.wfile.write(body[:8192])
+                self.wfile.flush()
+                self.close_connection = True
+                return
+            self.wfile.write(body)
+
+        def log_message(self, _format: str, *_args: object) -> None:
+            pass
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), ChangedValidatorHandler)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        task = DownloadTask(
+            f"http://127.0.0.1:{httpd.server_port}/payload.bin",
+            tmp_path,
+            chunk_size=4096,
+        )
+
+        with pytest.raises(DownloadError, match="validator changed"):
+            task.run()
+
+        assert task.state == "failed"
+        assert (tmp_path / "payload.bin.part").stat().st_size == 8192
+    finally:
+        httpd.shutdown()
+        thread.join(timeout=2)
+        httpd.server_close()
