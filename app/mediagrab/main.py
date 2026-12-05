@@ -382,6 +382,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self.max_concurrent_downloads = int(settings["max_concurrent_downloads"])
         self.notifications_enabled = bool(settings["notifications_enabled"])
         self.network_aware = bool(settings.get("network_aware", False))
+        self.mini_window = bool(settings.get("mini_window", False))
+        self.monitor_clipboard = bool(settings.get("monitor_clipboard", False))
+        self._last_clipboard_url: str | None = None
         provider = Gtk.CssProvider()
         provider.load_from_data(_APPEARANCE_CSS.encode("utf-8"))
         display = Gdk.Display.get_default()
@@ -390,6 +393,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
             )
         self._apply_appearance(settings)
+        GLib.timeout_add_seconds(2, self._check_clipboard_link)
         monitor = Gio.NetworkMonitor.get_default()
         if monitor is not None:
             monitor.connect("network-changed", self._on_network_changed)
@@ -400,6 +404,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         split.set_min_sidebar_width(200)
         split.set_max_sidebar_width(240)
         split.set_sidebar_width_fraction(0.22)
+        self._split_view = split
         self.set_content(split)
 
         sidebar_page = Adw.NavigationPage(title="MediaGrab")
@@ -410,6 +415,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         content_page = Adw.NavigationPage(title="Downloads")
         content_page.set_child(view)
         split.set_content(content_page)
+        self._apply_window_mode()
 
         header = Adw.HeaderBar()
         header.set_title_widget(Adw.WindowTitle(title="MediaGrab", subtitle=_("Downloads")))
@@ -581,6 +587,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             self._on_add_clicked(None)
         elif action_name == "add-from-clipboard":
             self._add_from_clipboard()
+        elif action_name == "toggle-mini-window":
+            self._toggle_mini_window()
         elif action_name == "focus-search":
             self.search_entry.grab_focus()
         elif action_name == "open-history":
@@ -1383,12 +1391,31 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         reduced_motion_row.set_active(bool(settings.get("reduced_motion", False)))
         appearance.add(reduced_motion_row)
 
+        mini_window_row = Adw.SwitchRow(
+            title="Mini window",
+            subtitle="Hide the sidebar and use a compact window",
+        )
+        set_accessible_label(mini_window_row, "Mini window")
+        mini_window_row.set_active(bool(settings.get("mini_window", False)))
+        appearance.add(mini_window_row)
+
+        clipboard_row = Adw.SwitchRow(
+            title="Monitor clipboard for links",
+            subtitle="Offer to download HTTP(S) links you copy (local only)",
+        )
+        set_accessible_label(clipboard_row, "Monitor clipboard for links")
+        clipboard_row.set_active(bool(settings.get("monitor_clipboard", False)))
+        appearance.add(clipboard_row)
+
         def preview_appearance(*_args: object) -> None:
             self._apply_appearance({
                 "accent": ACCENTS[accent_row.get_selected()],
                 "density": DENSITIES[density_row.get_selected()],
                 "reduced_motion": reduced_motion_row.get_active(),
             })
+            self.mini_window = mini_window_row.get_active()
+            self.monitor_clipboard = clipboard_row.get_active()
+            self._apply_window_mode()
 
         accent_row.connect("notify::selected", preview_appearance)
         density_row.connect("notify::selected", preview_appearance)
@@ -1562,6 +1589,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     "accent": ACCENTS[accent_row.get_selected()],
                     "density": DENSITIES[density_row.get_selected()],
                     "reduced_motion": reduced_motion_row.get_active(),
+                    "mini_window": mini_window_row.get_active(),
+                    "monitor_clipboard": clipboard_row.get_active(),
                     "download_rate_limit_kbps": rate_limit.get_value_as_int(),
                     "connections_per_download": connections_row.get_value_as_int(),
                     "proxy_url": proxy_row.get_text().strip(),
@@ -2714,6 +2743,50 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self._pending_downloads.append(row)
         row.status_label.set_text("Queued")
         self._start_next_downloads()
+
+    def _apply_window_mode(self) -> None:
+        split = getattr(self, "_split_view", None)
+        if split is not None:
+            split.set_collapsed(self.mini_window)
+            split.set_show_content(True)
+        if self.mini_window:
+            self.set_size_request(320, 240)
+            self.set_default_size(520, 400)
+        else:
+            self.set_size_request(760, 520)
+            self.set_default_size(1100, 720)
+
+    def _toggle_mini_window(self) -> None:
+        self.mini_window = not self.mini_window
+        self._apply_window_mode()
+
+    def _check_clipboard_link(self) -> bool:
+        if not self.monitor_clipboard:
+            return True
+        display = Gdk.Display.get_default()
+        if display is None:
+            return True
+        clipboard = display.get_clipboard()
+
+        def finished(source: GObject.Object, result: Gio.AsyncResult) -> None:
+            try:
+                text = clipboard.read_text_finish(result)
+            except GLib.Error:
+                return
+            urls = [item for item in (text or "").split() if is_valid_http_url(item)]
+            if not urls:
+                return
+            url = urls[0]
+            if url == self._last_clipboard_url:
+                return
+            self._last_clipboard_url = url
+            toast = Adw.Toast.new("A download link was copied to the clipboard.")
+            toast.set_button_label("Download")
+            toast.connect("button-clicked", lambda *_a, link=url: self.add_download_url(link))
+            self.toast_overlay.add_toast(toast)
+
+        clipboard.read_text_async(None, finished)
+        return True
 
     def _apply_appearance(self, settings: dict[str, object]) -> None:
         for name in (*ACCENTS, "compact", "reduced-motion"):

@@ -24,6 +24,8 @@ DENSITIES = ("comfortable", "compact")
 DEFAULT_ACCENT = "system"
 DEFAULT_DENSITY = "comfortable"
 DEFAULT_REDUCED_MOTION = False
+DEFAULT_MINI_WINDOW = False
+DEFAULT_MONITOR_CLIPBOARD = False
 
 
 def _validated_bindings(value: object) -> dict[str, str]:
@@ -163,6 +165,12 @@ def load_settings(path: str | Path | None = None) -> dict[str, str | int]:
     reduced_motion = raw.get("reduced_motion", DEFAULT_REDUCED_MOTION)
     if not isinstance(reduced_motion, bool):
         reduced_motion = DEFAULT_REDUCED_MOTION
+    mini_window = raw.get("mini_window", DEFAULT_MINI_WINDOW)
+    if not isinstance(mini_window, bool):
+        mini_window = DEFAULT_MINI_WINDOW
+    monitor_clipboard = raw.get("monitor_clipboard", DEFAULT_MONITOR_CLIPBOARD)
+    if not isinstance(monitor_clipboard, bool):
+        monitor_clipboard = DEFAULT_MONITOR_CLIPBOARD
     return {
         "download_directory": str(candidate),
         "diagnostics_level": diagnostics_level.upper(),
@@ -179,6 +187,8 @@ def load_settings(path: str | Path | None = None) -> dict[str, str | int]:
         "accent": accent,
         "density": density,
         "reduced_motion": reduced_motion,
+        "mini_window": mini_window,
+        "monitor_clipboard": monitor_clipboard,
     }
 
 
@@ -240,6 +250,12 @@ def save_settings(settings: dict[str, str | int], path: str | Path | None = None
     reduced_motion = settings.get("reduced_motion", DEFAULT_REDUCED_MOTION)
     if not isinstance(reduced_motion, bool):
         raise ValueError("reduced_motion must be a boolean")
+    mini_window = settings.get("mini_window", DEFAULT_MINI_WINDOW)
+    if not isinstance(mini_window, bool):
+        raise ValueError("mini_window must be a boolean")
+    monitor_clipboard = settings.get("monitor_clipboard", DEFAULT_MONITOR_CLIPBOARD)
+    if not isinstance(monitor_clipboard, bool):
+        raise ValueError("monitor_clipboard must be a boolean")
     if auto_backup and settings_path.is_file():
         _backup_settings_file(settings_path)
     thumbnails = settings.get("extract_thumbnails", DEFAULT_THUMBNAILS)
@@ -261,6 +277,8 @@ def save_settings(settings: dict[str, str | int], path: str | Path | None = None
         "accent": accent,
         "density": density,
         "reduced_motion": reduced_motion,
+        "mini_window": mini_window,
+        "monitor_clipboard": monitor_clipboard,
     }, indent=2) + "\n"
     fd, temporary_name = tempfile.mkstemp(
         prefix=f".{settings_path.name}.", suffix=".tmp", dir=settings_path.parent
@@ -340,6 +358,12 @@ def _validated_settings(settings: dict[str, Any]) -> dict[str, str | int | bool]
     reduced_motion = settings.get("reduced_motion", DEFAULT_REDUCED_MOTION)
     if not isinstance(reduced_motion, bool):
         raise ValueError("reduced_motion must be a boolean")
+    mini_window = settings.get("mini_window", DEFAULT_MINI_WINDOW)
+    if not isinstance(mini_window, bool):
+        raise ValueError("mini_window must be a boolean")
+    monitor_clipboard = settings.get("monitor_clipboard", DEFAULT_MONITOR_CLIPBOARD)
+    if not isinstance(monitor_clipboard, bool):
+        raise ValueError("monitor_clipboard must be a boolean")
     return {
         "download_directory": str(directory),
         "diagnostics_level": diagnostics_level.upper(),
@@ -356,6 +380,8 @@ def _validated_settings(settings: dict[str, Any]) -> dict[str, str | int | bool]
         "accent": accent,
         "density": density,
         "reduced_motion": reduced_motion,
+        "mini_window": mini_window,
+        "monitor_clipboard": monitor_clipboard,
     }
 
 

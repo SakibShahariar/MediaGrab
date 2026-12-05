@@ -383,3 +383,19 @@ def test_appearance_controls_are_wired() -> None:
         "window.mg-reduced-motion * { transition: 0s; }",
     ):
         assert expression in source
+
+
+def test_mini_window_and_clipboard_monitor_are_wired() -> None:
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    shortcuts = (Path(__file__).parents[1] / "app/mediagrab/shortcuts.py").read_text(encoding="utf-8")
+    for expression in (
+        "def _apply_window_mode",
+        "def _toggle_mini_window",
+        "def _check_clipboard_link",
+        'title="Mini window"',
+        'title="Monitor clipboard for links"',
+        'toast.set_button_label("Download")',
+        'elif action_name == "toggle-mini-window"',
+    ):
+        assert expression in source
+    assert '("Toggle mini window", "toggle-mini-window")' in shortcuts

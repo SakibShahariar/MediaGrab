@@ -28,6 +28,8 @@ def test_export_import_round_trip_supported_preferences(tmp_path: Path) -> None:
         "accent": "system",
         "density": "comfortable",
         "reduced_motion": False,
+        "mini_window": False,
+        "monitor_clipboard": False,
         "routing_rules": [],
         "key_bindings": {
             "add-download": "<Control>n",
@@ -98,6 +100,8 @@ def test_invalid_exports_are_rejected_without_changing_existing_settings(
         "accent": "system",
         "density": "comfortable",
         "reduced_motion": False,
+        "mini_window": False,
+        "monitor_clipboard": False,
         "routing_rules": [],
         "key_bindings": {
             "add-download": "<Control>n",
@@ -138,6 +142,8 @@ def test_import_creates_atomic_backup_of_previous_settings(tmp_path: Path) -> No
         "accent": "system",
         "density": "comfortable",
         "reduced_motion": False,
+        "mini_window": False,
+        "monitor_clipboard": False,
         "routing_rules": [],
         "key_bindings": {
             "add-download": "<Control>n",
@@ -165,6 +171,8 @@ def test_import_creates_atomic_backup_of_previous_settings(tmp_path: Path) -> No
         "accent": "system",
         "density": "comfortable",
         "reduced_motion": False,
+        "mini_window": False,
+        "monitor_clipboard": False,
         "routing_rules": [],
         "key_bindings": {
             "add-download": "<Control>n",
@@ -228,6 +236,8 @@ def test_restore_settings_backup_restores_previous_preferences(tmp_path: Path) -
         "accent": "system",
         "density": "comfortable",
         "reduced_motion": False,
+        "mini_window": False,
+        "monitor_clipboard": False,
         "routing_rules": [],
         "key_bindings": {
             "add-download": "<Control>n",
@@ -255,6 +265,8 @@ def test_restore_settings_backup_restores_previous_preferences(tmp_path: Path) -
         "accent": "system",
         "density": "comfortable",
         "reduced_motion": False,
+        "mini_window": False,
+        "monitor_clipboard": False,
         "routing_rules": [],
         "key_bindings": {
             "add-download": "<Control>n",

@@ -34,6 +34,8 @@ def test_save_and_load_settings_atomically(tmp_path: Path) -> None:
         "accent": "system",
         "density": "comfortable",
         "reduced_motion": False,
+        "mini_window": False,
+        "monitor_clipboard": False,
         "routing_rules": [],
         "key_bindings": {
             "add-download": "<Control>n",
