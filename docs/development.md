@@ -40,7 +40,15 @@ The inspector fetches only the manifest, caps its response at 4 MiB, uses a fini
 
 ## Queue recovery
 
-Unfinished queue entries are stored in `$XDG_STATE_HOME/mediagrab/queue.json` (or `~/.local/state/mediagrab/queue.json`). When the app starts, unfinished entries return as **Interrupted** rows and can be retried. Direct HTTP downloads keep a `.part` file and validator metadata beside the destination; retry resumes with a byte-range request only when a strong ETag or Last-Modified validator is available. Partial data is flushed as chunks arrive, while finalization still uses an atomic rename. If the server does not support a safe resume, MediaGrab restarts the transfer rather than appending unvalidated bytes. FFmpeg HLS/DASH tasks do not currently support pause/resume.
+Unfinished queue entries are stored in `$XDG_STATE_HOME/mediagrab/queue.json` (or `~/.local/state/mediagrab/queue.json`). When the app starts, unfinished entries return as **Interrupted** rows and can be retried. Direct HTTP downloads keep a `.part` file and validator metadata beside the destination; retry resumes with a byte-range request only when a strong ETag or Last-Modified validator is available. Buffered partial data is flushed when the response stream closes, including on pause or transfer error, while finalization still uses an atomic rename. If the server does not support a safe resume, MediaGrab restarts the transfer rather than appending unvalidated bytes. FFmpeg HLS/DASH tasks do not currently support pause/resume.
+
+
+
+### Direct-download safety and retry behavior
+
+Segmented downloads require a strong ETag or Last-Modified validator. If the server supports byte ranges but provides neither, MediaGrab falls back to one response instead of combining parallel ranges that might belong to different versions of a same-sized resource. Saved segment layouts are reused only when the probed representation and URL still match; changing the connection count does not invalidate a matching layout.
+
+Segment requests retry transient HTTP statuses (408, 425, 429, 500, 502, 503, and 504) up to three attempts. A numeric or HTTP-date `Retry-After` is honored up to 30 seconds. Permanent client errors are not retried. Retry waits are interruptible by pause/cancel. The same transient-status policy applies to single-stream requests. Rate limits apply to bytes transferred in the current attempt, not bytes already present in a resumed segment.
 
 ## Diagnostics
 
