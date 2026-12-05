@@ -954,6 +954,7 @@ def test_segmented_download_resumes_partial_segment(tmp_path: Path) -> None:
                 body = PAYLOAD
                 self.send_response(200)
             self.send_header("Content-Length", str(len(body)))
+            self.send_header("ETag", '"segment-payload-v1"')
             self.end_headers()
             try:
                 self.wfile.write(body)
@@ -985,7 +986,7 @@ def test_segmented_download_resumes_partial_segment(tmp_path: Path) -> None:
                 "version": 2,
                 "url_sha256": hashlib.sha256(url.encode()).hexdigest(),
                 "total": len(PAYLOAD),
-                "etag": None,
+                "etag": '"segment-payload-v1"',
                 "last_modified": None,
                 "ranges": ranges,
             }),
