@@ -1130,3 +1130,66 @@ def test_segmented_resume_keeps_saved_layout_when_connection_count_changes(
         httpd.shutdown()
         thread.join(timeout=2)
         httpd.server_close()
+
+
+def test_segmented_download_retries_from_last_written_byte_after_truncated_response(
+    tmp_path: Path,
+) -> None:
+    payload = b"interrupted-range-" * 60000
+    first_attempt = True
+    requested_ranges: list[str] = []
+
+    class TruncatedRangeHandler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            nonlocal first_attempt
+            header = self.headers.get("Range", "")
+            if header == "bytes=0-0":
+                body = payload[:1]
+                self.send_response(206)
+                self.send_header("Content-Range", f"bytes 0-0/{len(payload)}")
+                self.send_header("Content-Length", "1")
+                self.end_headers()
+                self.wfile.write(body)
+                return
+
+            requested_ranges.append(header)
+            first, _, last_text = header.removeprefix("bytes=").partition("-")
+            start = int(first)
+            end = min(int(last_text), len(payload) - 1)
+            body = payload[start:end + 1]
+            self.send_response(206)
+            self.send_header(
+                "Content-Range", f"bytes {start}-{end}/{len(payload)}"
+            )
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+
+            if start == 0 and first_attempt:
+                first_attempt = False
+                self.wfile.write(body[:8192])
+                self.wfile.flush()
+                self.close_connection = True
+                return
+            self.wfile.write(body)
+
+        def log_message(self, _format: str, *_args: object) -> None:
+            pass
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), TruncatedRangeHandler)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        task = DownloadTask(
+            f"http://127.0.0.1:{httpd.server_port}/large.bin",
+            tmp_path,
+            connections=2,
+            chunk_size=8192,
+        )
+        result = task.run()
+
+        assert result.read_bytes() == payload
+        assert "bytes=8192-131071" in requested_ranges
+    finally:
+        httpd.shutdown()
+        thread.join(timeout=2)
+        httpd.server_close()
