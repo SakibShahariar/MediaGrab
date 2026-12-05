@@ -73,3 +73,46 @@ All 60 downloads completed with matching size and SHA-256.
 - Sixteen connections remained a severe regression even under the capped case. The current four-jobs-per-worker layout issued 64 ranges plus the probe and peaked at 33 active request handlers in the capped case.
 - Absolute throughput on the uncapped cases varied substantially between two GitHub-hosted runs (for example, one-connection throughput was 846.75 MiB/s in the first run and 223.31 MiB/s in this run). Treat absolute runner numbers as noisy; the repeated relative pattern is more useful.
 - The current scheduler creates about four range jobs per configured worker. Reducing this to two should retain a spare queued chunk for load balancing while halving the number of requests per worker. That is the next production-code experiment.
+
+
+## Corrected run: two ranges per worker, server backlog 128
+
+Run: [GitHub Actions run 47540226115](https://github.com/SakibShahariar/MediaGrab/actions/runs/47540226115)  
+Benchmark job: `145736603223`  
+Benchmark commit: `df0fe5ec2c2b5219c8614d712e77f30ef565c25f`  
+Runner: GitHub-hosted Ubuntu 26.04, CPython 3.12  
+Payload: 16 MiB, 3 repetitions per configuration  
+Server listen backlog: 128 pending connections
+
+| Response latency | Per-response cap | Connections | Median MiB/s | Requests per run |
+|---:|---:|---:|---:|---:|
+| 0 ms | unlimited | 1 | 983.86 | 1 |
+| 0 ms | unlimited | 2 | 532.30 | 5 |
+| 0 ms | unlimited | 4 | 464.78 | 9 |
+| 0 ms | unlimited | 8 | 379.40 | 17 |
+| 0 ms | unlimited | 16 | 265.74 | 33 |
+| 30 ms | unlimited | 1 | 354.20 | 1 |
+| 30 ms | unlimited | 2 | 134.35 | 5 |
+| 30 ms | unlimited | 4 | 130.12 | 9 |
+| 30 ms | unlimited | 8 | 125.72 | 17 |
+| 30 ms | unlimited | 16 | 117.83 | 33 |
+| 0 ms | 8 MiB/s | 1 | 8.03 | 1 |
+| 0 ms | 8 MiB/s | 2 | 16.55 | 5 |
+| 0 ms | 8 MiB/s | 4 | 34.56 | 9 |
+| 0 ms | 8 MiB/s | 8 | 73.72 | 17 |
+| 0 ms | 8 MiB/s | 16 | 154.36 | 33 |
+| 30 ms | 8 MiB/s | 1 | 7.93 | 1 |
+| 30 ms | 8 MiB/s | 2 | 15.15 | 5 |
+| 30 ms | 8 MiB/s | 4 | 28.91 | 9 |
+| 30 ms | 8 MiB/s | 8 | 52.59 | 17 |
+| 30 ms | 8 MiB/s | 16 | 85.96 | 33 |
+
+All 60 downloads completed with matching size and SHA-256.
+
+### Corrected interpretation
+
+- The production change from four to two planned ranges per worker halved the range request count (for example, 16 connections now issue 32 ranges plus the probe instead of 64 plus the probe).
+- With no per-response cap, one connection remained fastest. Parallel requests add overhead when the server can already deliver the whole file quickly.
+- With an independent 8 MiB/s per-response cap, throughput scaled with connection count: 16 connections reached 154.36 MiB/s without added latency and 85.96 MiB/s with 30 ms latency. The 8-connection results were 73.72 and 52.59 MiB/s respectively.
+- The earlier 16-connection collapse in the first two runs was caused in part by the benchmark fixture's default listen backlog of five. Those 16-connection results are superseded by this corrected run and must not be used to cap production concurrency.
+- Two planned ranges per worker is a better balance in these measurements: it halves request overhead while retaining a spare queued range for load balancing. Keep the user-selected connection ceiling at 16; do not add automatic scaling based only on this shared runner.
