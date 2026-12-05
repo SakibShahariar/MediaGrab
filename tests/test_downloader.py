@@ -1542,3 +1542,42 @@ def test_single_stream_retries_transient_http_status(
     assert calls == 2
     assert result.read_bytes() == payload
     assert task.state == "completed"
+
+
+
+def test_single_stream_retry_backoff_preserves_cancelled_state(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+    from urllib.error import HTTPError
+
+    task = DownloadTask("https://example.test/payload.bin", tmp_path)
+    calls = 0
+    clock = [0.0]
+
+    def open_response(_request):
+        nonlocal calls
+        calls += 1
+        raise HTTPError(
+            "https://example.test/payload.bin",
+            503,
+            "temporarily unavailable",
+            {"Retry-After": "20"},
+            None,
+        )
+
+    def sleep(duration: float) -> None:
+        clock[0] += duration
+        task.cancel()
+
+    monkeypatch.setattr(task, "_open", open_response)
+    monkeypatch.setattr(
+        "mediagrab.downloader.time",
+        SimpleNamespace(monotonic=lambda: clock[0], sleep=sleep),
+    )
+
+    with pytest.raises(DownloadError, match="Download cancelled"):
+        task.run()
+
+    assert calls == 1
+    assert task.state == "cancelled"
