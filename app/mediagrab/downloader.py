@@ -287,7 +287,7 @@ class DownloadTask:
                 self.url,
                 headers={"User-Agent": self.user_agent, "Accept-Encoding": "identity", "Range": "bytes=0-0"},
             )
-            with self._open(request) as response:
+            with self._open_with_retry(request) as response:
                 if getattr(response, "status", 200) != 206:
                     return None
                 match = re.fullmatch(
