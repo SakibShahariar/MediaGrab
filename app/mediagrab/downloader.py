@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import http.client
 import json
+import math
 import os
 import re
 import threading
@@ -37,6 +38,43 @@ ProgressCallback = Callable[[DownloadProgress], None]
 # Keep worker-to-GTK progress scheduling to roughly 6–7 updates per second.
 PROGRESS_UPDATE_INTERVAL = 0.15
 _LOG = get_logger("downloader")
+
+
+class _TransferRate:
+    """Estimate recent throughput without averaging from the start of a transfer.
+
+    An exponential moving average reacts quickly to throughput changes while
+    avoiding the jitter of displaying each short read interval independently.
+    """
+
+    _SMOOTHING_SECONDS = 0.4
+
+    def __init__(self, started: float, initial_bytes: int = 0) -> None:
+        self.reset(started, initial_bytes)
+        self.rate = 0.0
+
+    def reset(self, now: float, received: int = 0) -> None:
+        """Start a fresh measurement window, excluding previously saved bytes."""
+        self._last_time = now
+        self._last_received = received
+        self.rate = 0.0
+
+    def update(self, received: int, now: float) -> float:
+        elapsed = now - self._last_time
+        if elapsed <= 0:
+            return self.rate
+
+        delta = max(0, received - self._last_received)
+        instantaneous = delta / elapsed
+        if self.rate <= 0:
+            self.rate = instantaneous
+        else:
+            alpha = 1.0 - math.exp(-elapsed / self._SMOOTHING_SECONDS)
+            self.rate += alpha * (instantaneous - self.rate)
+
+        self._last_time = now
+        self._last_received = received
+        return self.rate
 
 
 class DownloadError(Exception):
@@ -205,6 +243,7 @@ class DownloadTask:
         progress: dict[str, int], progress_lock: threading.Lock,
         errors: list[BaseException], on_progress: ProgressCallback | None,
         total: int, started: float, last_progress: dict[str, float],
+        speedometer: _TransferRate,
     ) -> None:
         try:
             # Resume a partial segment instead of discarding it. The server
@@ -254,7 +293,7 @@ class DownloadTask:
                             if on_progress is not None and now - last_progress["at"] >= PROGRESS_UPDATE_INTERVAL:
                                 on_progress(DownloadProgress(
                                     received=progress["bytes"], total=total,
-                                    bytes_per_second=progress["bytes"] / max(now - started, 0.001),
+                                    bytes_per_second=speedometer.update(progress["bytes"], now),
                                     state="downloading",
                                 ))
                                 last_progress["at"] = now
@@ -272,6 +311,7 @@ class DownloadTask:
 
     def _segmented_download(
         self, partial: Path, on_progress: ProgressCallback | None, started: float,
+        speedometer: _TransferRate,
     ) -> tuple[int, int] | None:
         """Try a parallel ranged download; None means fall back to one connection."""
         total = self._probe_range_total()
@@ -296,6 +336,7 @@ class DownloadTask:
             except OSError:
                 pass
         progress: dict[str, int] = {"bytes": resumed}
+        speedometer.reset(time.monotonic(), resumed)
         last_progress: dict[str, float] = {"at": 0.0}
         progress_lock = threading.Lock()
         errors: list[BaseException] = []
@@ -311,7 +352,7 @@ class DownloadTask:
             thread = threading.Thread(
                 target=self._download_range,
                 args=(start, end, path, rate, progress, progress_lock, errors,
-                      on_progress, total, started, last_progress),
+                      on_progress, total, started, last_progress, speedometer),
                 daemon=True,
             )
             thread.start()
@@ -403,6 +444,8 @@ class DownloadTask:
             raise DownloadError("Download cancelled before start")
 
         started = time.monotonic()
+        speedometer = _TransferRate(started, offset)
+        speedometer_started = False
         throttle_started = started
         throttle_bytes = 0
         last_progress_at: float | None = None
@@ -411,7 +454,8 @@ class DownloadTask:
         self._set_state("downloading")
         segmented: tuple[int, int] | None = None
         if self.connections > 1 and offset == 0:
-            segmented = self._segmented_download(partial, on_progress, started)
+            segmented = self._segmented_download(partial, on_progress, started, speedometer)
+            speedometer_started = segmented is not None
             if segmented is not None:
                 total, received = segmented
 
@@ -525,6 +569,9 @@ class DownloadTask:
 
                         mode = "ab" if append else "wb"
                         received = offset if append else 0
+                        if not speedometer_started:
+                            speedometer.reset(time.monotonic(), received)
+                            speedometer_started = True
                         segment_received = 0
                         with partial.open(mode) as output:
                             while True:
@@ -561,7 +608,7 @@ class DownloadTask:
                                         DownloadProgress(
                                             received=received,
                                             total=total,
-                                            bytes_per_second=received / elapsed,
+                                            bytes_per_second=speedometer.update(received, now),
                                             state="downloading",
                                         )
                                     )
@@ -603,12 +650,12 @@ class DownloadTask:
                 pass
             self._set_state("completed")
             if on_progress is not None:
-                elapsed = max(time.monotonic() - started, 0.001)
+                speedometer.update(received, time.monotonic())
                 on_progress(
                     DownloadProgress(
                         received=received,
                         total=total if total is not None else received,
-                        bytes_per_second=received / elapsed,
+                        bytes_per_second=speedometer.rate,
                         state="completed",
                     )
                 )
@@ -638,12 +685,11 @@ class DownloadTask:
                         self._set_state("completed")
                         if on_progress is not None:
                             size = target.stat().st_size
-                            elapsed = max(time.monotonic() - started, 0.001)
                             on_progress(
                                 DownloadProgress(
                                     received=size,
                                     total=size,
-                                    bytes_per_second=size / elapsed,
+                                    bytes_per_second=0.0,
                                     state="completed",
                                 )
                             )
