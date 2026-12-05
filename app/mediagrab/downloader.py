@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import hashlib
 import http.client
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 import json
 import math
 import os
@@ -342,6 +344,33 @@ class DownloadTask:
             except DownloadError as exc:
                 errors.append(exc)
                 return
+            except urllib.error.HTTPError as exc:
+                # Retry only statuses that commonly represent temporary
+                # server/load conditions. Retrying permanent 4xx responses
+                # just delays a failure that cannot recover on its own.
+                retryable = exc.code in {408, 425, 429, 500, 502, 503, 504}
+                if not retryable or attempt == 2 or self._cancel.is_set() or self._pause.is_set():
+                    errors.append(exc)
+                    return
+
+                delay = 0.2 * (attempt + 1)
+                retry_after = exc.headers.get("Retry-After") if exc.headers else None
+                if retry_after:
+                    try:
+                        delay = min(30.0, max(0.0, float(retry_after)))
+                    except ValueError:
+                        try:
+                            retry_at = parsedate_to_datetime(retry_after)
+                            if retry_at.tzinfo is None:
+                                retry_at = retry_at.replace(tzinfo=timezone.utc)
+                            delay = min(
+                                30.0,
+                                max(0.0, (retry_at - datetime.now(timezone.utc)).total_seconds()),
+                            )
+                        except (TypeError, ValueError, OverflowError):
+                            pass
+                exc.close()
+                time.sleep(delay)
             except (OSError, urllib.error.URLError, http.client.HTTPException) as exc:
                 if attempt == 2 or self._cancel.is_set() or self._pause.is_set():
                     errors.append(exc)
