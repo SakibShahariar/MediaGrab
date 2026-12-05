@@ -828,10 +828,10 @@ class DownloadTask:
                                 chunk = response.read(self.chunk_size)
                                 if not chunk:
                                     break
+                                # The buffered file is flushed on normal completion and
+                                # when the context closes after pause/error. Avoid forcing a
+                                # syscall for every network read.
                                 output.write(chunk)
-                                # Make the partial visible to a restarted process even if this
-                                # process exits before the transfer reaches its final flush.
-                                output.flush()
                                 received += len(chunk)
                                 segment_received += len(chunk)
                                 if self.max_bytes_per_second:
