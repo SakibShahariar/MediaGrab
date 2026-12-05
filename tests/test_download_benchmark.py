@@ -26,11 +26,13 @@ def test_benchmark_case_runs_real_segmented_download_and_verifies_payload() -> N
         connections=2,
         latency_ms=2,
         repeats=2,
+        per_connection_mib=4,
     )
 
     assert result["verified"] is True
     assert result["size_bytes"] == 256 * 1024
     assert result["connections"] == 2
+    assert result["per_connection_mib"] == 4
     assert result["repeats"] == 2
     assert result["median_seconds"] > 0
     assert result["median_mib_per_second"] > 0
@@ -39,17 +41,24 @@ def test_benchmark_case_runs_real_segmented_download_and_verifies_payload() -> N
 
 
 @pytest.mark.parametrize(
-    ("size_bytes", "connections", "latency_ms", "repeats"),
+    ("size_bytes", "connections", "latency_ms", "repeats", "per_connection_mib"),
     [
-        (0, 1, 0, 1),
-        (1024, 0, 0, 1),
-        (1024, 17, 0, 1),
-        (1024, 1, -1, 1),
-        (1024, 1, 0, 0),
+        (0, 1, 0, 1, 0),
+        (1024, 0, 0, 1, 0),
+        (1024, 17, 0, 1, 0),
+        (1024, 1, -1, 1, 0),
+        (1024, 1, 0, 0, 0),
+        (1024, 1, 0, 1, -1),
     ],
 )
 def test_benchmark_rejects_invalid_configuration(
-    size_bytes: int, connections: int, latency_ms: float, repeats: int
+    size_bytes: int,
+    connections: int,
+    latency_ms: float,
+    repeats: int,
+    per_connection_mib: float,
 ) -> None:
     with pytest.raises(ValueError):
-        _module().benchmark_case(size_bytes, connections, latency_ms, repeats)
+        _module().benchmark_case(
+            size_bytes, connections, latency_ms, repeats, per_connection_mib
+        )
