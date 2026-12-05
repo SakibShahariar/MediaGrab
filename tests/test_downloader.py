@@ -1060,3 +1060,73 @@ def test_segmented_download_rejects_changed_representation(tmp_path: Path) -> No
         httpd.shutdown()
         thread.join(timeout=2)
         httpd.server_close()
+
+
+def test_segmented_resume_keeps_saved_layout_when_connection_count_changes(
+    tmp_path: Path,
+) -> None:
+    import hashlib
+    import json
+
+    payload = b"range-resume-" * 80000
+    ranges_seen: list[str] = []
+
+    class ResumeLayoutHandler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            header = self.headers.get("Range", "")
+            ranges_seen.append(header)
+            if not header.startswith("bytes="):
+                self.send_response(200)
+                body = payload
+            else:
+                first, _, last_text = header.removeprefix("bytes=").partition("-")
+                start = int(first)
+                end = min(int(last_text), len(payload) - 1) if last_text else len(payload) - 1
+                body = payload[start:end + 1]
+                self.send_response(206)
+                self.send_header(
+                    "Content-Range", f"bytes {start}-{end}/{len(payload)}"
+                )
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, _format: str, *_args: object) -> None:
+            pass
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), ResumeLayoutHandler)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        url = f"http://127.0.0.1:{httpd.server_port}/large.bin"
+        partial = tmp_path / "large.bin.part"
+        original_chunk_size = 128 * 1024
+        original_ranges = [
+            [offset, min(offset + original_chunk_size, len(payload)) - 1]
+            for offset in range(0, len(payload), original_chunk_size)
+        ]
+        resumed_bytes = 123
+        partial.with_name(f"{partial.name}.seg00000").write_bytes(
+            payload[:resumed_bytes]
+        )
+        partial.with_name(f"{partial.name}.segments.json").write_text(
+            json.dumps({
+                "version": 2,
+                "url_sha256": hashlib.sha256(url.encode()).hexdigest(),
+                "total": len(payload),
+                "etag": None,
+                "last_modified": None,
+                "ranges": original_ranges,
+            }),
+            encoding="utf-8",
+        )
+
+        result = DownloadTask(url, tmp_path, connections=4, chunk_size=8192).run()
+
+        assert result.read_bytes() == payload
+        assert f"bytes={resumed_bytes}-{original_ranges[0][1]}" in ranges_seen
+        assert not list(tmp_path.glob("*.seg*"))
+    finally:
+        httpd.shutdown()
+        thread.join(timeout=2)
+        httpd.server_close()
