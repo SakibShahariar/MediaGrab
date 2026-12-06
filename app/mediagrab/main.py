@@ -3007,16 +3007,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 )
             planned_target = Path(task.destination) / planned_name
         if planned_target.is_file() and not planned_target.is_symlink():
-            if not any(
-                Path(str(item.get("destination", ""))) / str(item.get("filename", "")) == planned_target
-                for item in duplicates
-            ):
-                duplicates.append({
-                    "destination": str(planned_target.parent),
-                    "filename": planned_target.name,
-                    "outcome": "Existing file",
-                })
-        if planned_target.is_file() and not planned_target.is_symlink():
             duplicates = deduplicate_duplicate_entries([*duplicates, {
                 "destination": str(planned_target.parent),
                 "filename": planned_target.name,
