@@ -175,21 +175,6 @@ def format_bytes(value: float) -> str:
     return f"{amount:.1f} GB/s"
 
 
-def _sidebar_hide_icon_name() -> str:
-    """Return a hide-sidebar icon that exists in the active icon theme.
-
-    Some themes (including stock Adwaita builds) ship sidebar-show-symbolic
-    without a sidebar-hide-symbolic counterpart; fall back to the show icon
-    rather than rendering a blank button.
-    """
-    display = Gdk.Display.get_default()
-    if display is not None and Gtk.IconTheme.get_for_display(display).has_icon(
-        "sidebar-hide-symbolic"
-    ):
-        return "sidebar-hide-symbolic"
-    return "sidebar-show-symbolic"
-
-
 def set_accessible_label(widget: Gtk.Widget, label: str) -> None:
     """Expose a concise name to assistive technology for icon-only controls."""
     widget.update_property([Gtk.AccessibleProperty.LABEL], [label])
@@ -701,7 +686,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
 
     def _create_sidebar_toggle(self, location: str) -> Gtk.Button:
         """Create a toggle; only the button on the currently visible page is shown."""
-        button = Gtk.Button.new_from_icon_name(_sidebar_hide_icon_name())
+        button = Gtk.Button.new_from_icon_name("sidebar-show-symbolic")
         button.add_css_class("flat")
         button.connect("clicked", self._toggle_sidebar)
         self._sidebar_toggle_buttons.append(button)
@@ -716,9 +701,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         split = self._split_view
         sidebar_visible = split.get_show_sidebar()
         action = _("Hide sidebar") if sidebar_visible else _("Show sidebar")
-        button.set_icon_name(
-            _sidebar_hide_icon_name() if sidebar_visible else "sidebar-show-symbolic"
-        )
+        # Upstream icon themes ship only sidebar-show-symbolic (there is no
+        # hide counterpart); the label conveys the toggle direction.
+        button.set_icon_name("sidebar-show-symbolic")
         button.set_tooltip_text(action)
         set_accessible_label(button, action)
         sidebar_button = getattr(self, "_sidebar_header_toggle", None)
