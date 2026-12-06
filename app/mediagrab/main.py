@@ -2287,7 +2287,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             "Add a download",
             [
                 ("cancel", "Cancel", None),
-                ("inspect", "Inspect media…", None),
+                ("inspect", "Inspect", None),
                 ("add", "Download", "suggested"),
             ],
             content,
