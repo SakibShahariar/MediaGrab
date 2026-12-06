@@ -319,6 +319,7 @@ class DownloadRow(Adw.ActionRow):
 
     def prepare_retry(self, task: DownloadTask) -> None:
         self.task = task
+        self.error_detail = None
         self.status_label.set_text("Queued")
         self.progress.set_fraction(0)
         self.progress.set_text(None)
