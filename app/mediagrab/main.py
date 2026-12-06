@@ -273,6 +273,13 @@ class DownloadRow(Adw.ActionRow):
         self.cancel_button.add_css_class("flat")
         self.cancel_button.connect("clicked", self._on_cancel)
         self.add_suffix(self.cancel_button)
+        self.set_narrow_layout(window._narrow_layout)
+
+    def set_narrow_layout(self, narrow: bool) -> None:
+        """Reduce secondary row chrome before the queue becomes horizontally cramped."""
+        self.type_chip.set_visible(not narrow)
+        self.status_label.set_width_chars(9 if narrow else 14)
+        self.progress.set_size_request(76 if narrow else 120, -1)
 
     def has_mirror(self) -> bool:
         return self.mirror_index < len(self.mirrors)
@@ -378,8 +385,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self.set_title("MediaGrab")
         self.set_default_size(1100, 720)
         # Session restore can remember a tiny geometry; keep the shell usable.
-        self.set_size_request(760, 520)
+        self.set_size_request(560, 480)
         self._rows: list[DownloadRow] = []
+        self._narrow_layout = False
         self.batches: dict[str, list[DownloadRow]] = {}
         self._next_repeat: str | None = None
         self._completed_count = 0
@@ -413,6 +421,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         split.set_max_sidebar_width(240)
         split.set_sidebar_width_fraction(0.22)
         self._split_view = split
+        split.connect("notify::collapsed", self._on_split_collapsed)
         self.set_content(split)
 
         sidebar_page = Adw.NavigationPage(title="MediaGrab")
@@ -563,6 +572,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self.speed_graph.set_draw_func(self._draw_speed_graph)
         self.speed_graph.set_visible(False)
         footer.append(self.speed_graph)
+        self._set_narrow_layout(split.get_collapsed())
         view.add_bottom_bar(footer)
 
         # Collapse the sidebar on narrower windows instead of squeezing the
@@ -581,6 +591,21 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             if row.status_label.get_text() == "Scheduled" and row.start_at and is_due(row.start_at):
                 self.retry_download(row)
         return True
+
+    def _on_split_collapsed(self, split: Adw.NavigationSplitView, _pspec: object) -> None:
+        self._set_narrow_layout(split.get_collapsed())
+
+    def _set_narrow_layout(self, narrow: bool) -> None:
+        self._narrow_layout = bool(narrow)
+        self.search_entry.set_width_chars(12 if narrow else 22)
+        for row in self._rows:
+            row.set_narrow_layout(narrow)
+        self.speed_graph.set_visible(
+            not narrow and (
+                bool(self._active_downloads)
+                or any(sample > 0 for sample in self.speed_history)
+            )
+        )
 
     def _on_content_margin_changed(self, *_args: object) -> None:
         margin = self.content_margin
@@ -865,7 +890,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         if len(self.speed_history) > 60:
             self.speed_history.pop(0)
         self.speed_graph.set_visible(
-            bool(active) or any(sample > 0 for sample in self.speed_history)
+            not self._narrow_layout
+            and (bool(active) or any(sample > 0 for sample in self.speed_history))
         )
         self.speed_graph.queue_draw()
 
@@ -2038,7 +2064,11 @@ class MediaGrabWindow(Adw.ApplicationWindow):
     ) -> None:
         """Present a complex form as an Adw.Dialog with standard header actions."""
         dialog = Adw.Dialog(title=title)
-        dialog.set_content_width(width)
+        available_width = self.get_width()
+        dialog.set_content_width(
+            min(width, max(360, available_width - 32))
+            if available_width > 0 else width
+        )
         if height is not None:
             dialog.set_content_height(height)
         view = Adw.ToolbarView()
@@ -2789,7 +2819,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             self.set_size_request(320, 240)
             self.set_default_size(520, 400)
         else:
-            self.set_size_request(760, 520)
+            self.set_size_request(560, 480)
             self.set_default_size(1100, 720)
 
     def _toggle_mini_window(self) -> None:
