@@ -2113,31 +2113,38 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         entry.add_suffix(paste_button)
         group.add(entry)
 
+        # Keep the common path focused on the URL. Advanced fields remain
+        # available without making every ordinary download feel like a form.
+        advanced = Adw.ExpanderRow(
+            title="Advanced options",
+            subtitle="Checksum, schedule, mirrors, destination, and speed limit",
+        )
         checksum_entry = Adw.EntryRow(title="Optional checksum")
         set_accessible_label(checksum_entry, "Optional checksum")
-        group.add(checksum_entry)
+        advanced.add_row(checksum_entry)
 
         schedule_entry = Adw.EntryRow(title="Start at (YYYY-MM-DD HH:MM)")
         set_accessible_label(schedule_entry, "Scheduled start time")
-        group.add(schedule_entry)
+        advanced.add_row(schedule_entry)
 
         self.schedule_repeat_row = Adw.ComboRow(
             title="Repeat", model=Gtk.StringList.new(["Once", "Daily", "Weekly"]),
         )
         set_accessible_label(self.schedule_repeat_row, "Repeat schedule")
-        group.add(self.schedule_repeat_row)
+        advanced.add_row(self.schedule_repeat_row)
 
         mirror_entry = Adw.EntryRow(title="Mirror URLs (one per line)")
         set_accessible_label(mirror_entry, "Mirror URLs")
-        group.add(mirror_entry)
+        advanced.add_row(mirror_entry)
 
         destination_entry = Adw.EntryRow(title="Destination folder (optional)")
         set_accessible_label(destination_entry, "Destination folder")
-        group.add(destination_entry)
+        advanced.add_row(destination_entry)
 
         speed_limit_entry = Adw.EntryRow(title="Speed limit KB/s (optional, 0 = default)")
         set_accessible_label(speed_limit_entry, "Per-download speed limit")
-        group.add(speed_limit_entry)
+        advanced.add_row(speed_limit_entry)
+        group.add(advanced)
 
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         content.set_margin_top(12)
