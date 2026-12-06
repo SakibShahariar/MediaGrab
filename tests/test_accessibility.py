@@ -492,6 +492,8 @@ def test_add_url_form_keeps_invalid_input_open_and_has_usable_fields() -> None:
     assert "return False" in response
     assert "entry.grab_focus()" in response
     assert "buffer.get_text(start, end, True)" in response
+    assert "Enter at least one valid HTTP(S) mirror URL." in response
+    assert "speed_limit_kbps < 0" in response
     assert "return self.add_download_url(" in response
 
 
