@@ -330,6 +330,7 @@ class DownloadRow(Adw.ActionRow):
         self.task = task
         self.error_detail = None
         self.remove_after_cancel = False
+        self.delete_after_cancel = False
         self.remove_button.set_sensitive(True)
         self.status_label.set_text("Queued")
         self.progress.set_fraction(0)
@@ -2856,7 +2857,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
 
         original_name = filename_from_url(url)
         if isinstance(task, MediaStreamTask):
-            filename = f"{Path(original_name).stem or 'media'}.mkv"
+            filename = f"{Path(original_name).stem or 'media'}.{'m4a' if audio_only else task.output_format}"
         else:
             filename = original_name
         history = load_history()
@@ -2916,6 +2917,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 return True
             self._show_completed_duplicate_dialog(
                 url, task, duplicates, file_duplicates=file_duplicates,
+                planned_target=planned_target,
                 audio_url=audio_url,
                 subtitle_url=subtitle_url,
                 expected_checksum=expected_checksum,
@@ -2949,6 +2951,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         duplicates: list[dict[str, object]],
         *,
         file_duplicates: list[dict[str, object]],
+        planned_target: Path,
         audio_url: str | None = None,
         subtitle_url: str | None = None,
         expected_checksum: str | None = None,
@@ -2959,10 +2962,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         audio_only: bool = False,
         speed_limit_kbps: int | None = None,
     ) -> None:
-        """Ask before downloading when history points to an unchanged completed file."""
-        # Replacement is offered only for a file whose current size still
-        # matches a completed-file history record. A URL-only history match
-        # must never make an unrelated or changed path replaceable.
+        """Ask before downloading when history or the destination shows a duplicate."""
+        # Only the exact intended destination can be overwritten. Its regular
+        # file identity is captured now and checked again after the new transfer.
         candidate_paths = {
             str(Path(str(entry["destination"])) / str(entry["filename"]))
             for entry in file_duplicates
@@ -3008,7 +3010,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
 
         responses: list[tuple[str, str, str | None]] = [("cancel", "Cancel", None)]
         if replacement_target is not None and replacement_signature is not None:
-            responses.append(("replace", "Replace existing", "destructive"))
+            responses.append(("replace", "Overwrite existing", "destructive"))
         responses.append(("skip", "Skip download", None))
         responses.append(("download", "Keep both (new filename)", "suggested"))
 
