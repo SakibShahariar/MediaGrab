@@ -2242,12 +2242,15 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         mirror_scroller.set_max_content_height(112)
         mirror_scroller.set_child(mirror_entry)
         mirror_scroller.set_hexpand(True)
-        mirror_row = Adw.ActionRow(
-            title="Mirror URLs",
-            subtitle="Optional · one HTTP(S) mirror per line",
+        mirror_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        mirror_label = Gtk.Label(
+            label="Mirror URLs · optional, one HTTP(S) URL per line"
         )
-        mirror_row.set_child(mirror_scroller)
-        advanced.add_row(mirror_row)
+        mirror_label.set_xalign(0)
+        mirror_label.add_css_class("dim-label")
+        mirror_box.append(mirror_label)
+        mirror_box.append(mirror_scroller)
+        advanced.add_row(mirror_box)
 
         destination_entry = Adw.EntryRow(title="Save to folder (optional)")
         set_accessible_label(destination_entry, "Destination folder")
