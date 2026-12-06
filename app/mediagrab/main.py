@@ -2383,10 +2383,12 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             raw_limit = speed_limit_entry.get_text().strip()
             if raw_limit:
                 try:
-                    speed_limit_kbps = max(0, int(raw_limit))
+                    speed_limit_kbps = int(raw_limit)
+                    if speed_limit_kbps < 0:
+                        raise ValueError("negative speed limit")
                 except ValueError:
                     self.toast_overlay.add_toast(
-                        Adw.Toast.new("Speed limit must be a whole number of KB/s.")
+                        Adw.Toast.new("Speed limit must be zero or a positive whole number of KB/s.")
                     )
                     speed_limit_entry.grab_focus()
                     return False
@@ -2398,10 +2400,17 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             buffer = mirror_entry.get_buffer()
             start, end = buffer.get_bounds()
             mirror_text = buffer.get_text(start, end, True)
+        mirrors = parse_mirrors(mirror_text) if mirror_text.strip() else None
+        if mirror_text.strip() and not mirrors:
+            self.toast_overlay.add_toast(
+                Adw.Toast.new("Enter at least one valid HTTP(S) mirror URL.")
+            )
+            mirror_entry.grab_focus()
+            return False
         return self.add_download_url(
             url, expected_checksum=checksum_entry.get_text().strip() or None,
             start_at=start_at,
-            mirrors=parse_mirrors(mirror_text) if mirror_text else None,
+            mirrors=mirrors,
             destination=destination_entry.get_text().strip() or None if destination_entry else None,
             repeat={"Daily": "daily", "Weekly": "weekly"}.get(self.schedule_repeat_row.get_selected_item().get_string()) if start_at else None,
             speed_limit_kbps=speed_limit_kbps,
