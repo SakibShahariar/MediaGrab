@@ -295,7 +295,7 @@ def test_mirror_failover_requires_a_source_failure() -> None:
 def test_queue_adapts_before_the_window_becomes_too_narrow() -> None:
     source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
     assert "self.set_size_request(560, 480)" in source
-    assert 'Adw.BreakpointCondition.parse("max-width: 640px")' in source
+    assert 'Adw.BreakpointCondition.parse("max-width: 760px")' in source
     assert "def set_narrow_layout(self, narrow: bool)" in source
     assert "self.type_chip.set_visible(not narrow)" in source
     assert "self.progress.set_size_request(56 if narrow else 88, -1)" in source

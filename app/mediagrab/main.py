@@ -520,6 +520,13 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         header = Adw.HeaderBar()
         header.set_title_widget(Adw.WindowTitle(title="MediaGrab", subtitle=_("Downloads")))
 
+        sidebar_toggle = Gtk.Button.new_from_icon_name("sidebar-hide-symbolic")
+        sidebar_toggle.set_tooltip_text(_("Hide sidebar"))
+        set_accessible_label(sidebar_toggle, _("Hide sidebar"))
+        sidebar_toggle.add_css_class("flat")
+        sidebar_toggle.connect("clicked", self._toggle_sidebar)
+        header.pack_start(sidebar_toggle)
+
         # One primary action: every secondary action lives in the sidebar.
         add_button = Gtk.Button(label=_("Add URL"))
         add_button.set_icon_name("list-add-symbolic")
@@ -664,7 +671,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
 
         # Collapse the sidebar on narrower windows instead of squeezing the
         # queue into an unreadable column.
-        narrow = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 640px"))
+        narrow = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 760px"))
         narrow.add_setter(self, "content-margin", 8)
         narrow.add_setter(split, "collapsed", True)
         # In collapsed mode show the queue, with a back button to the sidebar;
@@ -678,6 +685,21 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             if row.status_label.get_text() == "Scheduled" and row.start_at and is_due(row.start_at):
                 self.retry_download(row)
         return True
+
+    def _toggle_sidebar(self, _button: Gtk.Button) -> None:
+        """Hide the split sidebar or reveal it in collapsed navigation mode."""
+        split = self._split_view
+        if not split.get_collapsed():
+            split.set_collapsed(True)
+            split.set_show_content(True)
+        else:
+            split.set_show_content(not split.get_show_content())
+
+    def _show_download_content(self, _button: Gtk.Button | None = None) -> None:
+        """Return from the collapsed navigation page to the download queue."""
+        split = self._split_view
+        if split.get_collapsed():
+            split.set_show_content(True)
 
     def _on_split_collapsed(self, split: Adw.NavigationSplitView, _pspec: object) -> None:
         self._set_narrow_layout(split.get_collapsed())
@@ -795,6 +817,12 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         header.set_show_start_title_buttons(False)
         header.set_show_end_title_buttons(False)
         header.set_title_widget(Adw.WindowTitle(title="MediaGrab"))
+        back_button = Gtk.Button.new_from_icon_name("go-previous-symbolic")
+        back_button.set_tooltip_text(_("Back to downloads"))
+        set_accessible_label(back_button, _("Back to downloads"))
+        back_button.add_css_class("flat")
+        back_button.connect("clicked", self._show_download_content)
+        header.pack_start(back_button)
         view.add_top_bar(header)
 
         scroller = Gtk.ScrolledWindow()
@@ -893,6 +921,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             return
         self.active_status = name
         self._apply_category_filter()
+        self._show_download_content()
 
     def _refresh_sidebar_counts(self) -> None:
         status_counts = {"All": len(self._rows), "Active": 0, "Completed": 0, "Failed": 0}
@@ -2018,6 +2047,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         if not button.get_active():
             return
         self.active_category = name
+        self._show_download_content()
         for other_name, other in self.category_buttons.items():
             if other_name != name:
                 other.set_active(False)
