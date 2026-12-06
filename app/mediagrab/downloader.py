@@ -679,9 +679,9 @@ class DownloadTask:
                     etag = saved.get("etag")
                     modified = saved.get("last_modified")
                     if etag and not etag.startswith("W/"):
-                        validator = ("If-Range", etag)
+                        validator = ("ETag", etag)
                     elif modified:
-                        validator = ("If-Range", modified)
+                        validator = ("Last-Modified", modified)
                 else:
                     offset = 0
             except (OSError, ValueError, TypeError):
@@ -718,7 +718,7 @@ class DownloadTask:
                     if offset:
                         headers["Range"] = f"bytes={offset}-"
                         if validator is not None:
-                            headers[validator[0]] = validator[1]
+                            headers["If-Range"] = validator[1]
                     request = urllib.request.Request(self.url, headers=headers)
 
                     with self._open_with_retry(request) as response:
@@ -774,8 +774,7 @@ class DownloadTask:
                             total = range_total
                             if (
                                 validator is not None
-                                and response.headers.get("ETag") != validator[1]
-                                and response.headers.get("Last-Modified") != validator[1]
+                                and response.headers.get(validator[0]) != validator[1]
                             ):
                                 raise DownloadError(
                                     "Server representation validator changed during resume"
@@ -798,7 +797,7 @@ class DownloadTask:
                                 )
                                 os.replace(metadata_tmp, metadata)
                                 if etag and not etag.startswith("W/"):
-                                    validator = ("If-Range", etag)
+                                    validator = ("ETag", etag)
                                 elif last_modified:
                                     validator = ("If-Range", last_modified)
                             except OSError:
