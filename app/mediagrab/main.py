@@ -699,7 +699,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
 
     def _update_sidebar_toggle(self, button: Gtk.Button) -> None:
         split = self._split_view
-        sidebar_visible = not split.get_collapsed() or split.get_show_sidebar()
+        sidebar_visible = split.get_show_sidebar()
         action = _("Hide sidebar") if sidebar_visible else _("Show sidebar")
         button.set_icon_name(
             "sidebar-hide-symbolic" if sidebar_visible else "sidebar-show-symbolic"

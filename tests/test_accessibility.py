@@ -591,6 +591,8 @@ def test_sidebar_toggle_is_available_from_both_pages_and_toggles_both_directions
     assert '"sidebar-hide-symbolic" if sidebar_visible else "sidebar-show-symbolic"' in source
     assert 'split.connect("notify::show-sidebar", self._on_sidebar_visibility_changed)' in source
     assert 'sidebar_button.set_visible(sidebar_visible)' in source
+    assert "sidebar_visible = split.get_show_sidebar()" in source
+    assert "sidebar_visible = not split.get_collapsed() or split.get_show_sidebar()" not in source
     assert 'content_button.set_visible(not sidebar_visible)' in source
     assert 'self._sidebar_header_toggle = button' in source
     assert 'self._content_header_toggle = button' in source
