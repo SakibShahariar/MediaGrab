@@ -409,7 +409,7 @@ class DownloadTask:
                         output.flush()
                         os.fsync(output.fileno())
                     if received != end - start + 1:
-                        raise DownloadSourceError("Incomplete ranged chunk")
+                        raise ConnectionError("Incomplete ranged chunk")
                 return
             except DownloadPaused:
                 errors.append(DownloadPaused("Download paused"))
@@ -423,7 +423,7 @@ class DownloadTask:
                 # just delays a failure that cannot recover on its own.
                 retryable = exc.code in {408, 425, 429, 500, 502, 503, 504}
                 if not retryable or attempt == 2 or self._cancel.is_set() or self._pause.is_set():
-                    errors.append(DownloadSourceError(f"HTTP error {exc.code}: {exc.reason}"))
+                    errors.append(exc)
                     return
 
                 delay = self._retry_after_seconds(exc, attempt)
@@ -440,7 +440,7 @@ class DownloadTask:
                         exc,
                         (ConnectionError, TimeoutError, urllib.error.URLError, http.client.HTTPException),
                     ):
-                        errors.append(DownloadSourceError(f"Network error: {exc}"))
+                        errors.append(exc)
                     else:
                         errors.append(exc)
                     return
@@ -639,7 +639,15 @@ class DownloadTask:
             self._set_state("failed")
             error = errors[0]
             message = f"Segmented download failed: {error}"
-            if all(isinstance(item, DownloadSourceError) for item in errors):
+            source_failures = (
+                DownloadSourceError,
+                urllib.error.HTTPError,
+                urllib.error.URLError,
+                http.client.HTTPException,
+                ConnectionError,
+                TimeoutError,
+            )
+            if all(isinstance(item, source_failures) for item in errors):
                 raise DownloadSourceError(message) from error
             raise DownloadError(message) from error
 
