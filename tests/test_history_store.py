@@ -128,3 +128,36 @@ def test_history_preserves_media_metadata(tmp_path: Path) -> None:
     stored = load_history(path)[0]
     assert stored["metadata"]["width"] == 1280
     assert stored["metadata"]["duration_seconds"] == 42.0
+
+
+
+def test_history_persists_transfer_duration_and_average_speed(tmp_path: Path) -> None:
+    path = tmp_path / "history.json"
+    append_history({
+        **_entry(),
+        "duration_seconds": 125.75,
+        "average_speed_bps": 987654.3,
+    }, path)
+    restored = load_history(path)
+    assert restored[0]["duration_seconds"] == 125.75
+    assert restored[0]["average_speed_bps"] == 987654.3
+
+
+def test_legacy_history_records_have_unavailable_timing(tmp_path: Path) -> None:
+    path = tmp_path / "history.json"
+    path.write_text(json.dumps([_entry()]), encoding="utf-8")
+    restored = load_history(path)
+    assert restored[0]["duration_seconds"] is None
+    assert restored[0]["average_speed_bps"] is None
+
+
+@pytest.mark.parametrize("field,value", [
+    ("duration_seconds", -1),
+    ("duration_seconds", float("nan")),
+    ("average_speed_bps", -1),
+    ("average_speed_bps", float("inf")),
+    ("duration_seconds", True),
+])
+def test_history_rejects_invalid_timing_values(tmp_path: Path, field: str, value: object) -> None:
+    with pytest.raises(ValueError, match=field):
+        append_history({**_entry(), field: value}, tmp_path / "history.json")

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import tempfile
 from datetime import datetime, timezone
@@ -42,6 +43,12 @@ def load_history(path: str | Path | None = None) -> list[dict[str, Any]]:
         size = item.get("size")
         if size is not None and (isinstance(size, bool) or not isinstance(size, int) or size < 0):
             continue
+        duration = item.get("duration_seconds")
+        average_speed = item.get("average_speed_bps")
+        if duration is not None and (isinstance(duration, bool) or not isinstance(duration, (int, float)) or not math.isfinite(duration) or duration < 0):
+            duration = None
+        if average_speed is not None and (isinstance(average_speed, bool) or not isinstance(average_speed, (int, float)) or not math.isfinite(average_speed) or average_speed < 0):
+            average_speed = None
         entries.append({
             "source_url": item["source_url"],
             "filename": item["filename"],
@@ -49,6 +56,8 @@ def load_history(path: str | Path | None = None) -> list[dict[str, Any]]:
             "size": size,
             "outcome": item["outcome"],
             "timestamp": item["timestamp"],
+            "duration_seconds": duration,
+            "average_speed_bps": average_speed,
             "category": item.get("category") if isinstance(item.get("category"), str) else "Uncategorized",
             "checksum_status": (
                 item.get("checksum_status")
@@ -67,6 +76,11 @@ def append_history(entry: dict[str, Any], path: str | Path | None = None) -> Non
     size = entry.get("size")
     if size is not None and (isinstance(size, bool) or not isinstance(size, int) or size < 0):
         raise ValueError("History size must be a non-negative integer or null")
+    duration = entry.get("duration_seconds")
+    average_speed = entry.get("average_speed_bps")
+    for field, value in (("duration_seconds", duration), ("average_speed_bps", average_speed)):
+        if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0):
+            raise ValueError(f"{field} must be a finite non-negative number or null")
     checksum_status = entry.get("checksum_status", "not-requested")
     if checksum_status not in _CHECKSUM_STATES:
         raise ValueError("checksum_status must be not-requested, passed, failed, or incomplete")
@@ -77,6 +91,8 @@ def append_history(entry: dict[str, Any], path: str | Path | None = None) -> Non
         "size": size,
         "outcome": entry["outcome"],
         "timestamp": entry["timestamp"],
+        "duration_seconds": duration,
+        "average_speed_bps": average_speed,
         "category": entry.get("category", "Uncategorized") if isinstance(entry.get("category", "Uncategorized"), str) else "Uncategorized",
         "checksum_status": checksum_status,
         **({"metadata": entry["metadata"]} if isinstance(entry.get("metadata"), dict) else {}),
@@ -116,6 +132,8 @@ def make_history_entry(
     *, source_url: str, filename: str, destination: str, size: int | None,
     outcome: str, checksum_status: str = "not-requested", category: str = "Uncategorized",
     metadata: dict[str, Any] | None = None,
+    duration_seconds: float | None = None,
+    average_speed_bps: float | None = None,
 ) -> dict[str, Any]:
     """Create a timestamped record without retaining transfer credentials."""
     return {
@@ -125,6 +143,8 @@ def make_history_entry(
         "size": size,
         "outcome": outcome,
         "timestamp": datetime.now(timezone.utc).isoformat(),
+        "duration_seconds": duration_seconds,
+        "average_speed_bps": average_speed_bps,
         "category": category,
         "checksum_status": checksum_status,
         **({"metadata": metadata} if metadata else {}),
@@ -142,6 +162,12 @@ def save_history(entries: list[dict[str, Any]], path: str | Path | None = None) 
         size = item.get("size")
         if size is not None and (isinstance(size, bool) or not isinstance(size, int) or size < 0):
             continue
+        duration = item.get("duration_seconds")
+        average_speed = item.get("average_speed_bps")
+        if duration is not None and (isinstance(duration, bool) or not isinstance(duration, (int, float)) or not math.isfinite(duration) or duration < 0):
+            duration = None
+        if average_speed is not None and (isinstance(average_speed, bool) or not isinstance(average_speed, (int, float)) or not math.isfinite(average_speed) or average_speed < 0):
+            average_speed = None
         checksum_status = item.get("checksum_status", "not-requested")
         if checksum_status not in _CHECKSUM_STATES:
             checksum_status = "not-requested"
@@ -152,6 +178,8 @@ def save_history(entries: list[dict[str, Any]], path: str | Path | None = None) 
             "size": size,
             "outcome": item["outcome"],
             "timestamp": item["timestamp"],
+            "duration_seconds": duration,
+            "average_speed_bps": average_speed,
             "category": item.get("category") if isinstance(item.get("category"), str) else "Uncategorized",
             "checksum_status": checksum_status,
             **({"metadata": item["metadata"]} if isinstance(item.get("metadata"), dict) else {}),

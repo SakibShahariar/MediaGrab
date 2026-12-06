@@ -556,3 +556,23 @@ def test_detail_and_settings_windows_use_adwaita_navigation_patterns() -> None:
     assert "history_window = Adw.Window(" in source
     assert "view = Adw.ToolbarView()" in source
 
+
+
+
+def test_download_rows_constrain_long_filenames_and_overflow() -> None:
+    source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
+    row = source.split("class DownloadRow(", 1)[1].split("class MediaGrabWindow(", 1)[0]
+    assert "self.set_title_lines(1)" in row
+    assert "self.set_hexpand(True)" in row
+    assert "self.set_halign(Gtk.Align.FILL)" in row
+    assert "self.progress.set_size_request(56 if narrow else 88, -1)" in row
+    assert "scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)" in source
+
+
+def test_download_timing_is_live_and_persisted_to_history() -> None:
+    source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
+    assert "GLib.timeout_add_seconds(1, self._refresh_elapsed)" in source
+    assert "row.start_timing()" in source
+    assert "duration_seconds=row.elapsed_seconds" in source
+    assert '"Total time", format_elapsed(row.elapsed_seconds)' in source
+    assert 'duration = format_elapsed(item.get("duration_seconds"))' in source

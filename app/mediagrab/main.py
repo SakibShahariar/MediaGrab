@@ -7,6 +7,7 @@ import json
 import os
 import sys
 import threading
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlparse
@@ -179,6 +180,20 @@ def set_accessible_label(widget: Gtk.Widget, label: str) -> None:
     widget.update_property([Gtk.AccessibleProperty.LABEL], [label])
 
 
+def format_elapsed(seconds: float | None) -> str:
+    """Format elapsed transfer time for queue and history metadata."""
+    if seconds is None or not isinstance(seconds, (int, float)) or seconds < 0:
+        return "Unavailable"
+    total = int(seconds)
+    hours, remainder = divmod(total, 3600)
+    minutes, secs = divmod(remainder, 60)
+    if hours:
+        return f"{hours}h {minutes:02d}m {secs:02d}s"
+    if minutes:
+        return f"{minutes}m {secs:02d}s"
+    return f"{secs}s"
+
+
 def format_size(value: int) -> str:
     amount = float(value)
     for unit in ("B", "KB", "MB", "GB", "TB"):
@@ -205,9 +220,18 @@ class DownloadRow(Adw.ActionRow):
         self.mirror_index = 0
         self.resume_urls: list[str] = []
         self.speed_limit_kbps = speed_limit_kbps
+        self.started_at_monotonic: float | None = None
+        self._elapsed_source_id = 0
+        self.elapsed_seconds = 0.0
+        self.transferred_bytes = 0
         self.category = category or categorize_url(url, is_stream_task=not isinstance(task, DownloadTask))
         self.file_type = file_type_label(url)
         super().__init__(title=title, subtitle=self.file_type)
+        self.set_title_lines(1)
+        self.set_subtitle_lines(2)
+        self.set_hexpand(True)
+        self.set_halign(Gtk.Align.FILL)
+        self._progress_text = self.file_type
         self.window = window
         self.url = url
         self.audio_url = audio_url
@@ -243,7 +267,7 @@ class DownloadRow(Adw.ActionRow):
         self.progress = Gtk.ProgressBar()
         set_accessible_label(self.progress, "Download progress")
         self.progress.set_valign(Gtk.Align.CENTER)
-        self.progress.set_size_request(120, -1)
+        self.progress.set_size_request(88, -1)
         self.add_suffix(self.progress)
 
         self.retry_button = Gtk.Button.new_from_icon_name("view-refresh-symbolic")
@@ -296,8 +320,34 @@ class DownloadRow(Adw.ActionRow):
     def set_narrow_layout(self, narrow: bool) -> None:
         """Reduce secondary row chrome before the queue becomes horizontally cramped."""
         self.type_chip.set_visible(not narrow)
-        self.status_label.set_width_chars(9 if narrow else 14)
-        self.progress.set_size_request(76 if narrow else 120, -1)
+        self.status_label.set_width_chars(6 if narrow else 10)
+        self.progress.set_size_request(56 if narrow else 88, -1)
+
+    def start_timing(self) -> None:
+        """Start (or resume refreshing) the row's cumulative elapsed timer."""
+        if self.started_at_monotonic is None:
+            self.started_at_monotonic = time.monotonic()
+        if not self._elapsed_source_id:
+            self._elapsed_source_id = GLib.timeout_add_seconds(1, self._refresh_elapsed)
+        self._refresh_elapsed()
+
+    def _elapsed_now(self) -> float:
+        if self.started_at_monotonic is None:
+            return self.elapsed_seconds
+        return max(self.elapsed_seconds, time.monotonic() - self.started_at_monotonic)
+
+    def _refresh_elapsed(self) -> bool:
+        self.elapsed_seconds = self._elapsed_now()
+        if self.is_active:
+            suffix = f"Elapsed {format_elapsed(self.elapsed_seconds)}"
+            self.set_subtitle(f"{self._progress_text} · {suffix}" if self._progress_text else suffix)
+        return bool(self.is_active)
+
+    def stop_timing(self) -> None:
+        self.elapsed_seconds = self._elapsed_now()
+        if self._elapsed_source_id:
+            GLib.source_remove(self._elapsed_source_id)
+            self._elapsed_source_id = 0
 
     def has_mirror(self) -> bool:
         return self.mirror_index < len(self.mirrors)
@@ -355,6 +405,7 @@ class DownloadRow(Adw.ActionRow):
         self.window.pause_download(self)
 
     def update_progress(self, progress: DownloadProgress) -> None:
+        self.transferred_bytes = max(self.transferred_bytes, progress.received)
         if progress.total and progress.total > 0:
             self.progress.set_fraction(min(progress.received / progress.total, 1.0))
             size_text = f"{format_size(progress.received)} / {format_size(progress.total)}"
@@ -375,9 +426,12 @@ class DownloadRow(Adw.ActionRow):
             self.status_label.set_text(format_bytes(progress.bytes_per_second))
             self.speed_bps = progress.bytes_per_second
         self.window._update_summary()
-        self.set_subtitle(f"{self.file_type} · {size_text}")
+        self._progress_text = f"{self.file_type} · {size_text}"
+        self.elapsed_seconds = self._elapsed_now()
+        self.set_subtitle(f"{self._progress_text} · Elapsed {format_elapsed(self.elapsed_seconds)}")
 
     def finish(self, state: str, message: str | None = None) -> None:
+        self.stop_timing()
         self.speed_bps = 0.0
         self.error_detail = message if state == "Failed" and message else None
         self.window._update_summary()
@@ -398,9 +452,11 @@ class DownloadRow(Adw.ActionRow):
                 "Inspect stream choices" if not isinstance(self.task, DownloadTask) else "Download detected media"
             )
         if state == "Failed" and message:
-            self.set_subtitle(message)
+            self.set_subtitle(f"{message} · Elapsed {format_elapsed(self.elapsed_seconds)}")
         elif state in {"Cancelled", "Interrupted", "Paused"}:
-            self.set_subtitle("Partial data may remain in Downloads")
+            self.set_subtitle(f"Partial data may remain in Downloads · Elapsed {format_elapsed(self.elapsed_seconds)}")
+        elif state == "Completed":
+            self.set_subtitle(f"{self.file_type} · Completed in {format_elapsed(self.elapsed_seconds)}")
 
 
 class MediaGrabWindow(Adw.ApplicationWindow):
@@ -556,6 +612,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
 
         scroller = Gtk.ScrolledWindow()
         scroller.set_vexpand(True)
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         scroller.set_child(self.list_box)
         content.append(scroller)
 
@@ -986,6 +1043,11 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             ("Category", row.category),
             ("Status", row.status_label.get_text()),
             ("Speed", format_bytes(row.speed_bps)),
+            ("Total time", format_elapsed(row.elapsed_seconds)),
+            ("Average speed", format_bytes(
+                row.transferred_bytes / row.elapsed_seconds
+                if row.elapsed_seconds > 0 else 0
+            )),
         ]
         if row.error_detail:
             fields.append(("Failure reason", row.error_detail))
@@ -1195,11 +1257,18 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             )
             list_box.set_placeholder(placeholder)
             for item in history:
+                duration = format_elapsed(item.get("duration_seconds"))
+                average = item.get("average_speed_bps")
+                timing = f" · {duration}"
+                if isinstance(average, (int, float)) and average >= 0:
+                    timing += f" · Avg {format_bytes(average)}"
                 subtitle = (
-                    f'{item["outcome"]} · {item["timestamp"]} · '
+                    f'{item["outcome"]}{timing} · {item["timestamp"]} · '
                     f'{item["source_url"]} · {item["destination"]}'
                 )
                 row = Adw.ActionRow(title=item["filename"], subtitle=subtitle)
+                row.set_title_lines(1)
+                row.set_subtitle_lines(3)
                 rows.append((row, item))
                 if item["outcome"] == "Completed":
                     target = Path(item["destination"]) / item["filename"]
@@ -3197,6 +3266,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 continue
             self._active_downloads.add(row)
             row.is_active = True
+            row.start_timing()
             row.status_label.set_text("Starting…")
             threading.Thread(
                 target=self._run_download,
@@ -3397,6 +3467,12 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     checksum_status=checksum_status,
                     category=("HLS/DASH stream" if isinstance(row.task, MediaStreamTask) else "Direct download"),
                     metadata=row.metadata or None,
+                    duration_seconds=row.elapsed_seconds,
+                    average_speed_bps=(
+                        round((size if size is not None else row.transferred_bytes) / row.elapsed_seconds, 3)
+                        if row.elapsed_seconds > 0 and (size is not None or row.transferred_bytes > 0)
+                        else None
+                    ),
                 ))
             except (OSError, ValueError) as exc:
                 _LOG.warning("Could not persist download history: %s", exc)
