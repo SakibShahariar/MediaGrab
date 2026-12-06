@@ -799,7 +799,7 @@ class DownloadTask:
                                 if etag and not etag.startswith("W/"):
                                     validator = ("ETag", etag)
                                 elif last_modified:
-                                    validator = ("If-Range", last_modified)
+                                    validator = ("Last-Modified", last_modified)
                             except OSError:
                                 try:
                                     metadata_tmp.unlink(missing_ok=True)
