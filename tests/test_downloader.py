@@ -12,7 +12,12 @@ from pathlib import Path
 
 import pytest
 
-from mediagrab.downloader import DownloadError, DownloadSourceError, DownloadTask, filename_from_url
+from mediagrab.downloader import (
+    DownloadError,
+    DownloadSourceError,
+    DownloadTask,
+    filename_from_url,
+)
 
 
 PAYLOAD = b"MediaGrab test payload\\n" * 4096
