@@ -2978,19 +2978,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             filename = f"{Path(original_name).stem or 'media'}.{'m4a' if audio_only else task.output_format}"
         else:
             filename = original_name
-        history = load_history()
-        file_duplicates = find_completed_file_duplicates(
-            filename, history, expected_checksum=expected_checksum
-        )
-        duplicates = list(file_duplicates)
-        for entry in find_completed_url_duplicates(redact_url(url), history):
-            if entry not in duplicates:
-                duplicates.append(entry)
-
-        duplicates = deduplicate_duplicate_entries(duplicates)
-
-        # An existing destination is a duplicate even without a MediaGrab
-        # history record, so users can explicitly choose to overwrite it.
+        # Resolve the actual output path before consulting history. If the
+        # destination already exists, that concrete file is sufficient to
+        # prompt; history cannot add useful information about this same target.
         if isinstance(task, MediaStreamTask):
             planned_stem = Path(getattr(task, "filename", None) or original_name).stem or "media"
             planned_extension = "m4a" if audio_only else task.output_format
@@ -3006,6 +2996,23 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     else task_filename
                 )
             planned_target = Path(task.destination) / planned_name
+        if planned_target.is_file() and not planned_target.is_symlink():
+            duplicates = [{
+                "destination": str(planned_target.parent),
+                "filename": planned_target.name,
+                "outcome": "Existing file",
+            }]
+            file_duplicates = []
+        else:
+            history = load_history()
+            file_duplicates = find_completed_file_duplicates(
+                filename, history, expected_checksum=expected_checksum
+            )
+            duplicates = list(file_duplicates)
+            for entry in find_completed_url_duplicates(redact_url(url), history):
+                if entry not in duplicates:
+                    duplicates.append(entry)
+            duplicates = deduplicate_duplicate_entries(duplicates)
         if planned_target.is_file() and not planned_target.is_symlink():
             duplicates = deduplicate_duplicate_entries([*duplicates, {
                 "destination": str(planned_target.parent),
