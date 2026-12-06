@@ -523,7 +523,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         header = Adw.HeaderBar()
         header.set_title_widget(Adw.WindowTitle(title="MediaGrab", subtitle=_("Downloads")))
 
-        sidebar_toggle = self._create_sidebar_toggle()
+        sidebar_toggle = self._create_sidebar_toggle("content")
         header.pack_start(sidebar_toggle)
 
         # One primary action: every secondary action lives in the sidebar.
@@ -684,12 +684,16 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 self.retry_download(row)
         return True
 
-    def _create_sidebar_toggle(self) -> Gtk.Button:
-        """Create the same sidebar toggle in both navigation pages."""
+    def _create_sidebar_toggle(self, location: str) -> Gtk.Button:
+        """Create a toggle; only the button on the currently visible page is shown."""
         button = Gtk.Button.new_from_icon_name("sidebar-hide-symbolic")
         button.add_css_class("flat")
         button.connect("clicked", self._toggle_sidebar)
         self._sidebar_toggle_buttons.append(button)
+        if location == "sidebar":
+            self._sidebar_header_toggle = button
+        else:
+            self._content_header_toggle = button
         self._update_sidebar_toggle(button)
         return button
 
@@ -702,6 +706,11 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         )
         button.set_tooltip_text(action)
         set_accessible_label(button, action)
+        sidebar_button = getattr(self, "_sidebar_header_toggle", None)
+        content_button = getattr(self, "_content_header_toggle", None)
+        if sidebar_button is not None and content_button is not None:
+            sidebar_button.set_visible(sidebar_visible)
+            content_button.set_visible(not sidebar_visible)
 
     def _on_sidebar_visibility_changed(self, *_args: object) -> None:
         for button in self._sidebar_toggle_buttons:
@@ -828,7 +837,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         header.set_show_start_title_buttons(False)
         header.set_show_end_title_buttons(False)
         header.set_title_widget(Adw.WindowTitle(title="MediaGrab"))
-        sidebar_toggle = self._create_sidebar_toggle()
+        sidebar_toggle = self._create_sidebar_toggle("sidebar")
         header.pack_start(sidebar_toggle)
         view.add_top_bar(header)
 

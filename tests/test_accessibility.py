@@ -584,11 +584,16 @@ def test_download_timing_is_live_and_persisted_to_history() -> None:
 def test_sidebar_toggle_is_available_from_both_pages_and_toggles_both_directions() -> None:
     source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
     assert "self._sidebar_toggle_buttons: list[Gtk.Button] = []" in source
-    assert source.count("sidebar_toggle = self._create_sidebar_toggle()") == 2
+    assert 'sidebar_toggle = self._create_sidebar_toggle("content")' in source
+    assert 'sidebar_toggle = self._create_sidebar_toggle("sidebar")' in source
     assert 'button.connect("clicked", self._toggle_sidebar)' in source
     assert 'split.set_show_sidebar(not split.get_show_sidebar())' in source
     assert '"sidebar-hide-symbolic" if sidebar_visible else "sidebar-show-symbolic"' in source
     assert 'split.connect("notify::show-sidebar", self._on_sidebar_visibility_changed)' in source
+    assert 'sidebar_button.set_visible(sidebar_visible)' in source
+    assert 'content_button.set_visible(not sidebar_visible)' in source
+    assert 'self._sidebar_header_toggle = button' in source
+    assert 'self._content_header_toggle = button' in source
     assert "Adw.OverlaySplitView()" in source
     assert "Adw.NavigationSplitView()" not in source
     assert "def _show_download_content(" not in source
