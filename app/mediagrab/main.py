@@ -17,7 +17,15 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
-from mediagrab.downloader import DownloadError, DownloadPaused, DownloadProgress, DownloadSourceError, DownloadTask, filename_from_url, safe_output_filename
+from mediagrab.downloader import (
+    DownloadError,
+    DownloadPaused,
+    DownloadProgress,
+    DownloadSourceError,
+    DownloadTask,
+    filename_from_url,
+    safe_output_filename,
+)
 from mediagrab.formatting import file_type_chip, file_type_label, format_eta, format_queue_summary, media_title_from_url
 from mediagrab.media_inspector import ManifestInspection, inspect_manifest, format_dash_representation_label
 from mediagrab.metadata import extract_thumbnail, probe_media
