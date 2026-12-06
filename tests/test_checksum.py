@@ -6,7 +6,7 @@ import hashlib
 import pytest
 
 from mediagrab.checksum import ChecksumMismatchError, parse_expected_checksum, verify_file
-from mediagrab.downloader import DownloadError, DownloadTask
+from mediagrab.downloader import DownloadError, DownloadSourceError, DownloadTask
 
 
 def test_parse_supported_checksum_algorithms() -> None:
@@ -80,9 +80,10 @@ def test_checksum_mismatch_never_creates_completed_file(tmp_path, monkeypatch) -
         expected_checksum="sha256:" + "0" * 64,
     )
 
-    with pytest.raises(DownloadError, match="Checksum verification failed.*SHA256 checksum mismatch"):
+    with pytest.raises(DownloadError, match="Checksum verification failed.*SHA256 checksum mismatch") as error:
         task.run()
 
+    assert not isinstance(error.value, DownloadSourceError)
     assert not (tmp_path / "payload.bin").exists()
     assert (tmp_path / "payload.bin.part").read_bytes() == payload
     assert task.state == "failed"
