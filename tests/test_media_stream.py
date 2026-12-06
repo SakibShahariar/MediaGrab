@@ -361,4 +361,4 @@ def test_stream_factory_passes_proxy_and_ffmpeg_uses_it(
     assert command.count("-http_proxy") == 2
     assert command[command.index("-http_proxy") + 1] == proxy
     audio_input = command.index("https://cdn.example/audio.m3u8")
-    assert command[audio_input - 3] == "-i"
+    assert command[audio_input - 1] == "-i"
