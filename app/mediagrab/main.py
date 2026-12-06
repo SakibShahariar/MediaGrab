@@ -17,7 +17,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
-from mediagrab.downloader import DownloadError, DownloadPaused, DownloadProgress, DownloadTask, filename_from_url, safe_output_filename
+from mediagrab.downloader import DownloadError, DownloadPaused, DownloadProgress, DownloadSourceError, DownloadTask, filename_from_url, safe_output_filename
 from mediagrab.formatting import file_type_chip, file_type_label, format_eta, format_queue_summary, media_title_from_url
 from mediagrab.media_inspector import ManifestInspection, inspect_manifest, format_dash_representation_label
 from mediagrab.metadata import extract_thumbnail, probe_media
@@ -2979,6 +2979,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         except DownloadPaused as exc:
             log_event(_LOG, "download_paused", url=row.url)
             GLib.idle_add(self._download_finished, row, "Paused", str(exc))
+        except DownloadSourceError as exc:
+            log_event(_LOG, "download_source_failed", level=40, url=row.url, error=str(exc))
+            GLib.idle_add(self._download_finished, row, "Failed", str(exc), True)
         except DownloadError as exc:
             state = "Cancelled" if task.state == "cancelled" else "Failed"
             log_event(_LOG, "download_failed" if state == "Failed" else "download_cancelled", level=40 if state == "Failed" else 20, url=row.url, error=str(exc))
@@ -3022,8 +3025,10 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 )
         application.send_notification(f"mediagrab-download-{id(row)}", notification)
 
-    def _download_finished(self, row: DownloadRow, state: str, detail: str) -> bool:
-        if state == "Failed" and row.has_mirror():
+    def _download_finished(
+        self, row: DownloadRow, state: str, detail: str, source_failure: bool = False
+    ) -> bool:
+        if state == "Failed" and source_failure and row.has_mirror():
             mirror = row.use_next_mirror()
             log_event(_LOG, "mirror_failover", url=mirror, attempt=row.mirror_index)
             self.toast_overlay.add_toast(Adw.Toast.new(
