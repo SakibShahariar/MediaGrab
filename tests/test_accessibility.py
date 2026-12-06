@@ -92,7 +92,7 @@ def test_queue_has_category_filter_bar() -> None:
 def test_scheduling_ui_and_persistence_are_wired() -> None:
     from pathlib import Path
     source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
-    assert 'title="Start at (YYYY-MM-DD HH:MM)"' in source
+    assert 'title="Start at · YYYY-MM-DD HH:MM"' in source
     assert "GLib.timeout_add_seconds(1, self._check_scheduled)" in source
     assert 'row.finish("Scheduled")' in source
     assert '"Scheduled"' in source
@@ -111,7 +111,7 @@ def test_connection_setting_is_wired() -> None:
 def test_mirror_failover_is_wired() -> None:
     from pathlib import Path
     source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
-    assert 'title="Mirror URLs (one per line)"' in source
+    assert 'label="Mirror URLs · optional, one HTTP(S) URL per line"' in source
     assert "def use_next_mirror" in source
     assert 'log_event(_LOG, "mirror_failover"' in source
     assert '**({"mirrors": row.mirrors}' in source
@@ -160,7 +160,7 @@ def test_custom_shortcuts_ui_is_wired() -> None:
 def test_per_download_destination_is_wired() -> None:
     from pathlib import Path
     source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
-    assert 'title="Destination folder (optional)"' in source
+    assert 'title="Save to folder"' in source
     assert 'destination=destination_entry.get_text().strip() or None' in source
     assert '"destination": row.destination_override' in source
     assert 'row.destination_override or self.download_directory' in source
@@ -268,7 +268,7 @@ def test_add_download_keeps_optional_fields_collapsed_by_default() -> None:
         "advanced.add_row(checksum_entry)",
         "advanced.add_row(schedule_entry)",
         "advanced.add_row(self.schedule_repeat_row)",
-        "advanced.add_row(mirror_entry)",
+        "advanced.add_row(mirror_box)",
         "advanced.add_row(destination_entry)",
         "advanced.add_row(speed_limit_entry)",
     ):
@@ -279,7 +279,7 @@ def test_mirror_failover_requires_a_source_failure() -> None:
     source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
     assert "except DownloadSourceError as exc:" in source
     assert "GLib.idle_add(self._download_finished, row, \"Failed\", str(exc), True)" in source
-    assert "state == \"Failed\" and source_failure and row.has_mirror()" in source
+    assert "not row.remove_after_cancel and row.has_mirror()" in source
 
 
 def test_queue_adapts_before_the_window_becomes_too_narrow() -> None:
@@ -291,7 +291,7 @@ def test_queue_adapts_before_the_window_becomes_too_narrow() -> None:
     assert "self.progress.set_size_request(76 if narrow else 120, -1)" in source
     assert source.index("self.speed_graph.set_draw_func") < source.index('split.connect("notify::collapsed"')
     assert "dialog.set_content_width(" in source
-    assert "min(width, max(360, available_width - 32))" in source
+    assert "min(width, max(280, available_width - 32))" in source
     assert "min(760, max(320, available_width - 32))" in source
     assert "min(660, max(320, available_width - 32))" in source
 
@@ -449,7 +449,7 @@ def test_per_download_speed_limit_is_wired() -> None:
     source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
     for expression in (
         "def _effective_rate_limit",
-        'title="Speed limit KB/s (optional, 0 = default)"',
+        'title="Speed limit (KB/s, 0 = default)"',
         "max_bytes_per_second=_effective_rate_limit(speed_limit_kbps)",
         "max_bytes_per_second=_effective_rate_limit(row.speed_limit_kbps)",
         '"speed_limit_kbps": row.speed_limit_kbps',
