@@ -576,3 +576,15 @@ def test_download_timing_is_live_and_persisted_to_history() -> None:
     assert "duration_seconds=row.elapsed_seconds" in source
     assert '"Total time", format_elapsed(row.elapsed_seconds)' in source
     assert 'duration = format_elapsed(item.get("duration_seconds"))' in source
+
+
+
+def test_sidebar_toggle_is_available_from_both_pages_and_toggles_both_directions() -> None:
+    source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
+    assert "self._sidebar_toggle_buttons: list[Gtk.Button] = []" in source
+    assert source.count("sidebar_toggle = self._create_sidebar_toggle()") == 2
+    assert 'button.connect("clicked", self._toggle_sidebar)' in source
+    assert 'split.set_show_content(not split.get_show_content())' in source
+    assert '"sidebar-hide-symbolic" if sidebar_visible else "sidebar-show-symbolic"' in source
+    assert 'split.connect("notify::show-content", self._on_sidebar_visibility_changed)' in source
+    assert "def _show_download_content(" not in source

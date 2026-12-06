@@ -500,11 +500,14 @@ class MediaGrabWindow(Adw.ApplicationWindow):
 
         # A persistent library/category sidebar plus a content sheet, matching
         # the layout used by modern download managers (Prism, Motrix, FDM).
+        self._sidebar_toggle_buttons: list[Gtk.Button] = []
         split = Adw.NavigationSplitView()
         split.set_min_sidebar_width(200)
         split.set_max_sidebar_width(240)
         split.set_sidebar_width_fraction(0.22)
         self._split_view = split
+        split.connect("notify::collapsed", self._on_sidebar_visibility_changed)
+        split.connect("notify::show-content", self._on_sidebar_visibility_changed)
         self.set_content(split)
 
         sidebar_page = Adw.NavigationPage(title="MediaGrab")
@@ -520,11 +523,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         header = Adw.HeaderBar()
         header.set_title_widget(Adw.WindowTitle(title="MediaGrab", subtitle=_("Downloads")))
 
-        sidebar_toggle = Gtk.Button.new_from_icon_name("sidebar-hide-symbolic")
-        sidebar_toggle.set_tooltip_text(_("Hide sidebar"))
-        set_accessible_label(sidebar_toggle, _("Hide sidebar"))
-        sidebar_toggle.add_css_class("flat")
-        sidebar_toggle.connect("clicked", self._toggle_sidebar)
+        sidebar_toggle = self._create_sidebar_toggle()
         header.pack_start(sidebar_toggle)
 
         # One primary action: every secondary action lives in the sidebar.
@@ -686,20 +685,37 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 self.retry_download(row)
         return True
 
+    def _create_sidebar_toggle(self) -> Gtk.Button:
+        """Create the same sidebar toggle in both navigation pages."""
+        button = Gtk.Button.new_from_icon_name("sidebar-hide-symbolic")
+        button.add_css_class("flat")
+        button.connect("clicked", self._toggle_sidebar)
+        self._sidebar_toggle_buttons.append(button)
+        self._update_sidebar_toggle(button)
+        return button
+
+    def _update_sidebar_toggle(self, button: Gtk.Button) -> None:
+        split = self._split_view
+        sidebar_visible = not split.get_collapsed() or not split.get_show_content()
+        action = _("Hide sidebar") if sidebar_visible else _("Show sidebar")
+        button.set_icon_name(
+            "sidebar-hide-symbolic" if sidebar_visible else "sidebar-show-symbolic"
+        )
+        button.set_tooltip_text(action)
+        set_accessible_label(button, action)
+
+    def _on_sidebar_visibility_changed(self, *_args: object) -> None:
+        for button in self._sidebar_toggle_buttons:
+            self._update_sidebar_toggle(button)
+
     def _toggle_sidebar(self, _button: Gtk.Button) -> None:
-        """Hide the split sidebar or reveal it in collapsed navigation mode."""
+        """Toggle sidebar visibility from either the content or sidebar header."""
         split = self._split_view
         if not split.get_collapsed():
             split.set_collapsed(True)
             split.set_show_content(True)
         else:
             split.set_show_content(not split.get_show_content())
-
-    def _show_download_content(self, _button: Gtk.Button | None = None) -> None:
-        """Return from the collapsed navigation page to the download queue."""
-        split = self._split_view
-        if split.get_collapsed():
-            split.set_show_content(True)
 
     def _on_split_collapsed(self, split: Adw.NavigationSplitView, _pspec: object) -> None:
         self._set_narrow_layout(split.get_collapsed())
@@ -817,12 +833,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         header.set_show_start_title_buttons(False)
         header.set_show_end_title_buttons(False)
         header.set_title_widget(Adw.WindowTitle(title="MediaGrab"))
-        back_button = Gtk.Button.new_from_icon_name("go-previous-symbolic")
-        back_button.set_tooltip_text(_("Back to downloads"))
-        set_accessible_label(back_button, _("Back to downloads"))
-        back_button.add_css_class("flat")
-        back_button.connect("clicked", self._show_download_content)
-        header.pack_start(back_button)
+        sidebar_toggle = self._create_sidebar_toggle()
+        header.pack_start(sidebar_toggle)
         view.add_top_bar(header)
 
         scroller = Gtk.ScrolledWindow()
