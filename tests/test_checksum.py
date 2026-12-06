@@ -6,7 +6,11 @@ import hashlib
 import pytest
 
 from mediagrab.checksum import ChecksumMismatchError, parse_expected_checksum, verify_file
-from mediagrab.downloader import DownloadError, DownloadSourceError, DownloadTask
+from mediagrab.downloader import (
+    DownloadError,
+    DownloadSourceError,
+    DownloadTask,
+)
 
 
 def test_parse_supported_checksum_algorithms() -> None:
