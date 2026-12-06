@@ -3013,12 +3013,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 if entry not in duplicates:
                     duplicates.append(entry)
             duplicates = deduplicate_duplicate_entries(duplicates)
-        if planned_target.is_file() and not planned_target.is_symlink():
-            duplicates = deduplicate_duplicate_entries([*duplicates, {
-                "destination": str(planned_target.parent),
-                "filename": planned_target.name,
-                "outcome": "Existing file",
-            }])
         if duplicates:
             remembered_action = load_remembered_duplicate_action()
             if remembered_action == "skip":
