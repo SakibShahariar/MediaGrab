@@ -1053,7 +1053,12 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         history_window = Adw.Window(
             title="Download history", transient_for=self, modal=True
         )
-        history_window.set_default_size(760, 520)
+        available_width = self.get_width()
+        history_window.set_default_size(
+            min(760, max(320, available_width - 32))
+            if available_width > 0 else 760,
+            520,
+        )
         view = Adw.ToolbarView()
         history_window.set_content(view)
 
@@ -1284,7 +1289,12 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             title="Settings and diagnostics", transient_for=self, modal=True
         )
         window.set_transient_for(self)
-        window.set_default_size(660, 640)
+        available_width = self.get_width()
+        window.set_default_size(
+            min(660, max(320, available_width - 32))
+            if available_width > 0 else 660,
+            640,
+        )
         page = Adw.PreferencesPage()
         window.set_content(page)
 
