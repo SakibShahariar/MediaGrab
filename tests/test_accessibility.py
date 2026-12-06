@@ -252,6 +252,13 @@ def test_quick_actions_toolbar_is_wired() -> None:
     assert "def retry_failed_downloads" in source
 
 
+def test_mirror_failover_requires_a_source_failure() -> None:
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert "except DownloadSourceError as exc:" in source
+    assert "GLib.idle_add(self._download_finished, row, \"Failed\", str(exc), True)" in source
+    assert "state == \"Failed\" and source_failure and row.has_mirror()" in source
+
+
 def test_queue_adapts_before_the_window_becomes_too_narrow() -> None:
     source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
     assert "self.set_size_request(560, 480)" in source
