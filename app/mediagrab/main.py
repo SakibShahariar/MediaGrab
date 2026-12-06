@@ -33,7 +33,7 @@ from mediagrab.capture import MediaKind, HLSVariant, classify_media
 from mediagrab.categories import CATEGORIES, categorize_url
 from mediagrab.task_factory import create_download_task
 from mediagrab.queue_store import load_queue, save_queue
-from mediagrab.history_store import append_history, make_history_entry, load_history, clear_history
+from mediagrab.history_store import append_history, make_history_entry, load_history, save_history, clear_history
 from mediagrab.history_filter import matches_history_entry, load_history_filter_preferences, save_history_filter_preferences
 from mediagrab.duplicate_detection import (
     has_pending_duplicate,
@@ -221,6 +221,7 @@ class DownloadRow(Adw.ActionRow):
         self.output_path: Path | None = None
         self.error_detail: str | None = None
         self.remove_after_cancel = False
+        self.delete_after_cancel = False
         self.is_active = False
         self.speed_bps = 0.0
         self._source_url = redact_url(url)
@@ -285,11 +286,8 @@ class DownloadRow(Adw.ActionRow):
         self.add_suffix(self.cancel_button)
 
         self.remove_button = Gtk.Button.new_from_icon_name("user-trash-symbolic")
-        self.remove_button.set_tooltip_text("Remove this item from the queue; downloaded files are kept")
-        set_accessible_label(
-            self.remove_button,
-            "Remove this item from the queue without deleting downloaded files",
-        )
+        self.remove_button.set_tooltip_text("Choose whether to remove this item or delete its local data")
+        set_accessible_label(self.remove_button, "Choose how to remove this download")
         self.remove_button.add_css_class("flat")
         self.remove_button.connect("clicked", self._on_remove)
         self.add_suffix(self.remove_button)
@@ -350,7 +348,7 @@ class DownloadRow(Adw.ActionRow):
         self.window.cancel_download(self)
 
     def _on_remove(self, _button: Gtk.Button) -> None:
-        self.window.remove_download(self)
+        self.window.show_remove_options(self)
 
     def _on_pause(self, _button: Gtk.Button) -> None:
         self.window.pause_download(self)
@@ -1062,10 +1060,10 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         content.set_margin_end(12)
         content.append(group)
         content.append(connections_group)
-        dialog = Adw.Dialog(title="Download details")
-        dialog.set_content_width(520)
-        dialog.set_child(content)
-        dialog.present(self)
+        self._present_form_dialog(
+            "Download details", [("close", "Close", None)], content,
+            lambda _response, _dialog: None, width=640, height=680,
+        )
 
     def _on_history_clicked(self, _button: Gtk.Button | None) -> None:
         history_window = Adw.Window(
@@ -1314,7 +1312,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             640,
         )
         page = Adw.PreferencesPage()
-        window.set_content(page)
+        window.add(page)
 
         downloads = Adw.PreferencesGroup(
             title="Downloads",
@@ -1980,10 +1978,37 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self.visible_limit = QUEUE_PAGE_SIZE
         self._update_row_visibility()
 
-    def remove_download(self, row: DownloadRow) -> None:
-        """Remove one queue row without touching any completed output file."""
+    def show_remove_options(self, row: DownloadRow) -> None:
+        """Offer queue-only removal or removal with local-file cleanup."""
+        completed = row.status_label.get_text() == "Completed"
+        delete_label = "Delete downloaded file" if completed else "Delete partial data"
+        body = (
+            "The completed file will be permanently deleted from disk."
+            if completed else
+            "Any resumable partial data for this download will be permanently deleted."
+        )
+        dialog = Adw.AlertDialog(heading="Remove download?", body=body)
+        dialog.add_response("cancel", "Cancel")
+        dialog.add_response("remove", "Remove from queue")
+        dialog.add_response("delete", delete_label)
+        dialog.set_default_response("cancel")
+        dialog.set_close_response("cancel")
+        dialog.set_response_appearance("delete", Adw.ResponseAppearance.DESTRUCTIVE)
+
+        def on_response(_dialog: Adw.AlertDialog, response: str) -> None:
+            if response == "remove":
+                self.remove_download(row)
+            elif response == "delete":
+                self.remove_download(row, delete_files=True)
+
+        dialog.connect("response", on_response)
+        dialog.present(self)
+
+    def remove_download(self, row: DownloadRow, *, delete_files: bool = False) -> None:
+        """Remove one queue row, optionally deleting completed or partial data."""
         if row not in self._rows:
             return
+        row.delete_after_cancel = delete_files
         if row in self._active_downloads:
             if row.remove_after_cancel:
                 return
@@ -1992,17 +2017,63 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             row.cancel_button.set_sensitive(False)
             row.status_label.set_text("Cancelling…")
             row.task.cancel()
-            self.toast_overlay.add_toast(
-                Adw.Toast.new("Stopping the download before removing it…")
-            )
+            self.toast_overlay.add_toast(Adw.Toast.new(
+                "Stopping the download before removing it…"
+            ))
             return
         if row in self._pending_downloads:
             self._pending_downloads.remove(row)
-        self._remove_queue_row(row)
+        self._remove_queue_row(row, delete_files=delete_files)
 
-    def _remove_queue_row(self, row: DownloadRow) -> None:
+    def _delete_row_files(self, row: DownloadRow) -> str:
+        if row.output_path is not None:
+            target = row.output_path
+            if target.is_symlink():
+                raise OSError("The completed output is a symbolic link; it was not deleted.")
+            if target.exists():
+                if not target.is_file():
+                    raise OSError("The completed output is not a regular file; it was not deleted.")
+                target.unlink()
+            try:
+                target_key = target.absolute()
+                save_history([
+                    entry for entry in load_history()
+                    if (Path(str(entry["destination"])) / str(entry["filename"])).absolute() != target_key
+                ])
+            except (OSError, ValueError) as exc:
+                self.toast_overlay.add_toast(Adw.Toast.new(
+                    f"File deleted, but its history record could not be updated: {exc}"
+                ))
+            return "Downloaded file deleted."
+
+        partial = getattr(row.task, "partial_path", None)
+        removed = 0
+        if isinstance(partial, Path):
+            candidates = [
+                partial,
+                partial.with_name(partial.name + ".json"),
+                partial.with_name(partial.name + ".segments.json"),
+                *partial.parent.glob(partial.name + ".seg*"),
+            ]
+            for candidate in candidates:
+                if candidate.is_symlink():
+                    continue
+                if candidate.is_file():
+                    candidate.unlink()
+                    removed += 1
+        return "Partial download data deleted." if removed else "No partial data remained."
+
+    def _remove_queue_row(self, row: DownloadRow, *, delete_files: bool = False) -> None:
         if row not in self._rows:
             return
+        file_message = None
+        if delete_files:
+            try:
+                file_message = self._delete_row_files(row)
+            except OSError as exc:
+                row.delete_after_cancel = False
+                self.toast_overlay.add_toast(Adw.Toast.new(f"Could not delete local data: {exc}"))
+                return
         if row.status_label.get_text() == "Completed":
             self._completed_count = max(0, self._completed_count - 1)
         self._rows.remove(row)
@@ -2010,9 +2081,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self._update_count()
         self._update_batch_label()
         self._persist_queue()
-        self.toast_overlay.add_toast(
-            Adw.Toast.new("Item removed from the queue. Downloaded files were kept.")
-        )
+        message = file_message or "Item removed from the queue. Local files were kept."
+        self.toast_overlay.add_toast(Adw.Toast.new(message))
 
     def _on_clear_completed(self, _button: Gtk.Button) -> None:
         # Partition once instead of repeatedly calling list.remove(), which
@@ -2198,17 +2268,20 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         entry.set_input_purpose(Gtk.InputPurpose.URL)
         entry.set_activates_default(True)
         entry.set_hexpand(True)
+        entry.set_width_chars(30)
         set_accessible_label(entry, "Download URL")
-        url_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        url_box.set_margin_top(8)
-        url_box.set_margin_bottom(8)
-        url_box.append(entry)
+        url_row = Adw.ActionRow(
+            title="Download URL",
+            subtitle="Paste a direct file URL or an HLS/DASH manifest",
+        )
+        url_row.add_suffix(entry)
+        url_row.set_activatable_widget(entry)
         paste_button = Gtk.Button(label="Paste", valign=Gtk.Align.CENTER)
         paste_button.set_tooltip_text("Paste a URL from the clipboard")
         paste_button.add_css_class("flat")
         paste_button.connect("clicked", self._on_paste_clipboard, entry)
-        url_box.append(paste_button)
-        group.add(url_box)
+        url_row.add_suffix(paste_button)
+        group.add(url_row)
 
         # Keep the common path focused on the URL. Advanced fields remain
         # available without making every ordinary download feel like a form.
@@ -2292,6 +2365,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             ],
             content,
             on_response,
+            width=640,
+            height=620,
         )
 
     def _on_add_destination_browse(
@@ -2792,6 +2867,34 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         for entry in find_completed_url_duplicates(redact_url(url), history):
             if entry not in duplicates:
                 duplicates.append(entry)
+
+        # An existing destination is a duplicate even without a MediaGrab
+        # history record, so users can explicitly choose to overwrite it.
+        if isinstance(task, MediaStreamTask):
+            planned_stem = Path(getattr(task, "filename", None) or original_name).stem or "media"
+            planned_extension = "m4a" if audio_only else task.output_format
+            planned_target = Path(task.destination) / f"{planned_stem}.{planned_extension}"
+        else:
+            planned_name = filename_from_url(url)
+            task_filename = getattr(task, "filename", None)
+            if task_filename:
+                suffix = Path(planned_name).suffix
+                planned_name = (
+                    task_filename + suffix
+                    if suffix and not task_filename.lower().endswith(suffix.lower())
+                    else task_filename
+                )
+            planned_target = Path(task.destination) / planned_name
+        if planned_target.is_file() and not planned_target.is_symlink():
+            if not any(
+                Path(str(item.get("destination", ""))) / str(item.get("filename", "")) == planned_target
+                for item in duplicates
+            ):
+                duplicates.append({
+                    "destination": str(planned_target.parent),
+                    "filename": planned_target.name,
+                    "outcome": "Existing file",
+                })
         if duplicates:
             remembered_action = load_remembered_duplicate_action()
             if remembered_action == "skip":
@@ -2864,7 +2967,11 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             str(Path(str(entry["destination"])) / str(entry["filename"]))
             for entry in file_duplicates
         }
-        replacement_target = next(iter(candidate_paths)) if len(candidate_paths) == 1 else None
+        replacement_target = (
+            str(planned_target)
+            if planned_target.is_file() and not planned_target.is_symlink()
+            else next(iter(candidate_paths)) if len(candidate_paths) == 1 else None
+        )
         replacement_signature = (
             capture_replace_signature(replacement_target)
             if replacement_target is not None else None
@@ -2921,6 +3028,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     start_at=start_at,
                     mirrors=mirrors,
                     destination=destination,
+                    audio_only=audio_only,
+                    speed_limit_kbps=speed_limit_kbps,
                 )
             elif response == "replace" and replacement_target and replacement_signature:
                 self._queue_new_download(
@@ -2934,6 +3043,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     start_at=start_at,
                     mirrors=mirrors,
                     destination=destination,
+                    audio_only=audio_only,
+                    speed_limit_kbps=speed_limit_kbps,
                 )
             elif response == "skip":
                 if remember_choice.get_active():
@@ -2944,7 +3055,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 self.toast_overlay.add_toast(Adw.Toast.new("Duplicate download skipped."))
 
         self._present_form_dialog(
-            "Possible duplicate download", responses, content, response_cb, width=760, height=560
+            "Possible duplicate download", responses, content, response_cb,
+            width=760, height=600,
         )
 
     def _queue_new_download(
@@ -3308,7 +3420,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             except ValueError:
                 row.repeat = None
         if row.remove_after_cancel:
-            self._remove_queue_row(row)
+            self._remove_queue_row(row, delete_files=row.delete_after_cancel)
         else:
             self._persist_queue()
         self._start_next_downloads()
