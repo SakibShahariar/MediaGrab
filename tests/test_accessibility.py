@@ -252,6 +252,17 @@ def test_quick_actions_toolbar_is_wired() -> None:
     assert "def retry_failed_downloads" in source
 
 
+def test_queue_adapts_before_the_window_becomes_too_narrow() -> None:
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert "self.set_size_request(560, 480)" in source
+    assert 'Adw.BreakpointCondition.parse("max-width: 640px")' in source
+    assert "def set_narrow_layout(self, narrow: bool)" in source
+    assert "self.type_chip.set_visible(not narrow)" in source
+    assert "self.progress.set_size_request(76 if narrow else 120, -1)" in source
+    assert "dialog.set_content_width(" in source
+    assert "min(width, max(360, available_width - 32))" in source
+
+
 def test_main_window_uses_library_sidebar() -> None:
     source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
     assert "Adw.NavigationSplitView()" in source
