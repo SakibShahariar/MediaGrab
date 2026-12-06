@@ -421,7 +421,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         split.set_max_sidebar_width(240)
         split.set_sidebar_width_fraction(0.22)
         self._split_view = split
-        split.connect("notify::collapsed", self._on_split_collapsed)
         self.set_content(split)
 
         sidebar_page = Adw.NavigationPage(title="MediaGrab")
@@ -572,6 +571,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self.speed_graph.set_draw_func(self._draw_speed_graph)
         self.speed_graph.set_visible(False)
         footer.append(self.speed_graph)
+        # Connect after the responsive controls exist; mini-window mode is
+        # applied earlier during construction.
+        split.connect("notify::collapsed", self._on_split_collapsed)
         self._set_narrow_layout(split.get_collapsed())
         view.add_bottom_bar(footer)
 
