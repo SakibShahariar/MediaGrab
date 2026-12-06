@@ -2214,13 +2214,13 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         # available without making every ordinary download feel like a form.
         advanced = Adw.ExpanderRow(
             title="Advanced options",
-            subtitle="Checksum, schedule, mirrors, destination, and speed limit",
+            subtitle="Scheduling, mirrors, checksum, and destination controls",
         )
-        checksum_entry = Adw.EntryRow(title="Optional checksum")
+        checksum_entry = Adw.EntryRow(title="Checksum (optional)")
         set_accessible_label(checksum_entry, "Optional checksum")
         advanced.add_row(checksum_entry)
 
-        schedule_entry = Adw.EntryRow(title="Start at (YYYY-MM-DD HH:MM)")
+        schedule_entry = Adw.EntryRow(title="Start at · YYYY-MM-DD HH:MM")
         set_accessible_label(schedule_entry, "Scheduled start time")
         advanced.add_row(schedule_entry)
 
@@ -2252,8 +2252,17 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         mirror_box.append(mirror_scroller)
         advanced.add_row(mirror_box)
 
-        destination_entry = Adw.EntryRow(title="Save to folder (optional)")
+        destination_entry = Adw.EntryRow(title="Save to folder")
         set_accessible_label(destination_entry, "Destination folder")
+        browse_button = Gtk.Button.new_from_icon_name("folder-open-symbolic")
+        browse_button.set_tooltip_text("Browse for a destination folder")
+        set_accessible_label(browse_button, "Browse for a destination folder")
+        browse_button.add_css_class("flat")
+        browse_button.set_valign(Gtk.Align.CENTER)
+        browse_button.connect(
+            "clicked", self._on_add_destination_browse, destination_entry
+        )
+        destination_entry.add_suffix(browse_button)
         advanced.add_row(destination_entry)
 
         speed_limit_entry = Adw.EntryRow(title="Speed limit (KB/s, 0 = default)")
@@ -2284,6 +2293,40 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             content,
             on_response,
         )
+
+    def _on_add_destination_browse(
+        self, _button: Gtk.Button, entry: Adw.EntryRow
+    ) -> None:
+        chooser = Gtk.FileChooserNative.new(
+            "Choose destination folder",
+            self,
+            Gtk.FileChooserAction.SELECT_FOLDER,
+            "Select",
+            "Cancel",
+        )
+        current = entry.get_text().strip() or str(self.download_directory)
+        try:
+            chooser.set_current_folder(Gio.File.new_for_path(current))
+        except (GLib.Error, TypeError):
+            pass
+
+        def selected(dialog: Gtk.FileChooserNative, response: int) -> None:
+            try:
+                if response != Gtk.ResponseType.ACCEPT:
+                    return
+                chosen = dialog.get_file()
+                path = chosen.get_path() if chosen is not None else None
+                if path:
+                    entry.set_text(path)
+                else:
+                    self.toast_overlay.add_toast(
+                        Adw.Toast.new("Could not read the selected destination folder.")
+                    )
+            finally:
+                dialog.destroy()
+
+        chooser.connect("response", selected)
+        chooser.show()
 
     def _on_paste_clipboard(self, _button: Gtk.Button, entry: Gtk.Entry) -> None:
         """Read clipboard text only after the user explicitly presses Paste."""
