@@ -31,6 +31,42 @@ def has_pending_duplicate(url: str, entries: Iterable[tuple[str, str]]) -> bool:
     )
 
 
+
+def deduplicate_duplicate_entries(
+    entries: Iterable[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Keep one history signal per saved path, regardless of repeated records.
+
+    Entries without a usable destination are retained once by their identifying
+    metadata; they must not cause repeated rows in the duplicate prompt.
+    """
+    unique: list[dict[str, Any]] = []
+    seen: set[tuple[str, ...]] = set()
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        filename = entry.get("filename")
+        destination = entry.get("destination")
+        if isinstance(filename, str) and filename and isinstance(destination, str) and destination:
+            try:
+                path_key = os.path.normcase(str((Path(destination).expanduser() / filename).resolve(strict=False)))
+                key = ("path", path_key)
+            except (OSError, RuntimeError):
+                key = ("entry", str(destination), filename, str(entry.get("source_url", "")))
+        else:
+            key = (
+                "entry",
+                str(entry.get("source_url", "")),
+                str(filename or ""),
+                str(destination or ""),
+                str(entry.get("outcome", "")),
+            )
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(entry)
+    return unique
+
 def find_completed_file_duplicates(
     filename: str,
     history: Iterable[dict[str, Any]],
@@ -71,7 +107,7 @@ def find_completed_file_duplicates(
             matches.append(entry)
         except (OSError, ValueError):
             continue
-    return matches
+    return deduplicate_duplicate_entries(matches)
 
 
 _REPLACEMENT_SIGNATURE_FIELDS = ("device", "inode", "size", "mtime_ns")
@@ -169,10 +205,10 @@ def find_completed_url_duplicates(
     """Find completed history entries for the same already-redacted source URL."""
     if not isinstance(redacted_source_url, str) or not redacted_source_url:
         return []
-    return [
+    return deduplicate_duplicate_entries(
         entry
         for entry in history
         if isinstance(entry, dict)
         and entry.get("outcome") == "Completed"
         and entry.get("source_url") == redacted_source_url
-    ]
+    )
