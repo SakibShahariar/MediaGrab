@@ -735,6 +735,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         """Build the library/category sidebar used for main-page navigation."""
         view = Adw.ToolbarView()
         header = Adw.HeaderBar()
+        header.set_title_widget(Adw.WindowTitle(title=title))
         header.set_show_start_title_buttons(False)
         header.set_show_end_title_buttons(False)
         header.set_title_widget(Adw.WindowTitle(title="MediaGrab"))
