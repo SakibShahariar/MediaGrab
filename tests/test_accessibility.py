@@ -503,3 +503,42 @@ def test_add_url_destination_picker_only_sets_the_form_field() -> None:
     assert "Gtk.FileChooserAction.SELECT_FOLDER" in block
     assert "entry.set_text(path)" in block
     assert "self.download_directory =" not in block
+
+def test_queue_remove_offers_keep_or_delete_options() -> None:
+    from pathlib import Path
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert "def show_remove_options(self, row: DownloadRow)" in source
+    assert 'dialog.add_response("remove", "Remove from queue")' in source
+    assert 'dialog.add_response("delete", delete_label)' in source
+    assert '"Delete downloaded file" if completed else "Delete partial data"' in source
+    assert "delete_files=row.delete_after_cancel" in source
+    assert "def _delete_row_files(self, row: DownloadRow)" in source
+
+
+def test_add_url_dialog_uses_adwaita_rows_and_usable_size() -> None:
+    from pathlib import Path
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert 'url_row = Adw.ActionRow(' in source
+    assert 'title="Download URL"' in source
+    assert "url_row.add_suffix(entry)" in source
+    assert "width=640" in source
+    assert "height=620" in source
+
+
+def test_existing_destination_can_be_safely_overwritten() -> None:
+    from pathlib import Path
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert "planned_target = Path(task.destination) / planned_name" in source
+    assert "planned_target.is_file() and not planned_target.is_symlink()" in source
+    assert 'responses.append(("replace", "Overwrite existing", "destructive"))' in source
+    assert "capture_replace_signature(replacement_target)" in source
+
+
+def test_detail_and_settings_windows_use_adwaita_navigation_patterns() -> None:
+    from pathlib import Path
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert '"Download details", [("close", "Close", None)]' in source
+    assert "window.add(page)" in source
+    assert "history_window = Adw.Window(" in source
+    assert "view = Adw.ToolbarView()" in source
+
