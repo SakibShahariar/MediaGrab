@@ -2259,30 +2259,23 @@ class MediaGrabWindow(Adw.ApplicationWindow):
 
     def _on_add_clicked(self, _button: Gtk.Button | None) -> None:
         group = Adw.PreferencesGroup(
+            title="Download",
             description=(
+                "Enter a direct file URL or an HLS/DASH manifest. "
                 f"Files are saved to {self.download_directory}. "
                 "HLS/DASH downloads require FFmpeg."
-            )
+            ),
         )
-        entry = Gtk.Entry()
-        entry.set_placeholder_text("https://example.com/file.mp4")
+        entry = Adw.EntryRow(title="Download URL")
         entry.set_input_purpose(Gtk.InputPurpose.URL)
-        entry.set_activates_default(True)
         entry.set_hexpand(True)
-        entry.set_width_chars(30)
         set_accessible_label(entry, "Download URL")
-        url_row = Adw.ActionRow(
-            title="Download URL",
-            subtitle="Paste a direct file URL or an HLS/DASH manifest",
-        )
-        url_row.add_suffix(entry)
-        url_row.set_activatable_widget(entry)
         paste_button = Gtk.Button(label="Paste", valign=Gtk.Align.CENTER)
         paste_button.set_tooltip_text("Paste a URL from the clipboard")
         paste_button.add_css_class("flat")
         paste_button.connect("clicked", self._on_paste_clipboard, entry)
-        url_row.add_suffix(paste_button)
-        group.add(url_row)
+        entry.add_suffix(paste_button)
+        group.add(entry)
 
         # Keep the common path focused on the URL. Advanced fields remain
         # available without making every ordinary download feel like a form.
@@ -2404,13 +2397,13 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         chooser.connect("response", selected)
         chooser.show()
 
-    def _on_paste_clipboard(self, _button: Gtk.Button, entry: Gtk.Entry) -> None:
+    def _on_paste_clipboard(self, _button: Gtk.Button, entry: Adw.EntryRow) -> None:
         """Read clipboard text only after the user explicitly presses Paste."""
         clipboard = self.get_display().get_clipboard()
         clipboard.read_text_async(None, self._on_clipboard_text_read, entry)
 
     def _on_clipboard_text_read(
-        self, clipboard: object, result: object, entry: Gtk.Entry
+        self, clipboard: object, result: object, entry: Adw.EntryRow
     ) -> None:
         try:
             value = clipboard.read_text_finish(result)  # type: ignore[attr-defined]
@@ -2428,7 +2421,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self.toast_overlay.add_toast(Adw.Toast.new("URL pasted. Review it before adding the download."))
 
     def _on_add_response(
-        self, response: str, entry: Gtk.Entry, checksum_entry: Adw.EntryRow,
+        self, response: str, entry: Adw.EntryRow, checksum_entry: Adw.EntryRow,
         schedule_entry: Adw.EntryRow | None = None,
         mirror_entry: Gtk.TextView | None = None,
         destination_entry: Adw.EntryRow | None = None,
