@@ -59,6 +59,58 @@ def test_finds_completed_file_when_name_and_recorded_size_match(tmp_path: Path) 
     assert find_completed_file_duplicates("video.mkv", [entry]) == [entry]
 
 
+
+def test_deduplicates_history_records_for_the_same_saved_path(tmp_path: Path) -> None:
+    from mediagrab.duplicate_detection import deduplicate_duplicate_entries
+
+    target = tmp_path / "video.mkv"
+    target.write_bytes(b"saved media")
+    first = {
+        "filename": "video.mkv",
+        "destination": str(tmp_path),
+        "size": len(b"saved media"),
+        "outcome": "Completed",
+        "source_url": "https://example.test/first",
+    }
+    repeated = {**first, "source_url": "https://example.test/second"}
+    other = {
+        **first,
+        "destination": str(tmp_path / "other"),
+        "source_url": "https://example.test/third",
+    }
+
+    assert deduplicate_duplicate_entries([first, repeated, first]) == [first]
+    assert len(deduplicate_duplicate_entries([first, repeated, other])) == 2
+
+
+def test_file_duplicate_lookup_returns_each_path_once(tmp_path: Path) -> None:
+    target = tmp_path / "video.mkv"
+    target.write_bytes(b"saved media")
+    first = {
+        "filename": "video.mkv",
+        "destination": str(tmp_path),
+        "size": len(b"saved media"),
+        "outcome": "Completed",
+    }
+    repeated = {**first, "source_url": "https://example.test/another-record"}
+
+    assert find_completed_file_duplicates("video.mkv", [first, repeated]) == [first]
+
+
+def test_url_duplicate_lookup_collapses_repeated_path_records(tmp_path: Path) -> None:
+    from mediagrab.duplicate_detection import find_completed_url_duplicates
+
+    first = {
+        "source_url": "https://example.test/video.mp4?…",
+        "outcome": "Completed",
+        "filename": "video.mp4",
+        "destination": str(tmp_path),
+    }
+    repeated = {**first, "size": 123}
+
+    assert find_completed_url_duplicates(first["source_url"], [first, repeated]) == [first]
+
+
 def test_ignores_missing_changed_incomplete_and_different_named_files(tmp_path: Path) -> None:
     target = tmp_path / "video.mkv"
     target.write_bytes(b"changed media")
