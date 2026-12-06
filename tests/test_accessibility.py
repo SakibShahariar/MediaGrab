@@ -483,9 +483,9 @@ def test_add_url_form_keeps_invalid_input_open_and_has_usable_fields() -> None:
     add_form = source[source.index("    def _on_add_clicked("):source.index("    def inspect_media_url(")]
     response = source[source.index("    def _on_add_response("):source.index("    def inspect_media_url(")]
     assert "if should_close is not False:" in dialog
-    assert "entry = Gtk.Entry()" in add_form
-    assert 'entry.set_placeholder_text("https://example.com/file.mp4")' in add_form
+    assert 'entry = Adw.EntryRow(title="Download URL")' in add_form
     assert "entry.set_input_purpose(Gtk.InputPurpose.URL)" in add_form
+    assert "entry.add_suffix(paste_button)" in add_form
     assert "mirror_entry = Gtk.TextView()" in add_form
     assert "mirror_scroller = Gtk.ScrolledWindow()" in add_form
     assert "self._on_add_destination_browse" in add_form
