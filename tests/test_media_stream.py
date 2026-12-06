@@ -335,9 +335,12 @@ def test_audio_only_command_uses_selected_audio_track() -> None:
 
 
 
-def test_stream_factory_passes_proxy_and_ffmpeg_uses_it(tmp_path: Path) -> None:
+def test_stream_factory_passes_proxy_and_ffmpeg_uses_it(
+    tmp_path: Path, monkeypatch
+) -> None:
     from mediagrab.task_factory import create_download_task
 
+    monkeypatch.setattr("mediagrab.media_stream.shutil.which", lambda _name: "/fake/ffmpeg")
     proxy = "http://proxy.example:8080"
     task = create_download_task(
         "https://cdn.example/master.m3u8",
