@@ -281,6 +281,7 @@ def test_queue_adapts_before_the_window_becomes_too_narrow() -> None:
     assert "def set_narrow_layout(self, narrow: bool)" in source
     assert "self.type_chip.set_visible(not narrow)" in source
     assert "self.progress.set_size_request(76 if narrow else 120, -1)" in source
+    assert source.index("self.speed_graph.set_draw_func") < source.index('split.connect("notify::collapsed"')
     assert "dialog.set_content_width(" in source
     assert "min(width, max(360, available_width - 32))" in source
 
