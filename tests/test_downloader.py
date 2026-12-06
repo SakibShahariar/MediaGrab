@@ -1945,3 +1945,57 @@ def test_mirror_can_resume_partial_from_previous_source(tmp_path: Path) -> None:
         httpd.shutdown()
         thread.join(timeout=2)
         httpd.server_close()
+
+
+
+def test_resume_uses_last_modified_as_exact_validator(tmp_path: Path) -> None:
+    import hashlib
+    import json
+
+    payload = b"last-modified-resume-" * 10000
+    url = "https://origin.example.test/payload.bin"
+    partial = tmp_path / "payload.bin.part"
+    partial.write_bytes(payload[:4096])
+    partial.with_name(partial.name + ".json").write_text(
+        json.dumps({
+            "url_sha256": hashlib.sha256(url.encode()).hexdigest(),
+            "etag": 'W/"weak-v1"',
+            "last_modified": "Sun, 06 Dec 2026 00:00:00 GMT",
+        }),
+        encoding="utf-8",
+    )
+
+    class LastModifiedHandler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            assert self.headers.get("Range") == "bytes=4096-"
+            assert self.headers.get("If-Range") == "Sun, 06 Dec 2026 00:00:00 GMT"
+            start = 4096
+            body = payload[start:]
+            self.send_response(206)
+            self.send_header("Content-Range", f"bytes {start}-{len(payload) - 1}/{len(payload)}")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("ETag", 'W/"weak-v1"')
+            self.send_header("Last-Modified", "Sun, 06 Dec 2026 00:00:00 GMT")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, _format: str, *_args: object) -> None:
+            pass
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), LastModifiedHandler)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        task = DownloadTask(
+            f"http://127.0.0.1:{httpd.server_port}/payload.bin",
+            tmp_path,
+            resume_urls=(url,),
+        )
+        result = task.run()
+
+        assert result.read_bytes() == payload
+        assert task.state == "completed"
+    finally:
+        httpd.shutdown()
+        thread.join(timeout=2)
+        httpd.server_close()
