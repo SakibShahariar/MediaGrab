@@ -1275,7 +1275,7 @@ def test_segmented_rate_limit_excludes_bytes_already_resumed(
 @pytest.mark.parametrize(
     ("status", "headers", "expected_calls", "expected_delays"),
     [
-        (503, {"Retry-After": "2"}, 2, [2.0]),
+        (503, {"Retry-After": "2"}, 2, [0.25] * 8),
         (404, {}, 1, []),
     ],
 )
@@ -1326,11 +1326,17 @@ def test_segmented_http_errors_use_transient_retry_policy(
             )
         return Response()
 
+    clock = [0.0]
+
+    def fake_sleep(duration: float) -> None:
+        delays.append(duration)
+        clock[0] += duration
+
     task = DownloadTask("https://example.test/payload.bin", tmp_path)
     monkeypatch.setattr(task, "_open", open_response)
     monkeypatch.setattr(
         "mediagrab.downloader.time",
-        SimpleNamespace(monotonic=lambda: 0.0, sleep=delays.append),
+        SimpleNamespace(monotonic=lambda: clock[0], sleep=fake_sleep),
     )
 
     target = tmp_path / "payload.seg00000"

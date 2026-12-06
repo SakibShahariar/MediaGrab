@@ -772,9 +772,18 @@ class DownloadTask:
                                     "Server returned an inconsistent Content-Range for resume"
                                 )
                             total = range_total
+                            # Compare only the validator kind we sent. A 206
+                            # already proves If-Range matched, so servers that
+                            # do not echo the header remain resumable; a present
+                            # but different value means the representation changed.
+                            response_validator = (
+                                response.headers.get(validator[0])
+                                if validator is not None else None
+                            )
                             if (
                                 validator is not None
-                                and response.headers.get(validator[0]) != validator[1]
+                                and response_validator is not None
+                                and response_validator != validator[1]
                             ):
                                 raise DownloadError(
                                     "Server representation validator changed during resume"
@@ -874,10 +883,10 @@ class DownloadTask:
                                     break
                                 if not chunk:
                                     break
-                                # The buffered file is flushed on normal completion and
-                                # when the context closes after pause/error. Avoid forcing a
-                                # syscall for every network read.
                                 output.write(chunk)
+                                # Make the partial visible to a restarted process even if this
+                                # process exits before the transfer reaches its final flush.
+                                output.flush()
                                 received += len(chunk)
                                 segment_received += len(chunk)
                                 if self.max_bytes_per_second:
