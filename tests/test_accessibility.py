@@ -252,6 +252,21 @@ def test_quick_actions_toolbar_is_wired() -> None:
     assert "def retry_failed_downloads" in source
 
 
+def test_add_download_keeps_optional_fields_collapsed_by_default() -> None:
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert 'advanced = Adw.ExpanderRow(' in source
+    assert 'title="Advanced options"' in source
+    for field in (
+        "advanced.add_row(checksum_entry)",
+        "advanced.add_row(schedule_entry)",
+        "advanced.add_row(self.schedule_repeat_row)",
+        "advanced.add_row(mirror_entry)",
+        "advanced.add_row(destination_entry)",
+        "advanced.add_row(speed_limit_entry)",
+    ):
+        assert field in source
+
+
 def test_mirror_failover_requires_a_source_failure() -> None:
     source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
     assert "except DownloadSourceError as exc:" in source
