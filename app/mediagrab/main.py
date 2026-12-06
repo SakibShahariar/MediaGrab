@@ -392,6 +392,7 @@ class DownloadRow(Adw.ActionRow):
         self.retry_button.set_visible(state in {"Failed", "Cancelled", "Interrupted", "Paused", "Scheduled"})
         self.candidate_action_button.set_visible(is_candidate)
         self.dismiss_candidate_button.set_visible(is_candidate)
+        self.remove_button.set_visible(not is_candidate)
         self.progress.set_visible(not is_candidate)
         if is_candidate:
             self.candidate_action_button.set_tooltip_text(
@@ -2147,7 +2148,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         dialog = Adw.Dialog(title=title)
         available_width = self.get_width()
         dialog.set_content_width(
-            min(width, max(360, available_width - 32))
+            min(width, max(280, available_width - 32))
             if available_width > 0 else width
         )
         if height is not None:
@@ -2229,15 +2230,30 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         set_accessible_label(self.schedule_repeat_row, "Repeat schedule")
         advanced.add_row(self.schedule_repeat_row)
 
-        mirror_entry = Adw.EntryRow(title="Mirror URLs (one per line)")
-        set_accessible_label(mirror_entry, "Mirror URLs")
-        advanced.add_row(mirror_entry)
+        mirror_entry = Gtk.TextView()
+        mirror_entry.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        mirror_entry.set_left_margin(8)
+        mirror_entry.set_right_margin(8)
+        mirror_entry.set_top_margin(8)
+        mirror_entry.set_bottom_margin(8)
+        set_accessible_label(mirror_entry, "Mirror URLs, one per line")
+        mirror_scroller = Gtk.ScrolledWindow()
+        mirror_scroller.set_min_content_height(84)
+        mirror_scroller.set_max_content_height(112)
+        mirror_scroller.set_child(mirror_entry)
+        mirror_scroller.set_hexpand(True)
+        mirror_row = Adw.ActionRow(
+            title="Mirror URLs",
+            subtitle="Optional · one HTTP(S) mirror per line",
+        )
+        mirror_row.set_child(mirror_scroller)
+        advanced.add_row(mirror_row)
 
-        destination_entry = Adw.EntryRow(title="Destination folder (optional)")
+        destination_entry = Adw.EntryRow(title="Save to folder (optional)")
         set_accessible_label(destination_entry, "Destination folder")
         advanced.add_row(destination_entry)
 
-        speed_limit_entry = Adw.EntryRow(title="Speed limit KB/s (optional, 0 = default)")
+        speed_limit_entry = Adw.EntryRow(title="Speed limit (KB/s, 0 = default)")
         set_accessible_label(speed_limit_entry, "Per-download speed limit")
         advanced.add_row(speed_limit_entry)
         group.add(advanced)
@@ -2292,7 +2308,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
     def _on_add_response(
         self, response: str, entry: Gtk.Entry, checksum_entry: Adw.EntryRow,
         schedule_entry: Adw.EntryRow | None = None,
-        mirror_entry: Adw.EntryRow | None = None,
+        mirror_entry: Gtk.TextView | None = None,
         destination_entry: Adw.EntryRow | None = None,
         speed_limit_entry: Adw.EntryRow | None = None,
     ) -> bool:
@@ -2331,10 +2347,15 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         if response == "inspect":
             self.inspect_media_url(url)
             return True
+        mirror_text = ""
+        if mirror_entry is not None:
+            buffer = mirror_entry.get_buffer()
+            start, end = buffer.get_bounds()
+            mirror_text = buffer.get_text(start, end, True)
         return self.add_download_url(
             url, expected_checksum=checksum_entry.get_text().strip() or None,
             start_at=start_at,
-            mirrors=parse_mirrors(mirror_entry.get_text()) if mirror_entry else None,
+            mirrors=parse_mirrors(mirror_text) if mirror_text else None,
             destination=destination_entry.get_text().strip() or None if destination_entry else None,
             repeat={"Daily": "daily", "Weekly": "weekly"}.get(self.schedule_repeat_row.get_selected_item().get_string()) if start_at else None,
             speed_limit_kbps=speed_limit_kbps,
@@ -3137,7 +3158,10 @@ class MediaGrabWindow(Adw.ApplicationWindow):
     def _download_finished(
         self, row: DownloadRow, state: str, detail: str, source_failure: bool = False
     ) -> bool:
-        if state == "Failed" and source_failure and row.has_mirror():
+        if (
+            state == "Failed" and source_failure
+            and not row.remove_after_cancel and row.has_mirror()
+        ):
             mirror = row.use_next_mirror()
             log_event(_LOG, "mirror_failover", url=mirror, attempt=row.mirror_index)
             self.toast_overlay.add_toast(Adw.Toast.new(
