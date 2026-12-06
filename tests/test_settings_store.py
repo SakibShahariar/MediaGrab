@@ -26,7 +26,7 @@ def test_save_and_load_settings_atomically(tmp_path: Path) -> None:
         "max_concurrent_downloads": 3,
         "notifications_enabled": True,
         "download_rate_limit_kbps": 0,
-        "connections_per_download": 1,
+        "connections_per_download": 4,
         "proxy_url": "",
         "automatic_backups": False,
         "extract_thumbnails": True,

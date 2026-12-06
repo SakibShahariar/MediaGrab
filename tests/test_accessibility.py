@@ -127,6 +127,16 @@ def test_speed_graph_and_detail_panel_are_wired() -> None:
     assert 'set_accessible_label(self.speed_graph, "Download speed history")' in source
 
 
+def test_speed_graph_uses_theme_colors() -> None:
+    from pathlib import Path
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    graph = source.split("def _draw_speed_graph", 1)[1].split("def show_download_details", 1)[0]
+    assert "get_style_context()" in graph
+    assert 'lookup_color("accent_color")' in graph
+    assert "set_source_rgb(" not in graph
+    assert "set_source_rgba(" in graph
+
+
 def test_speed_graph_uses_gtk4_draw_func() -> None:
     from pathlib import Path
     source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")

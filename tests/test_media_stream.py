@@ -73,6 +73,9 @@ def test_successful_stream_is_finalized_as_mkv_and_reports_progress(
     assert command[command.index("-c") + 1] == "copy"
     assert command[command.index("-f") + 1] == "matroska"
     assert command[-1].endswith(".mediagrab-part.mkv")
+    assert "-reconnect_on_network_error" in command
+    assert "-reconnect_on_http_error" in command
+    assert "-reconnect_max_retries" in command
     assert captured["kwargs"]["stdin"] is not None
     assert captured["kwargs"]["stdout"] is not None
     assert captured["kwargs"]["stderr"] is not None
@@ -329,3 +332,30 @@ def test_audio_only_command_uses_selected_audio_track() -> None:
     )
     maps = [command[i + 1] for i, value in enumerate(command[:-1]) if value == "-map"]
     assert maps == ["1:a:0?"]
+
+
+
+def test_stream_factory_passes_proxy_and_ffmpeg_uses_it(tmp_path: Path) -> None:
+    from mediagrab.task_factory import create_download_task
+
+    proxy = "http://proxy.example:8080"
+    task = create_download_task(
+        "https://cdn.example/master.m3u8",
+        tmp_path,
+        proxy_url=proxy,
+    )
+    assert isinstance(task, MediaStreamTask)
+    assert task.proxy_url == proxy
+
+    from mediagrab.media_stream import build_ffmpeg_command
+    command = build_ffmpeg_command(
+        "/fake/ffmpeg",
+        "https://cdn.example/master.m3u8",
+        "/tmp/out.mkv",
+        audio_url="https://cdn.example/audio.m3u8",
+        proxy_url=proxy,
+    )
+    assert command.count("-http_proxy") == 2
+    assert command[command.index("-http_proxy") + 1] == proxy
+    audio_input = command.index("https://cdn.example/audio.m3u8")
+    assert command[audio_input - 2] == "-i"

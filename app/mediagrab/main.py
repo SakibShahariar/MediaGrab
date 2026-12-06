@@ -127,7 +127,7 @@ def _effective_rate_limit(per_download_kbps: int | None) -> int:
 
 
 def _connections_per_download() -> int:
-    return int(load_settings().get("connections_per_download", 1))
+    return int(load_settings().get("connections_per_download", 4))
 
 
 def _proxy_url() -> str | None:
@@ -947,10 +947,19 @@ class MediaGrabWindow(Adw.ApplicationWindow):
     def _draw_speed_graph(self, _area: Gtk.DrawingArea, cr: object, width: int, height: int) -> None:
         values = self.speed_history or [0.0]
         maximum = max(max(values), 1.0)
-        cr.set_source_rgba(0.45, 0.65, 0.5, 0.25)
+        style_context = _area.get_style_context()
+        foreground = style_context.get_color()
+        has_accent, accent = style_context.lookup_color("accent_color")
+        if not has_accent:
+            accent = foreground
+        cr.set_source_rgba(
+            foreground.red, foreground.green, foreground.blue, 0.10
+        )
         cr.rectangle(0, 0, width, height)
         cr.fill()
-        cr.set_source_rgb(0.22, 0.55, 0.32)
+        cr.set_source_rgba(
+            accent.red, accent.green, accent.blue, accent.alpha
+        )
         cr.set_line_width(2)
         step = width / max(len(values) - 1, 1)
         for index, value in enumerate(values):
@@ -1334,7 +1343,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
 
         connections_row = Adw.SpinRow.new_with_range(1, 16, 1)
         connections_row.set_title("Connections per download")
-        connections_row.set_subtitle("Use ranged parallel connections when the server supports them")
+        connections_row.set_subtitle("Use multiple ranged connections when supported; 4 is the default")
         set_accessible_label(connections_row, "Connections per download")
         connections_row.set_value(int(settings["connections_per_download"]))
         downloads.add(connections_row)

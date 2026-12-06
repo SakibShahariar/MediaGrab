@@ -44,6 +44,7 @@ def create_download_task(
             dash_video_stream_index=dash_video_stream_index,
             filename=filename,
             audio_only=audio_only,
+            proxy_url=proxy_url,
         )
     return DownloadTask(
         url, destination,

@@ -35,6 +35,7 @@ def build_ffmpeg_command(
     output_format: str = "mkv",
     dash_video_stream_index: int | None = None,
     audio_only: bool = False,
+    proxy_url: str | None = None,
 ) -> list[str]:
     """Build a stream-copy command for a supported output container."""
     if output_format not in _OUTPUT_FORMATS:
@@ -52,18 +53,37 @@ def build_ffmpeg_command(
     command = [
         ffmpeg_path, "-nostdin", "-hide_banner", "-loglevel", "error",
         "-stats_period", "0.5", "-progress", "pipe:1",
-        "-i", video_url,
     ]
+
+    def add_http_input(url: str) -> None:
+        # FFmpeg retries transient HTTP/network failures for each manifest,
+        # playlist, segment, and selected external track. These are input
+        # options, so they must appear immediately before each -i.
+        command.extend([
+            "-rw_timeout", "15000000",
+            "-reconnect", "1",
+            "-reconnect_streamed", "1",
+            "-reconnect_on_network_error", "1",
+            "-reconnect_on_http_error", "429,5xx",
+            "-reconnect_delay_max", "10",
+            "-reconnect_max_retries", "5",
+            "-respect_retry_after", "1",
+        ])
+        if proxy_url:
+            command.extend(["-http_proxy", proxy_url])
+        command.extend(["-i", url])
+
+    add_http_input(video_url)
     next_input = 1
     audio_index: int | None = None
     subtitle_index: int | None = None
     if audio_url:
         audio_index = next_input
-        command.extend(["-i", audio_url])
+        add_http_input(audio_url)
         next_input += 1
     if subtitle_url:
         subtitle_index = next_input
-        command.extend(["-i", subtitle_url])
+        add_http_input(subtitle_url)
 
     # Explicit selections replace that media type from the video input. Mapping
     # all of input 0 as well would silently include duplicate/default audio or
@@ -177,6 +197,7 @@ class MediaStreamTask:
             output_format=self.output_format,
             dash_video_stream_index=self.dash_video_stream_index,
             audio_only=self.audio_only,
+            proxy_url=self.proxy_url,
         )
         self._set_state("downloading")
         started = time.monotonic()
