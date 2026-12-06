@@ -518,9 +518,9 @@ def test_queue_remove_offers_keep_or_delete_options() -> None:
 def test_add_url_dialog_uses_adwaita_rows_and_usable_size() -> None:
     from pathlib import Path
     source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
-    assert 'url_row = Adw.ActionRow(' in source
-    assert 'title="Download URL"' in source
-    assert "url_row.add_suffix(entry)" in source
+    assert 'entry = Adw.EntryRow(title="Download URL")' in source
+    assert 'entry.add_suffix(paste_button)' in source
+    assert "group.add(entry)" in source
     assert "width=640" in source
     assert "height=620" in source
 
