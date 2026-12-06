@@ -219,6 +219,7 @@ class DownloadRow(Adw.ActionRow):
         self.replacement_signature = replacement_signature
         self.task = task
         self.output_path: Path | None = None
+        self.error_detail: str | None = None
         self.is_active = False
         self.speed_bps = 0.0
         self._source_url = redact_url(url)
@@ -362,6 +363,7 @@ class DownloadRow(Adw.ActionRow):
 
     def finish(self, state: str, message: str | None = None) -> None:
         self.speed_bps = 0.0
+        self.error_detail = message if state == "Failed" and message else None
         self.window._update_summary()
         self.status_label.set_text(state)
         self.cancel_button.set_sensitive(False)
@@ -958,6 +960,13 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             ("Status", row.status_label.get_text()),
             ("Speed", format_bytes(row.speed_bps)),
         ]
+        if row.error_detail:
+            fields.append(("Failure reason", row.error_detail))
+        if row.mirror_index:
+            fields.append((
+                "Source attempts",
+                f"{row.mirror_index + 1} of {len(row.mirrors) + 1}",
+            ))
         if row.speed_limit_kbps is not None:
             fields.append(("Speed limit", f"{row.speed_limit_kbps} KB/s"))
         if row.start_at:
