@@ -456,3 +456,48 @@ def test_per_download_speed_limit_is_wired() -> None:
         '("Speed limit", f"{row.speed_limit_kbps} KB/s")',
     ):
         assert expression in source
+
+
+
+def test_each_queue_item_can_be_removed_without_deleting_its_file() -> None:
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    row_block = source[source.index("class DownloadRow("):source.index("class MediaGrabWindow(")]
+    remove_block = source[source.index("    def remove_download("):source.index("    def _on_clear_completed(")]
+    cleanup_block = source[source.index("    def _remove_queue_row("):source.index("    def _on_clear_completed(")]
+    finish_block = source[source.index("    def _download_finished("):source.index("class MediaGrabApplication(")]
+    assert 'self.remove_button = Gtk.Button.new_from_icon_name("user-trash-symbolic")' in row_block
+    assert 'self.remove_button.connect("clicked", self._on_remove)' in row_block
+    assert "def _on_remove" in row_block
+    assert "row.task.cancel()" in remove_block
+    assert "row.remove_after_cancel = True" in remove_block
+    assert "self._rows.remove(row)" in cleanup_block
+    assert "self.list_box.remove(row)" in cleanup_block
+    assert ".unlink(" not in cleanup_block
+    assert "if row.remove_after_cancel:" in finish_block
+    assert "not row.remove_after_cancel and row.has_mirror()" in finish_block or "not row.remove_after_cancel" in finish_block
+
+
+def test_add_url_form_keeps_invalid_input_open_and_has_usable_fields() -> None:
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    dialog = source[source.index("    def _present_form_dialog("):source.index("    def _on_add_clicked(")]
+    add_form = source[source.index("    def _on_add_clicked("):source.index("    def inspect_media_url(")]
+    response = source[source.index("    def _on_add_response("):source.index("    def inspect_media_url(")]
+    assert "if should_close is not False:" in dialog
+    assert "entry = Gtk.Entry()" in add_form
+    assert 'entry.set_placeholder_text("https://example.com/file.mp4")' in add_form
+    assert "entry.set_input_purpose(Gtk.InputPurpose.URL)" in add_form
+    assert "mirror_entry = Gtk.TextView()" in add_form
+    assert "mirror_scroller = Gtk.ScrolledWindow()" in add_form
+    assert "self._on_add_destination_browse" in add_form
+    assert "return False" in response
+    assert "entry.grab_focus()" in response
+    assert "buffer.get_text(start, end, True)" in response
+    assert "return self.add_download_url(" in response
+
+
+def test_add_url_destination_picker_only_sets_the_form_field() -> None:
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    block = source[source.index("    def _on_add_destination_browse("):source.index("    def _on_paste_clipboard(")]
+    assert "Gtk.FileChooserAction.SELECT_FOLDER" in block
+    assert "entry.set_text(path)" in block
+    assert "self.download_directory =" not in block
