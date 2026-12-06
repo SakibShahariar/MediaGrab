@@ -292,6 +292,8 @@ def test_queue_adapts_before_the_window_becomes_too_narrow() -> None:
     assert source.index("self.speed_graph.set_draw_func") < source.index('split.connect("notify::collapsed"')
     assert "dialog.set_content_width(" in source
     assert "min(width, max(360, available_width - 32))" in source
+    assert "min(760, max(320, available_width - 32))" in source
+    assert "min(660, max(320, available_width - 32))" in source
 
 
 def test_main_window_uses_library_sidebar() -> None:
