@@ -349,6 +349,9 @@ def test_queue_new_download_does_not_pass_audio_only_to_row() -> None:
     block = source[source.index("    def _queue_new_download("):]
     block = block[:block.index("    def _enqueue_download(")]
     assert "audio_only=audio_only," not in block
+    restore = source[source.index("    def _restore_queue("):]
+    restore = restore[:restore.index("    def _update_count(")]
+    assert "audio_only=entry.get" not in restore.split("row = DownloadRow(")[1]
 
 
 def test_duplicate_dialog_accepts_audio_only() -> None:

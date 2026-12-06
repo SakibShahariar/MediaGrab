@@ -1888,7 +1888,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         for entry in load_queue():
             url = entry["url"]
             try:
-                task = create_download_task(url, entry.get("destination") or self.download_directory, audio_url=entry.get("audio_url"), subtitle_url=entry.get("subtitle_url"), expected_checksum=entry.get("expected_checksum"), output_format=entry.get("output_format"), dash_video_stream_index=entry.get("dash_video_stream_index"), max_bytes_per_second=_effective_rate_limit(entry.get("speed_limit_kbps")), connections=_connections_per_download(), proxy_url=_proxy_url(), filename=entry.get("filename"))
+                task = create_download_task(url, entry.get("destination") or self.download_directory, audio_url=entry.get("audio_url"), subtitle_url=entry.get("subtitle_url"), expected_checksum=entry.get("expected_checksum"), output_format=entry.get("output_format"), dash_video_stream_index=entry.get("dash_video_stream_index"), max_bytes_per_second=_effective_rate_limit(entry.get("speed_limit_kbps")), connections=_connections_per_download(), proxy_url=_proxy_url(), filename=entry.get("filename"), audio_only=bool(entry.get("audio_only", False)))
             except ValueError:
                 continue
             row = DownloadRow(
@@ -1903,7 +1903,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 start_at=entry.get("start_at"),
                 mirrors=entry.get("mirrors"),
                 destination=entry.get("destination"),
-                audio_only=entry.get("audio_only", False),
             )
             row.mirror_index = int(entry.get("mirror_index", 0))
             row.speed_limit_kbps = entry.get("speed_limit_kbps")
