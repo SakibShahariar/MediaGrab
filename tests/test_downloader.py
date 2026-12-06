@@ -1829,3 +1829,119 @@ def test_single_stream_rejects_changed_validator_on_resume(tmp_path: Path) -> No
         httpd.shutdown()
         thread.join(timeout=2)
         httpd.server_close()
+
+
+
+def test_redirected_transfer_resumes_at_final_resource(tmp_path: Path) -> None:
+    payload = b"redirected-resume-" * 12000
+    first_attempt = True
+    final_ranges: list[str] = []
+
+    class RedirectResumeHandler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            nonlocal first_attempt
+            if self.path == "/start":
+                self.send_response(302)
+                self.send_header("Location", "/cdn/payload.bin")
+                self.end_headers()
+                return
+
+            range_header = self.headers.get("Range")
+            if range_header:
+                final_ranges.append(range_header)
+                start = int(range_header.removeprefix("bytes=").split("-", 1)[0])
+                body = payload[start:]
+                self.send_response(206)
+                self.send_header("Content-Range", f"bytes {start}-{len(payload) - 1}/{len(payload)}")
+            else:
+                body = payload
+                self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("ETag", '"redirected-v1"')
+            self.end_headers()
+            if not range_header and first_attempt:
+                first_attempt = False
+                self.wfile.write(body[:8192])
+                self.wfile.flush()
+                self.close_connection = True
+                return
+            self.wfile.write(body)
+
+        def log_message(self, _format: str, *_args: object) -> None:
+            pass
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), RedirectResumeHandler)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        task = DownloadTask(
+            f"http://127.0.0.1:{httpd.server_port}/start",
+            tmp_path,
+            chunk_size=4096,
+        )
+        result = task.run()
+
+        assert result.read_bytes() == payload
+        assert final_ranges == ["bytes=8192-"]
+        assert task.state == "completed"
+    finally:
+        httpd.shutdown()
+        thread.join(timeout=2)
+        httpd.server_close()
+
+
+def test_mirror_can_resume_partial_from_previous_source(tmp_path: Path) -> None:
+    import hashlib
+    import json
+
+    payload = b"mirror-resume-" * 12000
+    primary_url = "https://primary.example.test/payload.bin"
+    partial = tmp_path / "payload.bin.part"
+    partial.write_bytes(payload[:8192])
+    partial.with_name(partial.name + ".json").write_text(
+        json.dumps({
+            "url_sha256": hashlib.sha256(primary_url.encode()).hexdigest(),
+            "etag": '"shared-object-v1"',
+            "last_modified": None,
+        }),
+        encoding="utf-8",
+    )
+    requested_ranges: list[str] = []
+
+    class MirrorHandler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            header = self.headers.get("Range")
+            requested_ranges.append(header or "")
+            assert self.headers.get("If-Range") == '"shared-object-v1"'
+            start = int(header.removeprefix("bytes=").split("-", 1)[0])
+            body = payload[start:]
+            self.send_response(206)
+            self.send_header("Content-Range", f"bytes {start}-{len(payload) - 1}/{len(payload)}")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("ETag", '"shared-object-v1"')
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, _format: str, *_args: object) -> None:
+            pass
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), MirrorHandler)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        mirror_url = f"http://127.0.0.1:{httpd.server_port}/payload.bin"
+        task = DownloadTask(
+            mirror_url,
+            tmp_path,
+            chunk_size=4096,
+            resume_urls=(primary_url,),
+        )
+        result = task.run()
+
+        assert result.read_bytes() == payload
+        assert requested_ranges == ["bytes=8192-"]
+        assert task.state == "completed"
+    finally:
+        httpd.shutdown()
+        thread.join(timeout=2)
+        httpd.server_close()
