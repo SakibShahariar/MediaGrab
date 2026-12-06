@@ -299,7 +299,9 @@ def test_queue_adapts_before_the_window_becomes_too_narrow() -> None:
     assert "def set_narrow_layout(self, narrow: bool)" in source
     assert "self.type_chip.set_visible(not narrow)" in source
     assert "self.progress.set_size_request(56 if narrow else 88, -1)" in source
-    assert source.index("self.speed_graph.set_draw_func") < source.index('split.connect("notify::collapsed"')
+    assert source.index("self.speed_graph.set_draw_func") < source.index(
+        'split.connect("notify::collapsed", self._on_split_collapsed)'
+    )
     assert "dialog.set_content_width(" in source
     assert "min(width, max(280, available_width - 32))" in source
     assert "min(760, max(320, available_width - 32))" in source
@@ -308,7 +310,7 @@ def test_queue_adapts_before_the_window_becomes_too_narrow() -> None:
 
 def test_main_window_uses_library_sidebar() -> None:
     source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
-    assert "Adw.NavigationSplitView()" in source
+    assert "Adw.OverlaySplitView()" in source
     assert "def _build_sidebar" in source
     for label in (
         '_("All downloads"), "folder-download-symbolic"',
@@ -590,3 +592,10 @@ def test_sidebar_toggle_is_available_from_both_pages_and_toggles_both_directions
     assert "Adw.OverlaySplitView()" in source
     assert "Adw.NavigationSplitView()" not in source
     assert "def _show_download_content(" not in source
+
+
+def test_sidebar_toggle_uses_overlay_split_api() -> None:
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert "split.get_show_sidebar()" in source
+    assert "get_show_content" not in source
+    assert "set_show_content" not in source
