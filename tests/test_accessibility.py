@@ -588,7 +588,7 @@ def test_sidebar_toggle_is_available_from_both_pages_and_toggles_both_directions
     assert 'sidebar_toggle = self._create_sidebar_toggle("sidebar")' in source
     assert 'button.connect("clicked", self._toggle_sidebar)' in source
     assert 'split.set_show_sidebar(not split.get_show_sidebar())' in source
-    assert '"sidebar-hide-symbolic" if sidebar_visible else "sidebar-show-symbolic"' in source
+    assert "_sidebar_hide_icon_name() if sidebar_visible else \"sidebar-show-symbolic\"" in source
     assert 'split.connect("notify::show-sidebar", self._on_sidebar_visibility_changed)' in source
     assert 'sidebar_button.set_visible(sidebar_visible)' in source
     assert "sidebar_visible = split.get_show_sidebar()" in source
@@ -606,3 +606,10 @@ def test_sidebar_toggle_uses_overlay_split_api() -> None:
     assert "split.get_show_sidebar()" in source
     assert "get_show_content" not in source
     assert "set_show_content" not in source
+
+
+def test_sidebar_hide_icon_has_theme_fallback() -> None:
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert "def _sidebar_hide_icon_name()" in source
+    assert 'has_icon(\n        "sidebar-hide-symbolic"\n    )' in source
+    assert 'return "sidebar-show-symbolic"' in source
