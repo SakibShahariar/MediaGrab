@@ -220,6 +220,7 @@ class DownloadRow(Adw.ActionRow):
         self.task = task
         self.output_path: Path | None = None
         self.error_detail: str | None = None
+        self.remove_after_cancel = False
         self.is_active = False
         self.speed_bps = 0.0
         self._source_url = redact_url(url)
@@ -282,6 +283,16 @@ class DownloadRow(Adw.ActionRow):
         self.cancel_button.add_css_class("flat")
         self.cancel_button.connect("clicked", self._on_cancel)
         self.add_suffix(self.cancel_button)
+
+        self.remove_button = Gtk.Button.new_from_icon_name("user-trash-symbolic")
+        self.remove_button.set_tooltip_text("Remove this item from the queue; downloaded files are kept")
+        set_accessible_label(
+            self.remove_button,
+            "Remove this item from the queue without deleting downloaded files",
+        )
+        self.remove_button.add_css_class("flat")
+        self.remove_button.connect("clicked", self._on_remove)
+        self.add_suffix(self.remove_button)
         self.set_narrow_layout(window._narrow_layout)
 
     def set_narrow_layout(self, narrow: bool) -> None:
@@ -320,6 +331,8 @@ class DownloadRow(Adw.ActionRow):
     def prepare_retry(self, task: DownloadTask) -> None:
         self.task = task
         self.error_detail = None
+        self.remove_after_cancel = False
+        self.remove_button.set_sensitive(True)
         self.status_label.set_text("Queued")
         self.progress.set_fraction(0)
         self.progress.set_text(None)
@@ -335,6 +348,9 @@ class DownloadRow(Adw.ActionRow):
 
     def _on_cancel(self, _button: Gtk.Button) -> None:
         self.window.cancel_download(self)
+
+    def _on_remove(self, _button: Gtk.Button) -> None:
+        self.window.remove_download(self)
 
     def _on_pause(self, _button: Gtk.Button) -> None:
         self.window.pause_download(self)
@@ -369,6 +385,7 @@ class DownloadRow(Adw.ActionRow):
         self.status_label.set_text(state)
         self.cancel_button.set_sensitive(False)
         self.cancel_button.set_visible(False)
+        self.remove_button.set_sensitive(True)
         self.pause_button.set_sensitive(False)
         self.pause_button.set_visible(False)
         is_candidate = state == "Detected"
@@ -1962,6 +1979,40 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self.visible_limit = QUEUE_PAGE_SIZE
         self._update_row_visibility()
 
+    def remove_download(self, row: DownloadRow) -> None:
+        """Remove one queue row without touching any completed output file."""
+        if row not in self._rows:
+            return
+        if row in self._active_downloads:
+            if row.remove_after_cancel:
+                return
+            row.remove_after_cancel = True
+            row.remove_button.set_sensitive(False)
+            row.cancel_button.set_sensitive(False)
+            row.status_label.set_text("Cancelling…")
+            row.task.cancel()
+            self.toast_overlay.add_toast(
+                Adw.Toast.new("Stopping the download before removing it…")
+            )
+            return
+        if row in self._pending_downloads:
+            self._pending_downloads.remove(row)
+        self._remove_queue_row(row)
+
+    def _remove_queue_row(self, row: DownloadRow) -> None:
+        if row not in self._rows:
+            return
+        if row.status_label.get_text() == "Completed":
+            self._completed_count = max(0, self._completed_count - 1)
+        self._rows.remove(row)
+        self.list_box.remove(row)
+        self._update_count()
+        self._update_batch_label()
+        self._persist_queue()
+        self.toast_overlay.add_toast(
+            Adw.Toast.new("Item removed from the queue. Downloaded files were kept.")
+        )
+
     def _on_clear_completed(self, _button: Gtk.Button) -> None:
         # Partition once instead of repeatedly calling list.remove(), which
         # scans the remaining queue for every completed row (quadratic work).
@@ -2111,10 +2162,17 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 button.add_css_class("suggested-action")
             elif appearance == "destructive":
                 button.add_css_class("destructive-action")
-            button.connect(
-                "clicked",
-                lambda _button, rid=response_id, d=dialog, cb=on_response: (cb(rid, d), d.close()),
-            )
+            def respond(
+                _button: Gtk.Button,
+                rid: str = response_id,
+                current_dialog: Adw.Dialog = dialog,
+                callback: object = on_response,
+            ) -> None:
+                should_close = callback(rid, current_dialog)  # type: ignore[operator]
+                if should_close is not False:
+                    current_dialog.close()
+
+            button.connect("clicked", respond)
             if response_id == "cancel":
                 header.pack_start(button)
             else:
@@ -2134,14 +2192,22 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 "HLS/DASH downloads require FFmpeg."
             )
         )
-        entry = Adw.EntryRow(title="Download URL")
+        entry = Gtk.Entry()
+        entry.set_placeholder_text("https://example.com/file.mp4")
+        entry.set_input_purpose(Gtk.InputPurpose.URL)
+        entry.set_activates_default(True)
+        entry.set_hexpand(True)
         set_accessible_label(entry, "Download URL")
+        url_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        url_box.set_margin_top(8)
+        url_box.set_margin_bottom(8)
+        url_box.append(entry)
         paste_button = Gtk.Button(label="Paste", valign=Gtk.Align.CENTER)
-        paste_button.set_tooltip_text("Read a URL from the clipboard")
+        paste_button.set_tooltip_text("Paste a URL from the clipboard")
         paste_button.add_css_class("flat")
         paste_button.connect("clicked", self._on_paste_clipboard, entry)
-        entry.add_suffix(paste_button)
-        group.add(entry)
+        url_box.append(paste_button)
+        group.add(url_box)
 
         # Keep the common path focused on the URL. Advanced fields remain
         # available without making every ordinary download feel like a form.
@@ -2183,8 +2249,11 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         content.set_margin_end(12)
         content.append(group)
 
-        def on_response(response: str, _dialog: Adw.Dialog) -> None:
-            self._on_add_response(response, entry, checksum_entry, schedule_entry, mirror_entry, destination_entry, speed_limit_entry)
+        def on_response(response: str, _dialog: Adw.Dialog) -> bool:
+            return self._on_add_response(
+                response, entry, checksum_entry, schedule_entry,
+                mirror_entry, destination_entry, speed_limit_entry,
+            )
 
         self._present_form_dialog(
             "Add a download",
@@ -2197,13 +2266,13 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             on_response,
         )
 
-    def _on_paste_clipboard(self, _button: Gtk.Button, entry: Adw.EntryRow) -> None:
+    def _on_paste_clipboard(self, _button: Gtk.Button, entry: Gtk.Entry) -> None:
         """Read clipboard text only after the user explicitly presses Paste."""
         clipboard = self.get_display().get_clipboard()
         clipboard.read_text_async(None, self._on_clipboard_text_read, entry)
 
     def _on_clipboard_text_read(
-        self, clipboard: object, result: object, entry: Adw.EntryRow
+        self, clipboard: object, result: object, entry: Gtk.Entry
     ) -> None:
         try:
             value = clipboard.read_text_finish(result)  # type: ignore[attr-defined]
@@ -2221,19 +2290,20 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self.toast_overlay.add_toast(Adw.Toast.new("URL pasted. Review it before adding the download."))
 
     def _on_add_response(
-        self, response: str, entry: Adw.EntryRow, checksum_entry: Adw.EntryRow,
+        self, response: str, entry: Gtk.Entry, checksum_entry: Adw.EntryRow,
         schedule_entry: Adw.EntryRow | None = None,
         mirror_entry: Adw.EntryRow | None = None,
         destination_entry: Adw.EntryRow | None = None,
         speed_limit_entry: Adw.EntryRow | None = None,
-    ) -> None:
+    ) -> bool:
         if response not in {"add", "inspect"}:
-            return
+            return True
 
         url = entry.get_text().strip()
         if not is_valid_http_url(url):
             self.toast_overlay.add_toast(Adw.Toast.new("Enter a valid credential-free HTTP(S) URL."))
-            return
+            entry.grab_focus()
+            return False
 
         start_at: str | None = None
         if schedule_entry is not None:
@@ -2243,7 +2313,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     parse_schedule(raw_schedule)
                 except ValueError as exc:
                     self.toast_overlay.add_toast(Adw.Toast.new(str(exc)))
-                    return
+                    schedule_entry.grab_focus()
+                    return False
                 start_at = raw_schedule
         speed_limit_kbps: int | None = None
         if speed_limit_entry is not None:
@@ -2255,11 +2326,12 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     self.toast_overlay.add_toast(
                         Adw.Toast.new("Speed limit must be a whole number of KB/s.")
                     )
-                    return
+                    speed_limit_entry.grab_focus()
+                    return False
         if response == "inspect":
             self.inspect_media_url(url)
-            return
-        self.add_download_url(
+            return True
+        return self.add_download_url(
             url, expected_checksum=checksum_entry.get_text().strip() or None,
             start_at=start_at,
             mirrors=parse_mirrors(mirror_entry.get_text()) if mirror_entry else None,
@@ -3145,7 +3217,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         elif state == "Paused":
             self.toast_overlay.add_toast(Adw.Toast.new("Download paused. Resume to continue from the saved partial when supported."))
         if (
-            state in {"Completed", "Failed"}
+            not row.remove_after_cancel
+            and state in {"Completed", "Failed"}
             and row.repeat in {"daily", "weekly"}
             and row.start_at
         ):
@@ -3155,7 +3228,10 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 row.retry_button.set_visible(False)
             except ValueError:
                 row.repeat = None
-        self._persist_queue()
+        if row.remove_after_cancel:
+            self._remove_queue_row(row)
+        else:
+            self._persist_queue()
         self._start_next_downloads()
         return GLib.SOURCE_REMOVE
 
