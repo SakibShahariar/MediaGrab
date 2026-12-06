@@ -501,13 +501,13 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         # A persistent library/category sidebar plus a content sheet, matching
         # the layout used by modern download managers (Prism, Motrix, FDM).
         self._sidebar_toggle_buttons: list[Gtk.Button] = []
-        split = Adw.NavigationSplitView()
+        split = Adw.OverlaySplitView()
         split.set_min_sidebar_width(200)
         split.set_max_sidebar_width(240)
         split.set_sidebar_width_fraction(0.22)
         self._split_view = split
         split.connect("notify::collapsed", self._on_sidebar_visibility_changed)
-        split.connect("notify::show-content", self._on_sidebar_visibility_changed)
+        split.connect("notify::show-sidebar", self._on_sidebar_visibility_changed)
         self.set_content(split)
 
         sidebar_page = Adw.NavigationPage(title="MediaGrab")
@@ -673,9 +673,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         narrow = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 760px"))
         narrow.add_setter(self, "content-margin", 8)
         narrow.add_setter(split, "collapsed", True)
-        # In collapsed mode show the queue, with a back button to the sidebar;
-        # otherwise the user would land on navigation and never see downloads.
-        narrow.add_setter(split, "show-content", True)
+        # Keep the queue visible and let the sidebar open as an overlay above it.
+        narrow.add_setter(split, "show-sidebar", False)
         self.add_breakpoint(narrow)
         self._restore_queue()
 
@@ -709,15 +708,11 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             self._update_sidebar_toggle(button)
 
     def _toggle_sidebar(self, _button: Gtk.Button) -> None:
-        """Toggle sidebar visibility from either the content or sidebar header."""
+        """Toggle the overlay sidebar without replacing the download page."""
         split = self._split_view
-        if not split.get_collapsed():
-            split.set_collapsed(True)
-            split.set_show_content(True)
-        else:
-            split.set_show_content(not split.get_show_content())
+        split.set_show_sidebar(not split.get_show_sidebar())
 
-    def _on_split_collapsed(self, split: Adw.NavigationSplitView, _pspec: object) -> None:
+    def _on_split_collapsed(self, split: Adw.OverlaySplitView, _pspec: object) -> None:
         self._set_narrow_layout(split.get_collapsed())
 
     def _set_narrow_layout(self, narrow: bool) -> None:
@@ -3226,7 +3221,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         split = getattr(self, "_split_view", None)
         if split is not None:
             split.set_collapsed(self.mini_window)
-            split.set_show_content(True)
+            split.set_show_sidebar(not self.mini_window)
         if self.mini_window:
             self.set_size_request(320, 240)
             self.set_default_size(520, 400)

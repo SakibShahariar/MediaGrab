@@ -584,7 +584,9 @@ def test_sidebar_toggle_is_available_from_both_pages_and_toggles_both_directions
     assert "self._sidebar_toggle_buttons: list[Gtk.Button] = []" in source
     assert source.count("sidebar_toggle = self._create_sidebar_toggle()") == 2
     assert 'button.connect("clicked", self._toggle_sidebar)' in source
-    assert 'split.set_show_content(not split.get_show_content())' in source
+    assert 'split.set_show_sidebar(not split.get_show_sidebar())' in source
     assert '"sidebar-hide-symbolic" if sidebar_visible else "sidebar-show-symbolic"' in source
-    assert 'split.connect("notify::show-content", self._on_sidebar_visibility_changed)' in source
+    assert 'split.connect("notify::show-sidebar", self._on_sidebar_visibility_changed)' in source
+    assert "Adw.OverlaySplitView()" in source
+    assert "Adw.NavigationSplitView()" not in source
     assert "def _show_download_content(" not in source
