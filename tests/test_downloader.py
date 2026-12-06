@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from mediagrab.downloader import DownloadError, DownloadTask, filename_from_url
+from mediagrab.downloader import DownloadError, DownloadSourceError, DownloadTask, filename_from_url
 
 
 PAYLOAD = b"MediaGrab test payload\\n" * 4096
@@ -189,9 +189,9 @@ DownloadTask(sys.argv[1], sys.argv[2], chunk_size=16384).run()
 
 
 
-def test_http_error_is_reported(tmp_path: Path, server: str) -> None:
+def test_http_error_is_classified_as_a_source_failure(tmp_path: Path, server: str) -> None:
     task = DownloadTask(f"{server}/missing", tmp_path)
-    with pytest.raises(DownloadError, match="HTTP error 404"):
+    with pytest.raises(DownloadSourceError, match="HTTP error 404"):
         task.run()
     assert task.state == "failed"
 
