@@ -39,6 +39,7 @@ from mediagrab.history_filter import matches_history_entry, load_history_filter_
 from mediagrab.duplicate_detection import (
     has_pending_duplicate,
     find_completed_file_duplicates,
+    deduplicate_duplicate_entries,
     find_completed_url_duplicates,
     capture_replace_signature,
     replace_completed_download,
@@ -2986,6 +2987,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             if entry not in duplicates:
                 duplicates.append(entry)
 
+        duplicates = deduplicate_duplicate_entries(duplicates)
+
         # An existing destination is a duplicate even without a MediaGrab
         # history record, so users can explicitly choose to overwrite it.
         if isinstance(task, MediaStreamTask):
@@ -3013,6 +3016,12 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     "filename": planned_target.name,
                     "outcome": "Existing file",
                 })
+        if planned_target.is_file() and not planned_target.is_symlink():
+            duplicates = deduplicate_duplicate_entries([*duplicates, {
+                "destination": str(planned_target.parent),
+                "filename": planned_target.name,
+                "outcome": "Existing file",
+            }])
         if duplicates:
             remembered_action = load_remembered_duplicate_action()
             if remembered_action == "skip":
