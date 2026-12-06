@@ -346,27 +346,27 @@ class DownloadTask:
                 request = urllib.request.Request(self.url, headers=headers)
                 with self._open(request) as response:
                     if getattr(response, "status", 200) != 206:
-                        raise DownloadError("Server ignored a ranged request")
+                        raise DownloadSourceError("Server ignored a ranged request")
                     match = re.fullmatch(
                         r"bytes (\d+)-(\d+)/(\d+)",
                         response.headers.get("Content-Range", ""),
                     )
                     if not match:
-                        raise DownloadError("Server returned an invalid Content-Range")
+                        raise DownloadSourceError("Server returned an invalid Content-Range")
                     actual_start, actual_end, actual_total = map(int, match.groups())
                     if (actual_start, actual_end, actual_total) != (range_start, end, total):
-                        raise DownloadError("Server returned a range for a different representation")
+                        raise DownloadSourceError("Server returned a range for a different representation")
                     if etag is not None and response.headers.get("ETag") != etag:
-                        raise DownloadError("Server ETag changed during segmented download")
+                        raise DownloadSourceError("Server ETag changed during segmented download")
                     if last_modified is not None and response.headers.get("Last-Modified") != last_modified:
-                        raise DownloadError("Server Last-Modified changed during segmented download")
+                        raise DownloadSourceError("Server Last-Modified changed during segmented download")
                     content_length = response.headers.get("Content-Length")
                     expected_length = end - range_start + 1
                     if content_length is not None and (
                         not re.fullmatch(r"\d+", content_length)
                         or int(content_length) != expected_length
                     ):
-                        raise DownloadError("Content-Length does not match requested range")
+                        raise DownloadSourceError("Content-Length does not match requested range")
 
                     received = existing
                     # Only bytes transferred in this attempt count toward its
@@ -409,7 +409,7 @@ class DownloadTask:
                         output.flush()
                         os.fsync(output.fileno())
                     if received != end - start + 1:
-                        raise OSError("Incomplete ranged chunk")
+                        raise DownloadSourceError("Incomplete ranged chunk")
                 return
             except DownloadPaused:
                 errors.append(DownloadPaused("Download paused"))
@@ -747,11 +747,11 @@ class DownloadTask:
                             )
                         status = getattr(response, "status", 200)
                         if status < 200 or status >= 300:
-                            raise DownloadError(f"Unexpected HTTP status: {status}")
+                            raise DownloadSourceError(f"Unexpected HTTP status: {status}")
 
                         append = offset > 0 and status == 206
                         if status == 206 and offset == 0:
-                            raise DownloadError(
+                            raise DownloadSourceError(
                                 "Server returned HTTP 206 without a requested byte range"
                             )
                         if offset and status == 200:
@@ -759,7 +759,7 @@ class DownloadTask:
                             offset = 0
                             received = 0
                         elif offset and status != 206:
-                            raise DownloadError(
+                            raise DownloadSourceError(
                                 f"Server cannot resume this download (HTTP {status})"
                             )
 
@@ -770,7 +770,7 @@ class DownloadTask:
                                 r"bytes (\d+)-(\d+)/(\d+)", content_range
                             )
                             if range_match is None:
-                                raise DownloadError(
+                                raise DownloadSourceError(
                                     "Server returned an invalid Content-Range for resume"
                                 )
                             range_start, range_end, range_total = map(
@@ -782,7 +782,7 @@ class DownloadTask:
                                 or range_total <= range_end
                                 or (total is not None and range_total != total)
                             ):
-                                raise DownloadError(
+                                raise DownloadSourceError(
                                     "Server returned an inconsistent Content-Range for resume"
                                 )
                             total = range_total
@@ -799,7 +799,7 @@ class DownloadTask:
                                 and response_validator is not None
                                 and response_validator != validator[1]
                             ):
-                                raise DownloadError(
+                                raise DownloadSourceError(
                                     "Server representation validator changed during resume"
                                 )
 
@@ -834,7 +834,7 @@ class DownloadTask:
                         response_length: int | None = None
                         if content_length is not None:
                             if re.fullmatch(r"\d+", content_length) is None:
-                                raise DownloadError("Server returned an invalid Content-Length")
+                                raise DownloadSourceError("Server returned an invalid Content-Length")
                             response_length = int(content_length)
 
                         if append:
@@ -843,7 +843,7 @@ class DownloadTask:
                                 response_length is not None
                                 and response_length != segment_length
                             ):
-                                raise DownloadError(
+                                raise DownloadSourceError(
                                     "Content-Length does not match Content-Range"
                                 )
                         else:
@@ -936,7 +936,7 @@ class DownloadTask:
                         actual_response = segment_received if append else received
                         if expected_response is not None and actual_response != expected_response:
                             if body_retry_attempts >= 2:
-                                raise DownloadError(
+                                raise DownloadSourceError(
                                     f"Incomplete response: expected {expected_response} bytes, received {actual_response}"
                                 )
                             body_retry_attempts += 1
@@ -964,7 +964,7 @@ class DownloadTask:
                             offset = received
                             continue
                         if received != total:
-                            raise DownloadError(
+                            raise DownloadSourceError(
                                 f"Incomplete response: expected {total} bytes, received {received}"
                             )
                     break
