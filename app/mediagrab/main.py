@@ -34,7 +34,7 @@ from mediagrab.capture import MediaKind, HLSVariant, classify_media
 from mediagrab.categories import CATEGORIES, categorize_url
 from mediagrab.task_factory import create_download_task
 from mediagrab.queue_store import load_queue, save_queue
-from mediagrab.history_store import append_history, make_history_entry, load_history, save_history, clear_history
+from mediagrab.history_store import append_history, make_history_entry, make_interrupted_history_entry, load_history, save_history, clear_history
 from mediagrab.history_filter import matches_history_entry, load_history_filter_preferences, save_history_filter_preferences
 from mediagrab.duplicate_detection import (
     has_pending_duplicate,
@@ -222,6 +222,7 @@ class DownloadRow(Adw.ActionRow):
         self.mirror_index = 0
         self.resume_urls: list[str] = []
         self.speed_limit_kbps = speed_limit_kbps
+        self.interrupted_recorded = False
         self.started_at_monotonic: float | None = None
         self._elapsed_source_id = 0
         self.elapsed_seconds = 0.0
@@ -2037,20 +2038,17 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             ][:10]
             row.repeat = entry.get("repeat")
             is_candidate = entry.get("candidate") is True
+            row.interrupted_recorded = entry.get("interrupted_recorded") is True
             row.finish("Detected" if is_candidate else "Interrupted")
-            if not is_candidate and entry.get("interrupted_recorded") is not True:
-                parsed = urlparse(url)
+            if not is_candidate and not row.interrupted_recorded:
                 try:
-                    append_history(make_history_entry(
-                        source_url=redact_url(url),
-                        filename=Path(parsed.path).name or parsed.netloc or "download",
-                        destination=str(self.download_directory),
-                        size=None,
-                        outcome="Interrupted",
-                        checksum_status="incomplete" if entry.get("expected_checksum") else "not-requested",
+                    append_history(make_interrupted_history_entry(
+                        entry, default_destination=str(self.download_directory)
                     ))
                 except (OSError, ValueError) as exc:
                     _LOG.warning("Could not record interrupted download: %s", exc)
+                else:
+                    row.interrupted_recorded = True
             self._rows.append(row)
             self.list_box.append(row)
         self._update_count()
@@ -2260,7 +2258,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             }
             if state == "Detected":
                 entry["candidate"] = True
-            if state == "Interrupted":
+            if state == "Interrupted" and row.interrupted_recorded:
                 entry["interrupted_recorded"] = True
             if row.replacement_target and row.replacement_signature:
                 entry["replacement_target"] = row.replacement_target

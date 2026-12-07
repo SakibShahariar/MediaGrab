@@ -8,6 +8,7 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 from mediagrab.url_utils import redact_url
 
@@ -149,6 +150,37 @@ def make_history_entry(
         "checksum_status": checksum_status,
         **({"metadata": metadata} if metadata else {}),
     }
+
+
+def make_interrupted_history_entry(
+    queue_entry: dict[str, Any], *, default_destination: str
+) -> dict[str, Any]:
+    """Build an interruption record from the queue item's saved metadata."""
+    url = queue_entry.get("url")
+    if not isinstance(url, str):
+        raise ValueError("Interrupted queue entry has no source URL")
+    parsed = urlparse(url)
+    filename = queue_entry.get("filename")
+    if not isinstance(filename, str) or not filename:
+        filename = Path(parsed.path).name or parsed.netloc or "download"
+    destination = queue_entry.get("destination")
+    if not isinstance(destination, str) or not destination:
+        destination = default_destination
+    return make_history_entry(
+        source_url=url,
+        filename=filename,
+        destination=destination,
+        size=None,
+        outcome="Interrupted",
+        checksum_status=(
+            "incomplete" if queue_entry.get("expected_checksum") else "not-requested"
+        ),
+        category=(
+            queue_entry.get("category")
+            if isinstance(queue_entry.get("category"), str)
+            else "Uncategorized"
+        ),
+    )
 
 
 def save_history(entries: list[dict[str, Any]], path: str | Path | None = None) -> None:

@@ -161,3 +161,34 @@ def test_legacy_history_records_have_unavailable_timing(tmp_path: Path) -> None:
 def test_history_rejects_invalid_timing_values(tmp_path: Path, field: str, value: object) -> None:
     with pytest.raises(ValueError, match=field):
         append_history({**_entry(), field: value}, tmp_path / "history.json")
+
+
+def test_interrupted_history_uses_saved_destination_and_custom_filename() -> None:
+    from mediagrab.history_store import make_interrupted_history_entry
+
+    entry = make_interrupted_history_entry({
+        "url": "https://example.test/path/original-name.bin?token=secret",
+        "filename": "Chosen name.bin",
+        "destination": "/mnt/archive/custom-folder",
+        "expected_checksum": "sha256:" + "a" * 64,
+        "category": "Files",
+    }, default_destination="/home/user/Downloads")
+
+    assert entry["filename"] == "Chosen name.bin"
+    assert entry["destination"] == "/mnt/archive/custom-folder"
+    assert entry["outcome"] == "Interrupted"
+    assert entry["checksum_status"] == "incomplete"
+    assert entry["category"] == "Files"
+    assert "secret" not in entry["source_url"]
+
+
+def test_interrupted_history_falls_back_for_legacy_queue_entries() -> None:
+    from mediagrab.history_store import make_interrupted_history_entry
+
+    entry = make_interrupted_history_entry({
+        "url": "https://example.test/path/legacy.bin",
+    }, default_destination="/home/user/Downloads")
+
+    assert entry["filename"] == "legacy.bin"
+    assert entry["destination"] == "/home/user/Downloads"
+    assert entry["checksum_status"] == "not-requested"
