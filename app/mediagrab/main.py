@@ -273,52 +273,123 @@ class DownloadRow(Adw.ActionRow):
         self.progress.set_size_request(88, -1)
         self.add_suffix(self.progress)
 
+        # Keep queue rows visually quiet; all per-item operations live in a
+        # native context menu, available by right-click, long-press, or keyboard.
         self.retry_button = Gtk.Button.new_from_icon_name("view-refresh-symbolic")
-        self.retry_button.set_tooltip_text("Retry or resume download")
-        set_accessible_label(self.retry_button, "Retry or resume download")
-        self.retry_button.add_css_class("flat")
-        self.retry_button.set_visible(False)
-        self.retry_button.connect("clicked", self._on_retry)
-        self.add_suffix(self.retry_button)
-
         self.candidate_action_button = Gtk.Button.new_from_icon_name("media-playback-start-symbolic")
-        self.candidate_action_button.set_tooltip_text("Download detected media")
-        set_accessible_label(self.candidate_action_button, "Download detected media")
-        self.candidate_action_button.add_css_class("flat")
-        self.candidate_action_button.set_visible(False)
-        self.candidate_action_button.connect("clicked", self._on_candidate_action)
-        self.add_suffix(self.candidate_action_button)
-
         self.dismiss_candidate_button = Gtk.Button.new_from_icon_name("user-trash-symbolic")
-        self.dismiss_candidate_button.set_tooltip_text("Dismiss detected media")
-        set_accessible_label(self.dismiss_candidate_button, "Dismiss detected media")
-        self.dismiss_candidate_button.add_css_class("flat")
-        self.dismiss_candidate_button.set_visible(False)
-        self.dismiss_candidate_button.connect("clicked", self._on_dismiss_candidate)
-        self.add_suffix(self.dismiss_candidate_button)
-
         self.pause_button = Gtk.Button.new_from_icon_name("media-playback-pause-symbolic")
-        self.pause_button.set_tooltip_text("Pause direct download")
-        set_accessible_label(self.pause_button, "Pause direct download")
-        self.pause_button.add_css_class("flat")
-        self.pause_button.set_visible(isinstance(task, DownloadTask))
-        self.pause_button.connect("clicked", self._on_pause)
-        self.add_suffix(self.pause_button)
-
         self.cancel_button = Gtk.Button.new_from_icon_name("process-stop-symbolic")
-        self.cancel_button.set_tooltip_text("Cancel download")
-        set_accessible_label(self.cancel_button, "Cancel download")
-        self.cancel_button.add_css_class("flat")
-        self.cancel_button.connect("clicked", self._on_cancel)
-        self.add_suffix(self.cancel_button)
-
         self.remove_button = Gtk.Button.new_from_icon_name("user-trash-symbolic")
-        self.remove_button.set_tooltip_text("Choose whether to remove this item or delete its local data")
-        set_accessible_label(self.remove_button, "Choose how to remove this download")
-        self.remove_button.add_css_class("flat")
-        self.remove_button.connect("clicked", self._on_remove)
-        self.add_suffix(self.remove_button)
+
+        self._context_actions = Gio.SimpleActionGroup()
+        for name, callback in (
+            ("pause", self._context_pause),
+            ("resume", self._context_resume),
+            ("retry", self._context_retry),
+            ("cancel", self._context_cancel),
+            ("remove", self._context_remove),
+            ("delete", self._context_delete),
+            ("open", self._context_open),
+            ("folder", self._context_open_folder),
+            ("inspect", self._context_inspect),
+            ("dismiss", self._context_dismiss),
+        ):
+            action = Gio.SimpleAction.new(name, None)
+            action.connect("activate", callback)
+            self._context_actions.add_action(action)
+        self.insert_action_group("download", self._context_actions)
+        self._context_menu = Gtk.PopoverMenu.new_from_model(None)
+        self._context_menu.set_has_arrow(True)
+        self._context_menu.set_parent(self)
+        self._context_menu.set_position(Gtk.PositionType.BOTTOM)
+        self._context_click = Gtk.GestureClick()
+        self._context_click.set_button(3)
+        self._context_click.connect("pressed", self._on_context_pressed)
+        self.add_controller(self._context_click)
+        self._context_long_press = Gtk.GestureLongPress()
+        self._context_long_press.connect("pressed", self._on_context_long_press)
+        self.add_controller(self._context_long_press)
+        self._context_key = Gtk.EventControllerKey()
+        self._context_key.connect("key-pressed", self._on_context_key_pressed)
+        self.add_controller(self._context_key)
         self.set_narrow_layout(window._narrow_layout)
+
+    def _on_context_pressed(self, _gesture: Gtk.GestureClick, _presses: int, x: float, y: float) -> None:
+        self._show_context_menu(x, y)
+
+    def _on_context_long_press(self, _gesture: Gtk.GestureLongPress, x: float, y: float) -> None:
+        self._show_context_menu(x, y)
+
+    def _on_context_key_pressed(self, _controller: Gtk.EventControllerKey, keyval: int, _keycode: int, _state: Gdk.ModifierType) -> bool:
+        if keyval in (Gdk.KEY_Menu, Gdk.KEY_F10):
+            self._show_context_menu(self.get_width() / 2, self.get_height() / 2)
+            return True
+        return False
+
+    def _show_context_menu(self, x: float, y: float) -> None:
+        state = self.status_label.get_text()
+        menu = Gio.Menu()
+        if state == "Detected":
+            menu.append("Inspect stream choices" if not isinstance(self.task, DownloadTask) else "Download detected media", "download.inspect")
+            menu.append("Dismiss", "download.dismiss")
+        elif state in {"Downloading", "Starting…"} or self in self.window._active_downloads:
+            if isinstance(self.task, DownloadTask):
+                menu.append("Pause", "download.pause")
+            menu.append("Cancel", "download.cancel")
+            menu.append("Remove from queue…", "download.remove")
+        elif state in {"Queued", "Waiting for a network connection"} or self in self.window._pending_downloads:
+            menu.append("Cancel", "download.cancel")
+            menu.append("Remove from queue…", "download.remove")
+        elif state in {"Paused", "Interrupted", "Cancelled", "Scheduled"}:
+            menu.append("Resume", "download.resume")
+            menu.append("Remove from queue…", "download.remove")
+        elif state == "Failed":
+            menu.append("Retry", "download.retry")
+            menu.append("Remove from queue…", "download.remove")
+        elif state == "Completed":
+            if self.output_path and self.output_path.is_file():
+                menu.append("Open", "download.open")
+                menu.append("Open containing folder", "download.folder")
+                menu.append("Delete downloaded file…", "download.delete")
+            menu.append("Remove from history", "download.remove")
+        else:
+            menu.append("Remove from queue…", "download.remove")
+        self._context_menu.set_menu_model(menu)
+        self._context_menu.set_pointing_to(Gdk.Rectangle(x=int(x), y=int(y), width=1, height=1))
+        self._context_menu.popup()
+
+    def _context_pause(self, *_args: object) -> None:
+        self.window.pause_download(self)
+
+    def _context_resume(self, *_args: object) -> None:
+        self.window.retry_download(self)
+
+    def _context_retry(self, *_args: object) -> None:
+        self.window.retry_download(self)
+
+    def _context_cancel(self, *_args: object) -> None:
+        self.window.cancel_download(self)
+
+    def _context_remove(self, *_args: object) -> None:
+        self.window.show_remove_options(self)
+
+    def _context_delete(self, *_args: object) -> None:
+        self.window.show_remove_options(self)
+
+    def _context_open(self, *_args: object) -> None:
+        if self.output_path and self.output_path.is_file():
+            Gio.AppInfo.launch_default_for_uri(self.output_path.as_uri(), None)
+
+    def _context_open_folder(self, *_args: object) -> None:
+        if self.output_path and self.output_path.exists():
+            Gio.AppInfo.launch_default_for_uri(self.output_path.parent.as_uri(), None)
+
+    def _context_inspect(self, *_args: object) -> None:
+        self._on_candidate_action(self.candidate_action_button)
+
+    def _context_dismiss(self, *_args: object) -> None:
+        self.window.dismiss_candidate(self)
 
     def set_narrow_layout(self, narrow: bool) -> None:
         """Reduce secondary row chrome before the queue becomes horizontally cramped."""
@@ -445,10 +516,10 @@ class DownloadRow(Adw.ActionRow):
         self.pause_button.set_sensitive(False)
         self.pause_button.set_visible(False)
         is_candidate = state == "Detected"
-        self.retry_button.set_visible(state in {"Failed", "Cancelled", "Interrupted", "Paused", "Scheduled"})
-        self.candidate_action_button.set_visible(is_candidate)
-        self.dismiss_candidate_button.set_visible(is_candidate)
-        self.remove_button.set_visible(not is_candidate)
+        self.retry_button.set_visible(False)
+        self.candidate_action_button.set_visible(False)
+        self.dismiss_candidate_button.set_visible(False)
+        self.remove_button.set_visible(False)
         self.progress.set_visible(not is_candidate)
         if is_candidate:
             self.candidate_action_button.set_tooltip_text(

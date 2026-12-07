@@ -520,6 +520,28 @@ def test_add_url_destination_picker_only_sets_the_form_field() -> None:
     assert "entry.set_text(path)" in block
     assert "self.download_directory =" not in block
 
+def test_download_rows_use_native_state_aware_context_menus() -> None:
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    row = source[source.index("class DownloadRow("):source.index("class MediaGrabWindow(")]
+    for expression in (
+        "Gtk.PopoverMenu.new_from_model(None)",
+        "Gtk.GestureClick()",
+        "self._context_click.set_button(3)",
+        "Gtk.GestureLongPress()",
+        "Gtk.EventControllerKey()",
+        'menu.append("Pause", "download.pause")',
+        'menu.append("Resume", "download.resume")',
+        'menu.append("Retry", "download.retry")',
+        'menu.append("Open containing folder", "download.folder")',
+        'menu.append("Delete downloaded file…", "download.delete")',
+        'menu.append("Remove from history", "download.remove")',
+    ):
+        assert expression in row
+    assert "self.add_suffix(self.pause_button)" not in row
+    assert "self.add_suffix(self.cancel_button)" not in row
+    assert "self.add_suffix(self.remove_button)" not in row
+
+
 def test_queue_remove_offers_keep_or_delete_options() -> None:
     from pathlib import Path
     source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
