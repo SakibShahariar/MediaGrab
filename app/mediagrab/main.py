@@ -40,6 +40,7 @@ from mediagrab.duplicate_detection import (
     has_pending_duplicate,
     find_completed_file_duplicates,
     deduplicate_duplicate_entries,
+    describe_duplicate_entry,
     find_completed_url_duplicates,
     capture_replace_signature,
     replace_completed_download,
@@ -3109,10 +3110,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         )
         group.add(remember_choice)
         for entry in duplicates[:4]:
-            group.add(Adw.ActionRow(
-                title="Matching download",
-                subtitle=str(Path(str(entry["destination"])) / str(entry["filename"])),
-            ))
+            row_title, row_subtitle = describe_duplicate_entry(entry)
+            group.add(Adw.ActionRow(title=row_title, subtitle=row_subtitle))
         if len(duplicates) > 4:
             group.add(Adw.ActionRow(
                 title=f"And {len(duplicates) - 4} more matching history entries"
