@@ -67,6 +67,22 @@ def deduplicate_duplicate_entries(
         unique.append(entry)
     return unique
 
+def describe_duplicate_entry(entry: dict[str, Any]) -> tuple[str, str]:
+    """Describe a history match without implying its saved file still exists."""
+    filename = entry.get("filename")
+    destination = entry.get("destination")
+    if isinstance(filename, str) and filename and isinstance(destination, str) and destination:
+        path = Path(destination).expanduser() / filename
+        try:
+            if path.is_file() and not path.is_symlink():
+                return "Matching download", str(path)
+        except OSError:
+            pass
+        return "Previously downloaded · file not found", str(path)
+
+    return "Previously downloaded · file location unknown", str(entry.get("source_url", "Completed history record"))
+
+
 def find_completed_file_duplicates(
     filename: str,
     history: Iterable[dict[str, Any]],
