@@ -636,3 +636,13 @@ def test_sidebar_toggle_uses_show_icon_for_both_states() -> None:
     assert 'button.set_icon_name("sidebar-show-symbolic")' in source
     assert "sidebar-hide-symbolic" not in source
     assert "_sidebar_hide_icon_name" not in source
+
+
+def test_download_row_context_menu_uses_standard_keyboard_shortcuts() -> None:
+    source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
+    row = source.split("class DownloadRow(", 1)[1].split("class MediaGrabWindow(", 1)[0]
+    handler = row.split("def _on_context_key_pressed", 1)[1].split("def _show_context_menu", 1)[0]
+    assert "keyval == Gdk.KEY_Menu" in handler
+    assert "keyval == Gdk.KEY_F10" in handler
+    assert "state & Gdk.ModifierType.SHIFT_MASK" in handler
+    assert "keyval in (Gdk.KEY_Menu, Gdk.KEY_F10)" not in handler

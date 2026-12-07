@@ -335,8 +335,10 @@ class DownloadRow(Adw.ActionRow):
     def _on_context_long_press(self, _gesture: Gtk.GestureLongPress, x: float, y: float) -> None:
         self._show_context_menu(x, y)
 
-    def _on_context_key_pressed(self, _controller: Gtk.EventControllerKey, keyval: int, _keycode: int, _state: Gdk.ModifierType) -> bool:
-        if keyval in (Gdk.KEY_Menu, Gdk.KEY_F10):
+    def _on_context_key_pressed(self, _controller: Gtk.EventControllerKey, keyval: int, _keycode: int, state: Gdk.ModifierType) -> bool:
+        is_menu_key = keyval == Gdk.KEY_Menu
+        is_shift_f10 = keyval == Gdk.KEY_F10 and bool(state & Gdk.ModifierType.SHIFT_MASK)
+        if is_menu_key or is_shift_f10:
             self._show_context_menu(self.get_width() / 2, self.get_height() / 2)
             return True
         return False
