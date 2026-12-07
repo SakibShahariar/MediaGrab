@@ -138,7 +138,7 @@ def make_history_entry(
 ) -> dict[str, Any]:
     """Create a timestamped record without retaining transfer credentials."""
     return {
-        "source_url": source_url,
+        "source_url": redact_url(source_url),
         "filename": filename,
         "destination": destination,
         "size": size,

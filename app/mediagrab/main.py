@@ -276,11 +276,25 @@ class DownloadRow(Adw.ActionRow):
         # Keep queue rows visually quiet; all per-item operations live in a
         # native context menu, available by right-click, long-press, or keyboard.
         self.retry_button = Gtk.Button.new_from_icon_name("view-refresh-symbolic")
+        set_accessible_label(self.retry_button, "Retry or resume download")
+        self.retry_button.connect("clicked", self._on_retry)
         self.candidate_action_button = Gtk.Button.new_from_icon_name("media-playback-start-symbolic")
+        set_accessible_label(self.candidate_action_button, "Download detected media")
+        self.candidate_action_button.connect("clicked", self._on_candidate_action)
         self.dismiss_candidate_button = Gtk.Button.new_from_icon_name("user-trash-symbolic")
+        set_accessible_label(self.dismiss_candidate_button, "Dismiss detected media")
+        self.dismiss_candidate_button.connect("clicked", self._on_dismiss_candidate)
         self.pause_button = Gtk.Button.new_from_icon_name("media-playback-pause-symbolic")
+        set_accessible_label(self.pause_button, "Pause direct download")
+        self.pause_button.connect("clicked", self._on_pause)
         self.cancel_button = Gtk.Button.new_from_icon_name("process-stop-symbolic")
+        set_accessible_label(self.cancel_button, "Cancel download")
+        self.cancel_button.connect("clicked", self._on_cancel)
         self.remove_button = Gtk.Button.new_from_icon_name("user-trash-symbolic")
+        set_accessible_label(self.remove_button, "Choose how to remove this download")
+        self.remove_button.connect("clicked", self._on_remove)
+        # Legacy button objects remain non-rendered for compatibility with
+        # accessibility helpers; the row exposes actions only through its menu.
 
         self._context_actions = Gio.SimpleActionGroup()
         for name, callback in (
