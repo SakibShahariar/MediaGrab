@@ -47,6 +47,27 @@ def test_duplicate_detection_accepts_generators() -> None:
     assert has_pending_duplicate("https://example.test/b", entries)
 
 
+def test_duplicate_entry_description_distinguishes_existing_and_missing_files(tmp_path: Path) -> None:
+    from mediagrab.duplicate_detection import describe_duplicate_entry
+
+    target = tmp_path / "video.mkv"
+    entry = {"filename": target.name, "destination": str(tmp_path), "outcome": "Completed"}
+
+    assert describe_duplicate_entry(entry) == ("Previously downloaded · file not found", str(target))
+    target.write_bytes(b"saved media")
+    assert describe_duplicate_entry(entry) == ("Matching download", str(target))
+
+
+def test_duplicate_entry_description_handles_unknown_file_location() -> None:
+    from mediagrab.duplicate_detection import describe_duplicate_entry
+
+    entry = {"source_url": "https://example.test/video", "outcome": "Completed"}
+    assert describe_duplicate_entry(entry) == (
+        "Previously downloaded · file location unknown",
+        "https://example.test/video",
+    )
+
+
 def test_finds_completed_file_when_name_and_recorded_size_match(tmp_path: Path) -> None:
     target = tmp_path / "video.mkv"
     target.write_bytes(b"saved media")
