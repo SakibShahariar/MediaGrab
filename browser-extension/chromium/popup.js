@@ -676,6 +676,8 @@ if (pinToggleButton) {
         } else {
           throw new Error("Persistent sidebar is not supported by this browser.");
         }
+        // Close the transient browser-action popup only after the sidebar opens.
+        window.close();
       } catch (error) {
         console.error("MediaGrab sidebar open failed:", error.message);
         pinToggleButton.disabled = false;
