@@ -77,7 +77,7 @@ def test_popup_has_compact_layout_and_automatic_detection() -> None:
     assert 'makeAction("add-url", "Download now", "Added", "download")' in source
     assert 'makeAction("add-candidate", "Send to MediaGrab", "Added", "review")' in source
     assert '"Inspect qualities"' not in source
-    assert '"Choose quality"' in source
+    assert '"View stream options"' in source
     assert 'media_kind: extra.kind === "HLS playlist" ? "hls" : extra.kind === "DASH manifest" ? "dash" : undefined' in source
     assert 'kind: item.kind' in source
     assert 'loadRules().then((rules) =>' in source
@@ -89,7 +89,7 @@ def test_popup_has_compact_layout_and_automatic_detection() -> None:
     assert "AccentColor" in css
     assert "webRequest.onHeadersReceived.addListener" not in source
     assert ".note" not in css
-    assert 'makeAction("add-candidate", "Choose quality", "Opening MediaGrab", "download")' in source
+    assert 'makeAction("add-candidate", "View stream options", "Opening MediaGrab", "download")' in source
     assert 'makeAction("add-url", "Download now", "Added", "download")' in source
     assert "Added" in source
     assert 'display.textContent = parsed.host + " · " + sizeLabel;' in source
