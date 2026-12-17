@@ -16,7 +16,7 @@ function makeEvent() {
   };
 }
 
-function loadBackground(browserName) {
+function loadBackground(browserName, fetchImpl = undefined) {
   const session = {};
   const menus = [];
   const sentMessages = [];
@@ -69,6 +69,7 @@ function loadBackground(browserName) {
   const context = {
     URL, Date, Promise, Number, Array, Object, String, RegExp, Math,
     setTimeout, clearTimeout,
+    ...(fetchImpl ? {fetch: fetchImpl} : {}),
     console: {error: (...args) => errors.push(args)}
   };
   if (browserName === "firefox") context.browser = api;
@@ -162,6 +163,26 @@ for (const browserName of ["firefox", "chromium"]) {
     h.permissionRemoved.fire({origins: ["*://*/*"]});
     await settle();
     assert.equal(h.session[STORAGE_KEY].length, 0);
+  });
+
+  test(browserName + ": probes missing direct-media size in browser context", async () => {
+    const h = loadBackground(browserName, async (_url, options) => ({
+      ok: options.method === "HEAD",
+      status: 200,
+      url: _url,
+      headers: {get(name) { return name.toLowerCase() === "content-length" ? "4096" : null; }},
+      body: {cancel() {}}
+    }));
+    h.webRequestRegistration.listener({
+      url: "https://cdn.example.test/episode.mp4",
+      tabId: 12,
+      type: "media",
+      statusCode: 200,
+      responseHeaders: [{name: "Content-Type", value: "video/mp4"}]
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const item = h.session[STORAGE_KEY].find((candidate) => candidate.tabId === 12);
+    assert.equal(item.size, 4096);
   });
 
   test(browserName + ": preserves explicit context-menu native handoff", async () => {
