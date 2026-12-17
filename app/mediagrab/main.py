@@ -273,6 +273,13 @@ class DownloadRow(Adw.ActionRow):
         self.progress.set_size_request(88, -1)
         self.add_suffix(self.progress)
 
+        self.more_button = Gtk.Button.new_from_icon_name("view-more-symbolic")
+        self.more_button.add_css_class("flat")
+        self.more_button.set_tooltip_text("More actions")
+        set_accessible_label(self.more_button, f"More actions for {title}")
+        self.more_button.connect("clicked", self._on_more_clicked)
+        self.add_suffix(self.more_button)
+
         # Keep queue rows visually quiet; all per-item operations live in a
         # native context menu, available by right-click, long-press, or keyboard.
         self.retry_button = Gtk.Button.new_from_icon_name("view-refresh-symbolic")
@@ -328,6 +335,10 @@ class DownloadRow(Adw.ActionRow):
         self._context_key.connect("key-pressed", self._on_context_key_pressed)
         self.add_controller(self._context_key)
         self.set_narrow_layout(window._narrow_layout)
+
+    def _on_more_clicked(self, _button: Gtk.Button) -> None:
+        """Expose the row's context actions through a discoverable button."""
+        self._show_context_menu(max(0, self.get_width() - 24), self.get_height() / 2)
 
     def _on_context_pressed(self, _gesture: Gtk.GestureClick, _presses: int, x: float, y: float) -> None:
         self._show_context_menu(x, y)

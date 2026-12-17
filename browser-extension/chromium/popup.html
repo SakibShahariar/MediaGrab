@@ -1,31 +1,26 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MediaGrab</title>
-  <link rel="stylesheet" href="popup.css">
-</head>
-<body>
-  <main>
-    <header><span class="mark">M</span><div><h1>MediaGrab</h1><p id="queue-status">Idle</p></div></header>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>MediaGrab</title><link rel="stylesheet" href="popup.css"></head>
+<body><main>
+  <header class="topbar">
+    <div class="brand"><span class="mark" aria-hidden="true">M</span><div class="brand-copy"><h1>MediaGrab</h1><p>Media capture</p></div></div>
+    <div class="desktop-status" title="Desktop application connection"><span class="status-dot" aria-hidden="true"></span><span id="queue-status" aria-live="polite">Checking desktop…</span></div>
+  </header>
+  <section class="capture-panel" aria-label="Automatic media detection">
+    <div class="capture-heading"><span class="capture-icon" aria-hidden="true">◉</span><div><h2>Live capture</h2><p>Media responses are detected as you browse.</p></div><span class="live-indicator">LIVE</span></div>
     <div id="queue-progress" aria-live="polite"></div>
-    <button id="scan" class="primary">Scan this tab</button>
-    <button id="download-all" class="secondary">Download all</button>
-    <p id="status" role="status">Detecting media as you browse.</p>
-    <input id="candidate-filter" type="search" placeholder="Filter media" aria-label="Filter detected media">
-    <ul id="candidates" aria-label="Detected media"></ul>
-    <details id="rules-panel">
-      <summary>Capture rules</summary>
-      <div class="rule-form">
-        <input id="rule-pattern" type="text" placeholder="Host or path pattern, e.g. *.cdn.test" aria-label="Rule pattern">
-        <select id="rule-action" aria-label="Rule action"><option value="ignore">Ignore</option><option value="prefer">Prefer</option></select>
-        <button id="add-rule">Add</button>
-      </div>
-      <label class="show-ignored"><input id="show-ignored" type="checkbox"> Show ignored candidates</label>
-      <div id="rules-list"></div>
-    </details>
-  </main>
-  <script src="popup.js"></script>
-</body>
-</html>
+  </section>
+  <div class="toolbar">
+    <button id="scan" class="secondary" type="button"><span aria-hidden="true">↻</span> Refresh detection</button>
+    <button id="download-all" class="primary" type="button" hidden>Send to MediaGrab</button>
+  </div>
+  <p id="status" role="status" aria-live="polite">Looking for media on this tab…</p>
+  <label class="search-wrap"><span aria-hidden="true">⌕</span><input id="candidate-filter" type="search" placeholder="Filter detected media" aria-label="Filter detected media"></label>
+  <ul id="candidates" aria-label="Detected media"></ul>
+  <details id="rules-panel">
+    <summary><span>Capture rules</span><span class="advanced-label">Advanced</span></summary>
+    <p class="rules-description">Choose which sources to ignore or prioritize.</p>
+    <div class="rule-form"><input id="rule-pattern" type="text" placeholder="Host or path, e.g. *.cdn.test" aria-label="Rule pattern"><select id="rule-action" aria-label="Rule action"><option value="ignore">Ignore</option><option value="prefer">Prefer</option></select><button id="add-rule" type="button">Add</button></div>
+    <label class="show-ignored"><input id="show-ignored" type="checkbox"> Show ignored candidates</label><div id="rules-list"></div>
+  </details>
+</main><script src="popup.js"></script></body></html>

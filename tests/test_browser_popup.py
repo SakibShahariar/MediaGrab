@@ -1,4 +1,4 @@
-"""Static contract tests for the user-triggered media scan popup."""
+"""Static contract tests for the automatic media capture popup."""
 from __future__ import annotations
 
 import json
@@ -72,10 +72,13 @@ def test_popup_has_compact_layout_and_automatic_detection() -> None:
     assert "api.permissions.remove" not in source
     assert "api.storage.session.get" in source
     assert "Detecting media as you browse." in html
-    assert "showObservedCandidates()" in source
+    assert "getObservedCandidates(tab.id)" in source
     assert "applyBrowserTheme()" in source
-    assert 'makeAction("add-url", "Download", "Downloading", "download")' in source
-    assert 'makeAction("add-candidate", "Review", "Sent", "review")' in source
+    assert 'makeAction("add-url", "Download now", "Added", "download")' in source
+    assert 'makeAction("add-candidate", "Review in app", "Added", "review")' in source
+    assert 'loadRules().then((rules) =>' in source
+    assert 'scanButton.click();' in source
+    assert 'downloadAllButton.hidden = visibleCount === 0;' in source
     assert "--accent" in css
     assert "AccentColor" in css
     assert "webRequest.onHeadersReceived.addListener" not in source

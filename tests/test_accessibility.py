@@ -18,6 +18,7 @@ def test_icon_only_actions_expose_accessible_names() -> None:
         "self.dismiss_candidate_button",
         "self.pause_button",
         "self.cancel_button",
+        "self.more_button",
         "diagnostics_button",
         "destination_button",
         "add_button",

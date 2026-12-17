@@ -254,9 +254,15 @@ async function removeObservedCandidate(tabId, url) {
 
 function applyCandidateFilter() {
   const query = filterInput.value.trim().toLowerCase();
+  let visibleCount = 0;
   for (const node of list.children) {
     node.hidden = Boolean(query) && !node.dataset.search.includes(query);
+    if (!node.hidden) visibleCount += 1;
   }
+  downloadAllButton.hidden = visibleCount === 0;
+  downloadAllButton.textContent = visibleCount > 1
+    ? `Send ${visibleCount} to MediaGrab`
+    : "Send to MediaGrab";
 }
 
 filterInput.addEventListener("input", applyCandidateFilter);
@@ -379,7 +385,7 @@ function addCandidate(url, item, tabId) {
   const downloadGroup = document.createElement("div");
   downloadGroup.className = "download-split";
   downloadGroup.append(
-    makeAction("add-url", "Download", "Downloading", "download")
+    makeAction("add-url", "Download now", "Added", "download")
   );
   const chevron = document.createElement("button");
   chevron.className = "icon chevron";
@@ -390,7 +396,7 @@ function addCandidate(url, item, tabId) {
   menu.className = "action-menu";
   menu.hidden = true;
   menu.append(
-    makeAction("add-candidate", "Review", "Sent", "review")
+    makeAction("add-candidate", "Review in app", "Added", "review")
   );
   const copyButton = document.createElement("button");
   copyButton.className = "icon copy";
@@ -416,6 +422,7 @@ function addCandidate(url, item, tabId) {
   node.dataset.format = outputFormat;
   node.dataset.search = (title.textContent + " " + item.kind + " " + parsed.host + " " + parsed.pathname).toLowerCase();
   list.append(node);
+  applyCandidateFilter();
 }
 
 async function applyBrowserTheme() {
@@ -431,23 +438,6 @@ async function applyBrowserTheme() {
     if (colors.frame) document.documentElement.style.setProperty("--frame", colors.frame);
   } catch (error) {
     console.error("MediaGrab theme lookup failed:", error.message);
-  }
-}
-
-async function showObservedCandidates() {
-  try {
-    const [tab] = await api.tabs.query({active: true, currentWindow: true});
-    if (!tab || typeof tab.id !== "number") return;
-    const [observed, meta] = await Promise.all([getObservedCandidates(tab.id), readPageMeta(tab.id)]);
-    pageMeta = meta || {title: "", thumbnail: "", duration: 0, width: 0, height: 0};
-    if (!observed.length) return;
-    for (const item of observed) {
-      const kind = item.kind || classify(item.url);
-      if (kind) addCandidate(item.url, {kind, priority: priorityFor(kind), observed: true}, tab.id);
-    }
-    statusNode.textContent = observed.length + " detected on this tab";
-  } catch (error) {
-    console.error("MediaGrab observed candidate load failed:", error.message);
   }
 }
 
@@ -490,6 +480,7 @@ document.getElementById("add-rule").addEventListener("click", async () => {
 scanButton.addEventListener("click", async () => {
   scanButton.disabled = true;
   list.replaceChildren();
+  downloadAllButton.hidden = true;
   statusNode.textContent = "Scanning…";
   try {
     const [tab] = await api.tabs.query({active: true, currentWindow: true});
@@ -511,9 +502,10 @@ scanButton.addEventListener("click", async () => {
     }
     const sorted = [...found.entries()].sort((a, b) => a[1].priority - b[1].priority);
     for (const [url, item] of sorted.slice(0, MAX_CANDIDATES)) addCandidate(url, item, tab.id);
+    applyCandidateFilter();
     statusNode.textContent = sorted.length
-      ? sorted.length + " found · " + sorted.filter(([, item]) => item.observed).length + " observed"
-      : "No media found on this page.";
+      ? sorted.length + " detected · " + sorted.filter(([, item]) => item.observed).length + " from live capture"
+      : "No media found on this page yet.";
   } catch (error) {
     statusNode.textContent = "Scan unavailable on this page.";
     console.error("MediaGrab scan failed:", error.message);
@@ -522,10 +514,13 @@ scanButton.addEventListener("click", async () => {
   }
 });
 
-loadRules().then((rules) => { activeRules = rules; renderRules(rules); }).catch(() => {});
+loadRules().then((rules) => {
+  activeRules = rules;
+  renderRules(rules);
+  scanButton.click();
+}).catch(() => {});
 showIgnored.addEventListener("change", () => scanButton.click());
 applyBrowserTheme().catch(() => {});
-showObservedCandidates().catch(() => {});
 refreshQueueStatus().catch(() => {});
 setInterval(() => { refreshQueueStatus().catch(() => {}); }, 5000);
 
