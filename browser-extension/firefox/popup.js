@@ -287,6 +287,125 @@ function applyCandidateFilter() {
 
 filterInput.addEventListener("input", applyCandidateFilter);
 
+
+async function fetchManifestText(url) {
+  const response = await fetch(url, {credentials: "include", redirect: "follow"});
+  if (!response.ok) throw new Error("Manifest request failed");
+  const text = await response.text();
+  if (text.length > 1024 * 1024) throw new Error("Manifest is too large");
+  return {url: response.url || url, text};
+}
+function parseHlsAttributes(value) {
+  const attrs = {};
+  for (const match of value.matchAll(/([A-Z0-9-]+)=("(?:[^"\\]|\\.)*"|[^,]*)/g)) attrs[match[1]] = match[2].replace(/^"|"$/g, "");
+  return attrs;
+}
+async function estimateHlsPlaylist(url, bandwidth = 0) {
+  try {
+    const result = await fetchManifestText(url);
+    const lines = result.text.split(/\r?\n/).map((line) => line.trim());
+    let duration = 0;
+    const segments = [];
+    for (const line of lines) {
+      if (line.startsWith("#EXTINF:")) {
+        const seconds = Number.parseFloat(line.slice(8).split(",", 1)[0]);
+        if (Number.isFinite(seconds) && seconds > 0) duration += seconds;
+      } else if (line && !line.startsWith("#")) segments.push(new URL(line, result.url).href);
+    }
+    let size = null;
+    if (segments.length && segments.length <= 64) {
+      const sizes = await Promise.all(segments.map(async (segment) => {
+        try {
+          const response = await fetch(segment, {method: "HEAD", credentials: "include", redirect: "follow"});
+          const raw = response.headers.get("Content-Length");
+          return response.ok && /^\d+$/.test(raw || "") ? Number(raw) : null;
+        } catch { return null; }
+      }));
+      if (sizes.every((value) => Number.isSafeInteger(value))) size = sizes.reduce((total, value) => total + value, 0);
+    }
+    const estimated = size === null && duration > 0 && bandwidth > 0;
+    if (estimated) size = Math.round(duration * bandwidth / 8);
+    return {duration: duration || null, size, estimated};
+  } catch { return {duration: null, size: null, estimated: false}; }
+}
+async function expandHlsManifest(url, sourceItem) {
+  const result = await fetchManifestText(url);
+  if (!result.text.trimStart().startsWith("#EXTM3U")) return [];
+  const variants = [];
+  const renditions = [];
+  let pending = null;
+  for (const line of result.text.split(/\r?\n/).map((value) => value.trim())) {
+    if (line.startsWith("#EXT-X-STREAM-INF:")) pending = parseHlsAttributes(line.slice(line.indexOf(":") + 1));
+    else if (line.startsWith("#EXT-X-MEDIA:")) {
+      const attrs = parseHlsAttributes(line.slice(line.indexOf(":") + 1));
+      const kind = (attrs.TYPE || "").toLowerCase();
+      if ((kind === "audio" || kind === "subtitles") && attrs.URI) renditions.push({
+        kind, name: attrs.NAME || "", language: attrs.LANGUAGE || attrs["ASSOC-LANGUAGE"] || "",
+        url: new URL(attrs.URI, result.url).href
+      });
+    } else if (line && !line.startsWith("#") && pending) {
+      const resolution = (pending.RESOLUTION || "").split("x");
+      variants.push({
+        url: new URL(line, result.url).href, height: Number(resolution[1]) || null,
+        bandwidth: Number(pending["AVERAGE-BANDWIDTH"] || pending.BANDWIDTH) || 0
+      });
+      pending = null;
+    }
+  }
+  const output = [];
+  for (const variant of variants) {
+    const details = await estimateHlsPlaylist(variant.url, variant.bandwidth);
+    output.push({url: variant.url, kind: "Video file", priority: 2, observed: sourceItem.observed,
+      filename: "", size: details.size, estimatedSize: details.estimated, duration: details.duration,
+      height: variant.height, format: "mp4", label: variant.height ? variant.height + "p" : "Video"});
+  }
+  if (!variants.length) {
+    const details = await estimateHlsPlaylist(url, 0);
+    if (details.duration || sourceItem.kind === "HLS playlist") output.push({
+      url, kind: "Video file", priority: 2, observed: sourceItem.observed, filename: "",
+      size: details.size, estimatedSize: false, duration: details.duration, format: "mp4", label: "Video"
+    });
+  }
+  for (const track of renditions) {
+    const details = await estimateHlsPlaylist(track.url, 0);
+    const language = track.language || track.name;
+    output.push({url: track.url, kind: track.kind === "audio" ? "Audio file" : "Subtitle file",
+      priority: track.kind === "audio" ? 3 : 1, observed: sourceItem.observed, filename: "",
+      size: details.size, estimatedSize: false, duration: details.duration, language,
+      format: track.kind === "audio" ? "m4a" : "vtt",
+      label: (track.kind === "audio" ? "Audio · " : "Subtitle · ") + (language || "Unknown language")});
+  }
+  return output;
+}
+async function expandDashManifest(url, sourceItem) {
+  const result = await fetchManifestText(url);
+  const xml = new DOMParser().parseFromString(result.text, "application/xml");
+  if (xml.querySelector("parsererror")) return [];
+  const durationText = xml.documentElement.getAttribute("mediaPresentationDuration") || "";
+  const match = durationText.match(/^PT(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?$/);
+  const duration = match ? Number(match[1] || 0) * 3600 + Number(match[2] || 0) * 60 + Number(match[3] || 0) : null;
+  const output = [];
+  for (const rep of xml.querySelectorAll("Representation")) {
+    const adaptation = rep.parentElement;
+    const mime = rep.getAttribute("mimeType") || adaptation?.getAttribute("mimeType") || "";
+    const isAudio = mime.startsWith("audio/");
+    const isVideo = mime.startsWith("video/");
+    const isText = /text|ttml|vtt/i.test(mime);
+    if (!isAudio && !isVideo && !isText) continue;
+    const base = rep.querySelector(":scope > BaseURL")?.textContent?.trim() || adaptation?.querySelector(":scope > BaseURL")?.textContent?.trim();
+    if (!base) continue;
+    const bandwidth = Number(rep.getAttribute("bandwidth")) || 0;
+    const height = Number(rep.getAttribute("height")) || null;
+    const size = duration && bandwidth ? Math.round(duration * bandwidth / 8) : null;
+    output.push({url: new URL(base, url).href, kind: isAudio ? "Audio file" : isText ? "Subtitle file" : "Video file",
+      priority: isText ? 1 : isVideo ? 2 : 3, observed: sourceItem.observed, filename: "",
+      size, estimatedSize: size !== null, duration, height, language: adaptation?.getAttribute("lang") || "",
+      format: isAudio ? "m4a" : isText ? "vtt" : "mp4",
+      label: isVideo ? (height ? height + "p" : "Video") : (isAudio ? "Audio · " : "Subtitle · ") + (adaptation?.getAttribute("lang") || "Unknown language")});
+  }
+  return output;
+}
+
 function addCandidate(url, item, tabId) {
   const effect = ruleEffect(url, activeRules);
   if (effect === "ignore" && !showIgnored.checked) return;
@@ -299,7 +418,7 @@ function addCandidate(url, item, tabId) {
   const isManifest = item.kind === "HLS playlist" || item.kind === "DASH manifest";
   const isPreview = item.kind === "Preview clip";
   const isVideoCandidate = isManifest || item.kind.includes("Video") || item.kind.includes("Media segment") || isPreview;
-  let titleText = displayTitle(url, item.kind, item.filename, item.language || "");
+  let titleText = item.label || displayTitle(url, item.kind, item.filename, item.language || "");
   if (isPreview && !/preview|trailer|teaser|sample/i.test(titleText)) titleText = "Preview · " + titleText;
   let outputFormat = isVideoCandidate ? "mp4" : null;
   let nameEntry = null;
@@ -315,7 +434,7 @@ function addCandidate(url, item, tabId) {
   } else {
     thumb.textContent = chipText.slice(0, 1);
   }
-  const durationText = formatDuration(pageMeta.duration);
+  const durationText = formatDuration(item.duration || 0);
   if (durationText) {
     const duration = document.createElement("span");
     duration.className = "duration";
@@ -336,7 +455,7 @@ function addCandidate(url, item, tabId) {
   chip.className = "format-chip";
   chip.textContent = chipText;
   meta.append(chip);
-  const qualityText = isVideoCandidate ? resolutionLabel(pageMeta.height) : "";
+  const qualityText = isVideoCandidate ? (item.height ? resolutionLabel(item.height) : "") : "";
   if (qualityText) {
     const quality = document.createElement("span");
     quality.className = "quality-chip";
@@ -347,8 +466,8 @@ function addCandidate(url, item, tabId) {
   const display = document.createElement("div");
   display.className = "url";
   const sizeLabel = Number.isSafeInteger(item.size) && item.size >= 0
-    ? formatBytes(item.size)
-    : "Size unknown";
+    ? (item.estimatedSize ? "~" : "") + formatBytes(item.size)
+    : "Size unavailable";
   const languageText = item.language && item.kind.includes("Subtitle")
     ? languageLabel(item.language.split(/[-_]/, 1)[0]) : "";
   display.textContent = [languageText, sizeLabel].filter(Boolean).join(" · ");
@@ -404,11 +523,6 @@ function addCandidate(url, item, tabId) {
   downloadGroup.className = "download-split";
   if (!isManifest) {
     downloadGroup.append(makeAction("add-url", "Download", "Added", "download"));
-  } else {
-    const detected = document.createElement("span");
-    detected.className = "detected-label";
-    detected.textContent = "Detected in MediaGrab";
-    downloadGroup.append(detected);
   }
   actions.append(editButton, downloadGroup);
 
@@ -512,12 +626,19 @@ scanButton.addEventListener("click", async () => {
       if (!kind || found.has(item.url)) continue;
       found.set(item.url, {kind, priority: priorityFor(kind), observed: false, language: typeof item.language === "string" ? item.language : null});
     }
-    const sorted = [...found.entries()].sort((a, b) => a[1].priority - b[1].priority);
+    const expanded = new Map();
+    for (const [url, item] of found.entries()) {
+      if (item.kind === "HLS playlist" || item.kind === "DASH manifest") {
+        try {
+          const rows = item.kind === "HLS playlist" ? await expandHlsManifest(url, item) : await expandDashManifest(url, item);
+          for (const row of rows) expanded.set(row.url, row);
+        } catch (error) { console.debug("MediaGrab manifest expansion unavailable:", error.message); }
+      } else expanded.set(url, item);
+    }
+    const sorted = [...expanded.entries()].sort((a, b) => a[1].priority - b[1].priority);
     for (const [url, item] of sorted.slice(0, MAX_CANDIDATES)) addCandidate(url, item, tab.id);
     applyCandidateFilter();
-    statusNode.textContent = sorted.length
-      ? sorted.length + " detected · " + sorted.filter(([, item]) => item.observed).length + " from live capture"
-      : "No media found on this page yet.";
+    statusNode.textContent = sorted.length ? "" : "No media found on this page yet.";
   } catch (error) {
     statusNode.textContent = "Scan unavailable on this page.";
     console.error("MediaGrab scan failed:", error.message);
