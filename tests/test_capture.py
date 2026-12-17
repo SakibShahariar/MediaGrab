@@ -377,3 +377,12 @@ def test_format_language_name_preserves_unknown_tags():
     assert format_language_name("bn-BD") == "Bengali (bn-BD)"
     assert format_language_name("zh-Hant") == "Chinese (zh-Hant)"
     assert format_language_name(None) is None
+
+
+def test_dash_adaptation_language_is_preserved():
+    manifest = """<MPD><Period><AdaptationSet mimeType="text/vtt" lang="en">
+      <Representation id="captions" bandwidth="1200"><BaseURL>captions/en.vtt</BaseURL></Representation>
+    </AdaptationSet></Period></MPD>"""
+    reps = parse_dash_representations("https://cdn.example/movie.mpd", manifest)
+    assert len(reps) == 1
+    assert reps[0].language == "en"
