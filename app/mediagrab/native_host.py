@@ -158,6 +158,13 @@ def handle_message(message: object, *, executable: str = "mediagrab") -> dict[st
     output_format = message.get("format")
     if output_format is not None and output_format not in {"mkv", "mp4", "m4a", "vtt"}:
         raise ProtocolError("format must be mkv, mp4, m4a or vtt")
+    if audio_url := (message.get("audio_url") if isinstance(message, dict) else None):
+        if title is not None and (
+            not isinstance(title, str) or len(title) > 200
+            or any(ord(char) < 32 for char in title)
+            or "/" in title or "\\" in title
+        ):
+            raise ProtocolError("title must be a safe string of at most 200 characters")
     audio_url = message.get("audio_url") if isinstance(message, dict) else None
     if audio_url is not None:
         if message_type != "add-url":
