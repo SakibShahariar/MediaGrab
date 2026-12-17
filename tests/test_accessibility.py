@@ -670,14 +670,29 @@ def test_download_row_context_menu_uses_standard_keyboard_shortcuts() -> None:
     assert "keyval in (Gdk.KEY_Menu, Gdk.KEY_F10)" not in handler
 
 
-def test_browser_manifest_handoff_skips_review_row_and_opens_quality_selection() -> None:
+def test_manifest_handoff_presents_detected_streams_without_queueing():
     source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
-    block = source[source.index("    def add_candidate_url("):source.index("    def _discover_plugin_candidates(")]
-    assert "media_kind = media_kind or classify_media(url)" in block
-    assert "self.inspect_media_url(url, filename=filename)" in block
-    assert "audio_only=False" in block
-    assert "audio_only=audio_only" not in block
-    assert "Choose stream quality" in source
+    block = source[source.index("    def _show_manifest_choices("):source.index("    @staticmethod\\n    def _variant_label")]
+    assert "def present(" in block
+    assert "DownloadTask" not in block
+    assert "self.add_download_url(" not in block
+    assert 'row.finish("Detected")' in block
+    assert "Choose which to download" in block
+    assert "manifest_streams_detected" in block
+    assert "manifest_streams_auto_queued" not in block
+    assert "for variant in variants:" in block
+    assert "for item in result.renditions:" in block
+    assert "for item in video_reps:" in block
+    assert "for item in audio_reps:" in block
+    assert "for item in subtitle_reps:" in block
+
+
+def test_detected_manifest_options_have_individual_download_actions():
+    source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
+    row = source[source.index("class DownloadRow("):source.index("class MediaGrabWindow(")]
+    assert 'menu.append("Download this option", "download.inspect")' in row
+    assert 'if isinstance(self.task, DownloadTask):\\n            self.window.retry_download(self)' in row
+
 
 
 def test_manifest_handoff_auto_queues_all_streams_without_quality_dialog() -> None:
