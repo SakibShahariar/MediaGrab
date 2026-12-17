@@ -10,10 +10,11 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_subtitle_only_manifests_do_not_offer_video_containers() -> None:
     source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
     block = source[source.index("    def _show_manifest_choices("):source.index("    def _variant_label(")]
-    assert "has_video_stream = result.has_video_stream is True or any(" in block
-    assert "Video downloads are saved as MP4. Audio-only downloads use M4A." in block
-    assert "Subtitle-only HLS downloads are saved as VTT; no MP4 container is applied." in block
-    assert "No video stream detected; the original media format is preserved." in block
+    # Streams become selectable rows; MP4 is only used for real video.
+    assert 'output_format="mp4" if result.has_video_stream else None' in block
+    assert 'output_format="vtt"' in block
+    assert 'audio_only=True' in block
+    assert 'variant.url, label=label, output_format="mp4",' in block
 
 
 def test_main_search_is_compact_and_keyboard_accessible() -> None:
@@ -60,9 +61,8 @@ def test_form_and_filter_controls_expose_accessible_names() -> None:
         'set_accessible_label(concurrency, "Maximum simultaneous downloads")',
         'set_accessible_label(entry, "Download URL")',
         'set_accessible_label(checksum_entry, "Optional checksum")',
-        'set_accessible_label(dropdown, "Download quality")',
-        'set_accessible_label(audio_dropdown, "Alternate audio track")',
-        'set_accessible_label(subtitle_dropdown, "Subtitle track")',
+        'set_accessible_label(self.search_entry, "Search downloads")',
+        'set_accessible_label(add_button, "Add a download URL")',
     ):
         assert expression in source
 
@@ -97,7 +97,8 @@ def test_media_choices_dialog_uses_large_content_area() -> None:
 def test_manifest_selection_preserves_download_title() -> None:
     from pathlib import Path
     source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
-    assert "filename=filename or media_title_from_url(original_url)" in source
+    assert 'base_name = Path(filename or media_title_from_url(original_url)).stem or "media"' in source
+    assert 'filename=f"{base_name} - {label}"' in source
     assert "inspect_media_url(self.url, filename=self.filename)" in source
 
 
@@ -210,9 +211,10 @@ def test_audio_only_option_is_wired() -> None:
     root = Path(__file__).parents[1]
     main = (root / "app/mediagrab/main.py").read_text(encoding="utf-8")
     factory = (root / "app/mediagrab/task_factory.py").read_text(encoding="utf-8")
-    assert 'title="Audio only (M4A)"' in main
+    assert 'label=f"Audio - {language}", output_format="m4a"' in main
+    assert "audio_only=True" in main
     assert "audio_only=audio_only" in main
-    assert "audio_only=audio_only" in factory
+    assert "audio_only: bool = False" in factory
 
 
 def test_queue_export_import_toggle_is_wired() -> None:
