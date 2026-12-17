@@ -318,7 +318,7 @@ async function estimateHlsPlaylist(url, bandwidth = 0) {
     return {duration: duration || null, size, estimated};
   } catch { return {duration: null, size: null, estimated: false}; }
 }
-async function expandHlsManifest(url, sourceItem) {
+async function expandHlsManifest(url, sourceItem, depth = 0) {
   const result = await fetchManifestText(url);
   if (!result.text.trimStart().startsWith("#EXTM3U")) return [];
   const variants = [];
@@ -344,6 +344,13 @@ async function expandHlsManifest(url, sourceItem) {
   }
   const output = [];
   for (const variant of variants) {
+    if (output.length >= 32) break;
+    let nested = null;
+    try {
+      const child = await fetchManifestText(variant.url);
+      if (child.text.includes("#EXT-X-STREAM-INF") && depth < 2) nested = await expandHlsManifest(variant.url, sourceItem, depth + 1);
+    } catch {}
+    if (nested && nested.length) { output.push(...nested.slice(0, 32 - output.length)); continue; }
     const details = await estimateHlsPlaylist(variant.url, variant.bandwidth);
     output.push({url: variant.url, kind: "Video file", priority: 2, observed: sourceItem.observed,
       filename: "", size: details.size, estimatedSize: details.estimated, duration: details.duration,
@@ -412,7 +419,7 @@ function addCandidate(url, item, tabId) {
   if (item.kind.includes("Audio")) titleText = item.label || titleText;
   if (item.kind.includes("Subtitle")) titleText = item.label || titleText;
   if (isPreview && !/preview|trailer|teaser|sample/i.test(titleText)) titleText = "Preview · " + titleText;
-  let outputFormat = item.format || (isVideoCandidate ? "mp4" : null);
+  let outputFormat = item.format || (isVideoCandidate ? "mp4" : item.kind.includes("Subtitle") ? "vtt" : item.kind.includes("Audio") ? "m4a" : null);
   let nameEntry = null;
 
   const body = document.createElement("div");
@@ -588,7 +595,7 @@ async function scanActiveTab() {
     const found = new Map();
     for (const item of observed) {
       const kind = item.kind || classify(item.url);
-      if (kind) found.set(item.url, {kind, priority: priorityFor(kind), observed: true,
+      if (kind && kind !== "Media segment") found.set(item.url, {kind, priority: priorityFor(kind), observed: true,
         filename: typeof item.filename === "string" ? item.filename : "",
         size: Number.isSafeInteger(item.size) ? item.size : null,
         language: typeof item.language === "string" ? item.language : null});
@@ -596,7 +603,7 @@ async function scanActiveTab() {
     for (const item of resources) {
       if (!item || typeof item.url !== "string") continue;
       const kind = classify(item.url, item.hint);
-      if (!kind || found.has(item.url)) continue;
+      if (!kind || kind === "Media segment" || found.has(item.url)) continue;
       found.set(item.url, {kind, priority: priorityFor(kind), observed: false, language: typeof item.language === "string" ? item.language : null});
     }
     const expanded = new Map();
