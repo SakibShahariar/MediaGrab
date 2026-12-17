@@ -2770,7 +2770,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
 
         def present(url: str, *, label: str, output_format: str | None = None,
                     stream_index: int | None = None, audio_only: bool = False,
-                    metadata: str = "", expected_size: int | None = None) -> None:
+                    audio_url: str | None = None, metadata: str = "",
+                    expected_size: int | None = None) -> None:
             nonlocal detected, skipped
             if not url or not is_valid_http_url(url):
                 skipped += 1
@@ -2782,6 +2783,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 task = create_download_task(
                     url, self.download_directory,
                     output_format=output_format,
+                    audio_url=audio_url,
                     dash_video_stream_index=stream_index,
                     max_bytes_per_second=_rate_limit_bytes_per_second(),
                     connections=_connections_per_download(),
@@ -2792,7 +2794,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             except ValueError:
                 skipped += 1
                 return
-            row = DownloadRow(self, url, task, filename=f"{base_name} - {label}")
+            row = DownloadRow(self, url, task, audio_url=audio_url, filename=f"{base_name} - {label}")
             row.finish("Detected")
             detail = label + ((" · " + metadata) if metadata else "")
             row.set_subtitle(detail)
@@ -2809,8 +2811,16 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 label = f"{variant.height}p" if variant.height else (
                     str(round(variant.bandwidth / 1000)) + "kbps" if variant.bandwidth else "Video"
                 )
+                matching_audio = [
+                    item for item in result.renditions
+                    if item.kind == "audio" and item.url and variant.audio_group
+                    and item.group_id == variant.audio_group
+                ]
+                default_audio = next((item for item in matching_audio if item.is_default), None)
+                selected_audio = default_audio or (matching_audio[0] if matching_audio else None)
                 present(
                     variant.url, label=label, output_format="mp4",
+                    audio_url=selected_audio.url if selected_audio else None,
                     metadata=self._variant_label(variant).replace("Unknown resolution", "").strip(" ·"),
                     expected_size=variant.estimated_size_bytes if variant.size_is_exact else None,
                 )
