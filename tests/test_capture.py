@@ -368,3 +368,12 @@ def test_dash_segment_addressing_does_not_leak_between_sibling_adaptations() -> 
     assert [item.id for item in reps] == ["segmented", "direct-audio"]
     assert reps[0].url is None
     assert reps[1].url == "https://cdn.example/live/audio.m4a"
+
+
+def test_format_language_name_preserves_unknown_tags():
+    from mediagrab.capture import format_language_name
+
+    assert format_language_name("en") == "English (en)"
+    assert format_language_name("bn-BD") == "Bengali (bn-BD)"
+    assert format_language_name("zh-Hant") == "Chinese (zh-Hant)"
+    assert format_language_name(None) is None
