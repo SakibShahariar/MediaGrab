@@ -14,7 +14,7 @@ from mediagrab.checksum import ChecksumMismatchError, parse_expected_checksum, v
 from mediagrab.downloader import DownloadError, DownloadProgress, filename_from_url, safe_output_filename, unique_output_path
 
 ProgressCallback = Callable[[DownloadProgress], None]
-_OUTPUT_FORMATS = {"mkv": "matroska", "mp4": "mp4", "m4a": "mp4"}
+_OUTPUT_FORMATS = {"mkv": "matroska", "mp4": "mp4", "m4a": "mp4", "vtt": "webvtt"}
 
 
 def _validate_http_url(url: str, label: str = "URL") -> None:
@@ -39,7 +39,7 @@ def build_ffmpeg_command(
 ) -> list[str]:
     """Build a stream-copy command for a supported output container."""
     if output_format not in _OUTPUT_FORMATS:
-        raise ValueError("output_format must be 'mkv', 'mp4' or 'm4a'")
+        raise ValueError("output_format must be 'mkv', 'mp4', 'm4a' or 'vtt'")
     if audio_only:
         output_format = "m4a"
     if dash_video_stream_index is not None and (isinstance(dash_video_stream_index, bool) or not isinstance(dash_video_stream_index, int) or dash_video_stream_index < 0):
@@ -88,7 +88,9 @@ def build_ffmpeg_command(
     # Explicit selections replace that media type from the video input. Mapping
     # all of input 0 as well would silently include duplicate/default audio or
     # subtitle streams alongside the user's selected track.
-    if audio_only:
+    if output_format == "vtt":
+        command.extend(["-map", "0:s:0?"])
+    elif audio_only:
         command.extend(["-map", f"{audio_index}:a:0?" if audio_index is not None else "0:a?"])
     elif dash_video_stream_index is not None:
         command.extend(["-map", "0:" + str(dash_video_stream_index), "-map", "0:a?", "-map", "0:s?"])
@@ -107,7 +109,11 @@ def build_ffmpeg_command(
         else:
             command.extend(["-map", f"{subtitle_index}:s:0?"])
 
-    command.extend(["-c", "copy", "-f", _OUTPUT_FORMATS[output_format], "-n", str(temporary_output)])
+    if output_format == "mp4" and subtitle_url:
+        command.extend(["-c", "copy", "-c:s", "mov_text"])
+    else:
+        command.extend(["-c", "copy"])
+    command.extend(["-f", _OUTPUT_FORMATS[output_format], "-n", str(temporary_output)])
     return command
 
 
