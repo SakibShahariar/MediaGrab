@@ -393,7 +393,7 @@ function addCandidate(url, item, tabId) {
   const node = document.createElement("li");
   node.className = "candidate card";
   const parsed = new URL(url);
-  const chipText = formatChip(url, item.kind);
+  const chipText = item.format ? item.format.toUpperCase() : formatChip(url, item.kind);
   const isManifest = item.kind === "HLS playlist" || item.kind === "DASH manifest";
   const isPreview = item.kind === "Preview clip";
   const isVideoCandidate = isManifest || item.kind.includes("Video") || item.kind.includes("Media segment") || isPreview;
