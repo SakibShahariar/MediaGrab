@@ -678,3 +678,19 @@ def test_browser_manifest_handoff_skips_review_row_and_opens_quality_selection()
     assert "audio_only=False" in block
     assert "audio_only=audio_only" not in block
     assert "Choose stream quality" in source
+
+
+def test_manifest_handoff_auto_queues_all_streams_without_quality_dialog() -> None:
+    source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
+    block = source[source.index("    def _show_manifest_choices("):source.index("    @staticmethod\n    def _variant_label")]
+    assert "for variant in variants:" in block
+    assert "for item in result.renditions:" in block
+    assert "for item in video_reps:" in block
+    assert "for item in audio_reps:" in block
+    assert "for item in subtitle_reps:" in block
+    assert "self.add_download_url(" in block
+    assert "self._present_form_dialog(" not in block
+    assert "Download quality" not in block
+    assert 'output_format="mp4"' in block
+    assert 'output_format="m4a"' in block
+    assert 'output_format="vtt"' in block
