@@ -597,7 +597,7 @@ async function scanActiveTab() {
       if (kind && kind !== "Media segment") found.set(item.url, {kind, priority: priorityFor(kind), observed: true,
         filename: typeof item.filename === "string" ? item.filename : "",
         size: Number.isSafeInteger(item.size) ? item.size : null,
-        language: typeof item.language === "string" ? item.language : null});
+        language: typeof item.language === "string" ? item.language : null, duration: pageMeta.duration || null});
     }
     for (const item of resources) {
       if (!item || typeof item.url !== "string") continue;
