@@ -121,6 +121,19 @@ def test_progress_action_is_printed() -> None:
     assert 'action in {"help", "list", "status", "progress"}' in source
 
 
+def test_parse_add_stream_with_audio_rendition() -> None:
+    payload = json.dumps({
+        "url": "https://cdn.example.test/video.m3u8",
+        "audio_url": "https://cdn.example.test/audio.m3u8",
+        "format": "mp4",
+        "title": "Episode",
+    })
+    action, argument, title, output_format = parse_command(["--add-stream", payload])
+    assert action == "add-stream"
+    assert json.loads(argument)["audio_url"].endswith("audio.m3u8")
+    assert title is None and output_format is None
+
+
 def test_parse_add_batch() -> None:
     payload = json.dumps({"batch": "b1", "items": [{"url": "https://example.test/a"}]})
     action, argument, title, output_format = parse_command(["--add-batch", payload])
