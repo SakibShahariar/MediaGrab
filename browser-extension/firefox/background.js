@@ -53,6 +53,26 @@ function responseContentType(details) {
     : "";
 }
 
+function responseMetadata(details) {
+  const headers = details.responseHeaders || [];
+  const get = (name) => {
+    const header = headers.find((item) => item && typeof item.name === "string" && item.name.toLowerCase() === name);
+    return header && typeof header.value === "string" ? header.value : "";
+  };
+  const disposition = get("content-disposition");
+  let filename = "";
+  const encoded = disposition.match(/filename\\*\\s*=\\s*(?:UTF-8'')?([^;]+)/i);
+  const plain = disposition.match(/filename\\s*=\\s*(?:"([^"]*)"|([^;]*))/i);
+  try {
+    if (encoded) filename = decodeURIComponent(encoded[1].trim().replace(/^"|"$/g, ""));
+    else if (plain) filename = (plain[1] || plain[2] || "").trim();
+  } catch { filename = ""; }
+  filename = filename.replace(/[\\x00-\\x1f\\x7f/\\\\]/g, "").trim().replace(/^\\.+|\\.+$/g, "").slice(0, 180);
+  const rawLength = get("content-length");
+  const size = /^\\d+$/.test(rawLength) ? Number(rawLength) : null;
+  return {filename: filename || null, size: Number.isSafeInteger(size) && size >= 0 ? size : null};
+}
+
 function classifyResponse(details) {
   let parsed;
   try { parsed = new URL(details.url); } catch { return null; }
@@ -94,14 +114,17 @@ function rememberCandidate(details) {
   if (Number.isInteger(details.statusCode) && (details.statusCode < 200 || details.statusCode >= 300)) return;
   const kind = classifyResponse(details);
   if (!kind) return;
+  const metadata = responseMetadata(details);
   return mutateCandidates((current, now) => {
     const existing = current.find((item) => item.tabId === details.tabId && item.url === details.url);
     if (existing) {
       existing.kind = kind;
+      if (metadata.filename) existing.filename = metadata.filename;
+      if (metadata.size !== null) existing.size = metadata.size;
       existing.lastSeenAt = now;
       return current;
     }
-    current.push({url: details.url, kind, tabId: details.tabId, firstSeenAt: now, lastSeenAt: now});
+    current.push({url: details.url, kind, ...metadata, tabId: details.tabId, firstSeenAt: now, lastSeenAt: now});
     return current;
   });
 }
