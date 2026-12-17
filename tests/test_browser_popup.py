@@ -24,7 +24,7 @@ def test_popup_scan_is_user_triggered_and_redacts_secrets_in_display() -> None:
     source = (EXT / "chromium" / "popup.js").read_text(encoding="utf-8")
     assert 'scanButton.addEventListener("click"' in source
     assert "performance.getEntriesByType" in source
-    assert `display.textContent = parsed.host + " · " + sizeLabel;` in source
+    assert 'display.textContent = parsed.host + " · " + sizeLabel;' in source
     assert "parsed.pathname" in source
     assert 'type = "add-candidate"' in source
     assert "MAX_CANDIDATES = 40" in source
@@ -87,7 +87,7 @@ def test_popup_has_compact_layout_and_automatic_detection() -> None:
     assert ".note" not in css
     assert "Review" in source
     assert "Added" in source
-    assert `display.textContent = parsed.host + " · " + sizeLabel;` in source
+    assert 'display.textContent = parsed.host + " · " + sizeLabel;' in source
     assert "parsed.pathname" in source
 
 
