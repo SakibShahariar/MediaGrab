@@ -299,7 +299,7 @@ function addCandidate(url, item, tabId) {
   const chipText = formatChip(url, item.kind);
   const isManifest = item.kind === "HLS playlist" || item.kind === "DASH manifest";
   const isPreview = item.kind === "Preview clip";
-  const isVideoCandidate = isManifest || item.kind.includes("Video") || item.kind.includes("Media segment");
+  const isVideoCandidate = isManifest || item.kind.includes("Video") || item.kind.includes("Media segment") || isPreview;
   let titleText = displayTitle(url, item.kind, item.filename, item.language || "");
   if (isPreview && !/preview|trailer|teaser|sample/i.test(titleText)) titleText = "Preview · " + titleText;
   let outputFormat = isVideoCandidate ? "mp4" : null;
