@@ -3761,6 +3761,18 @@ class MediaGrabApplication(Adw.Application):
                 ]
             return json.dumps(counts, ensure_ascii=False)
 
+        if action == "add-stream":
+            if argument is None:
+                raise ValueError("A stream payload is required.")
+            payload = json.loads(argument)
+            accepted = window.add_download_url(
+                payload["url"], audio_url=payload["audio_url"],
+                filename=payload.get("title"), output_format=payload.get("format", "mp4"),
+            )
+            if not accepted:
+                raise ValueError("The selected stream was rejected or is already queued.")
+            return "Selected stream accepted."
+
         if action in {"add-url", "add-candidate", "add-candidate-hls", "add-candidate-dash"}:
             if argument is None:
                 raise ValueError("A URL argument is required.")
