@@ -12,7 +12,7 @@ const recheckButton = document.getElementById("recheck");
 const pinToggleButton = document.getElementById("pin-toggle");
 const isSidebarPage = location.pathname.endsWith("/sidebar.html");
 if (isSidebarPage) document.body.classList.add("sidebar-page");
-const MAX_CANDIDATES = 40;
+const MAX_CANDIDATES = 100;
 let pageMeta = {title: "", thumbnail: "", duration: 0, width: 0, height: 0};
 
 function classify(url, hint = "", mime = "") {
@@ -237,6 +237,7 @@ function scanTab(tabId) {
     func: () => {
       const resources = performance.getEntriesByType("resource").map((entry) => ({url: entry.name, hint: ""}));
       const candidates = [...resources];
+      const subtitleTracks = [];
       for (const element of document.querySelectorAll("video, audio")) {
         const hint = element.tagName.toLowerCase();
         if (element.currentSrc) candidates.push({url: element.currentSrc, hint});
@@ -245,12 +246,16 @@ function scanTab(tabId) {
           if (source.src) candidates.push({url: source.src, hint});
         }
         if (hint === "video" && element.poster) candidates.push({url: element.poster, hint: ""});
-        for (const track of element.querySelectorAll("track[src]")) {
-          candidates.push({url: track.src, hint: "subtitle", language: track.srclang || track.label || ""});
-        }
+      }
+      // Keep explicit HTML subtitle tracks separate from the capped resource/link
+      // scan. Pages with many anchors can otherwise push every track out of slice(-1000).
+      for (const track of document.querySelectorAll("track[src]")) {
+        const language = track.srclang || track.track?.language || "";
+        const label = track.label || "";
+        subtitleTracks.push({url: track.src, hint: "subtitle", language, label});
       }
       for (const link of document.querySelectorAll("a[href]")) candidates.push({url: link.href, hint: ""});
-      return candidates.slice(-1000);
+      return [...candidates.slice(-1000), ...subtitleTracks];
     }
   }).then((results) => (results && results[0] && results[0].result) || []);
 }
@@ -612,13 +617,15 @@ async function scanActiveTab() {
       if (kind && kind !== "Media segment") found.set(item.url, {kind, priority: priorityFor(kind), observed: true,
         filename: typeof item.filename === "string" ? item.filename : "",
         size: Number.isSafeInteger(item.size) ? item.size : null,
-        language: typeof item.language === "string" ? item.language : null, duration: pageMeta.duration || null});
+        language: typeof item.language === "string" ? item.language : null,
+        label: typeof item.label === "string" ? item.label : "", duration: pageMeta.duration || null});
     }
     for (const item of resources) {
       if (!item || typeof item.url !== "string") continue;
       const kind = classify(item.url, item.hint);
       if (!kind || kind === "Media segment" || found.has(item.url)) continue;
-      found.set(item.url, {kind, priority: priorityFor(kind), observed: false, language: typeof item.language === "string" ? item.language : null, duration: pageMeta.duration || null});
+      found.set(item.url, {kind, priority: priorityFor(kind), observed: false, language: typeof item.language === "string" ? item.language : null,
+        label: typeof item.label === "string" ? item.label : "", duration: pageMeta.duration || null});
     }
     const expanded = new Map();
     for (const [url, item] of found.entries()) {
