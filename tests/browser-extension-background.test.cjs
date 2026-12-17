@@ -67,7 +67,7 @@ function loadBackground(browserName, fetchImpl = undefined) {
   };
 
   const context = {
-    URL, Date, Promise, Number, Array, Object, String, RegExp, Math,
+    URL, Date, Promise, Number, Array, Object, String, RegExp, Math, TextDecoder,
     setTimeout, clearTimeout, AbortController,
     ...(fetchImpl ? {fetch: fetchImpl} : {}),
     console: {error: (...args) => errors.push(args)}
@@ -234,4 +234,39 @@ for (const browserName of ["firefox", "chromium"]) {
     assert.equal(h.sentMessages[0].message.url, "https://media.example.test/file.mp4?sig=private");
     assert.equal(h.sentMessages[1].message.url, "https://media.example.test/private.mp4");
   });
+  test(browserName + ": hands root manifests to MediaGrab for passive detection only", async () => {
+    const manifestText = "#EXTM3U\\n#EXT-X-STREAM-INF:BANDWIDTH=1200000,RESOLUTION=1280x720\\n720p.m3u8\\n";
+    const bytes = new TextEncoder().encode(manifestText);
+    const h = loadBackground(browserName, async () => ({
+      ok: true,
+      status: 206,
+      body: {getReader() {
+        let read = false;
+        return {
+          async read() {
+            if (read) return {done: true};
+            read = true;
+            return {done: false, value: bytes};
+          },
+          async cancel() {}
+        };
+      }}
+    }));
+    const observe = h.webRequestRegistration.listener;
+    const details = {
+      url: "https://cdn.example.test/master.m3u8?token=private",
+      tabId: 31,
+      type: "xmlhttprequest",
+      statusCode: 200,
+      responseHeaders: [{name: "Content-Type", value: "application/vnd.apple.mpegurl"}]
+    };
+    observe(details);
+    observe(details);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(h.sentMessages.length, 1);
+    assert.equal(h.sentMessages[0].message.type, "add-candidate");
+    assert.equal(h.sentMessages[0].message.media_kind, "hls");
+    assert.equal(h.sentMessages[0].message.url, details.url);
+  });
+
 }
