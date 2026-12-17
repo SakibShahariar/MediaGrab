@@ -2219,7 +2219,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
     def _focus_search(self) -> None:
         """Open the compact search popover and move keyboard focus into it."""
         self.search_popover.popup()
-        GLib.idle_add(self.search_entry.grab_focus)
+        GLib.idle_add(lambda: (self.search_entry.grab_focus(), False)[1])
 
     def show_remove_options(self, row: DownloadRow) -> None:
         """Offer queue-only removal or removal with local-file cleanup."""
