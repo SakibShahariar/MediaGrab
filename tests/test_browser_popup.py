@@ -32,6 +32,8 @@ def test_popup_scan_is_user_triggered_and_redacts_secrets_in_display() -> None:
     assert "element.currentSrc" in source
     assert 'querySelectorAll("video, audio")' in source
     assert 'querySelectorAll("track[src]")' in source
+    assert 'language: typeof item.language === "string" ? item.language : null' in source
+    assert 'languageLabel(item.language.split(/[-_]/, 1)[0])' in source
     assert 'querySelectorAll("a[href]")' in source
     assert 'path.endsWith(".m3u8")' in source
     assert 'return "Subtitle file"' in source
