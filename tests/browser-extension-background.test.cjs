@@ -104,7 +104,8 @@ for (const browserName of ["firefox", "chromium"]) {
       responseHeaders: [
         {name: "Content-Type", value: "application/vnd.apple.mpegurl; charset=utf-8"},
         {name: "Content-Disposition", value: "attachment; filename*=UTF-8'en'episode%20one.m3u8"},
-        {name: "Content-Length", value: "4096"}
+        {name: "Content-Length", value: "4096"},
+        {name: "Content-Language", value: "bn-BD"}
       ],
       requestHeaders: [{name: "Authorization", value: "must-not-be-copied"}]
     };
@@ -130,10 +131,16 @@ for (const browserName of ["firefox", "chromium"]) {
     const captured = candidates.find((item) => item.tabId === 7 && item.url === hls.url);
     assert.equal(captured.filename, "episode one.m3u8");
     assert.equal(captured.size, null, "manifest bytes are not the final media file size");
+    assert.equal(captured.language, "bn-bd");
+    assert.equal(captured.requestId, null);
+    assert.equal(captured.frameId, null);
     observe({
       url: "https://cdn.example.test/media/final.mp4",
       tabId: 7,
       type: "media",
+      requestId: "request-42",
+      frameId: 3,
+      initiator: "https://player.example.test",
       statusCode: 200,
       responseHeaders: [
         {name: "Content-Type", value: "video/mp4"},
@@ -145,6 +152,9 @@ for (const browserName of ["firefox", "chromium"]) {
     const direct = h.session[STORAGE_KEY].find((item) => item.url.endsWith("/final.mp4"));
     assert.equal(direct.filename, "actual-video.mp4");
     assert.equal(direct.size, 8388608);
+    assert.equal(direct.requestId, "request-42");
+    assert.equal(direct.frameId, 3);
+    assert.equal(direct.initiator, "https://player.example.test");
     assert.ok(candidates.some((item) => item.kind === "DASH manifest"));
     assert.ok(candidates.some((item) => item.tabId === 8 && item.url === hls.url));
     assert.ok(candidates.some((item) => item.url === "https://cdn.example.test/private-window.mp4"));
@@ -163,6 +173,20 @@ for (const browserName of ["firefox", "chromium"]) {
     h.permissionRemoved.fire({origins: ["*://*/*"]});
     await settle();
     assert.equal(h.session[STORAGE_KEY].length, 0);
+  });
+
+  test(browserName + ": labels preview resources separately from main video", async () => {
+    const h = loadBackground(browserName);
+    h.webRequestRegistration.listener({
+      url: "https://cdn.example.test/assets/preview.mp4",
+      tabId: 15,
+      type: "media",
+      statusCode: 200,
+      responseHeaders: [{name: "Content-Type", value: "video/mp4"}]
+    });
+    await settle();
+    const item = h.session[STORAGE_KEY].find((candidate) => candidate.tabId === 15);
+    assert.equal(item.kind, "Preview clip");
   });
 
   test(browserName + ": probes missing direct-media size in browser context", async () => {
