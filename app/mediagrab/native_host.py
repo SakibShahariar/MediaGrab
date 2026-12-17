@@ -115,8 +115,8 @@ def _batch_response(message: dict[str, object], executable: str) -> dict[str, ob
             entry["title"] = title.strip()
         output_format = item.get("format")
         if output_format is not None:
-            if output_format not in {"mkv", "mp4"}:
-                raise ProtocolError("format must be mkv or mp4")
+            if output_format not in {"mkv", "mp4", "m4a", "vtt"}:
+                raise ProtocolError("format must be mkv, mp4, m4a or vtt")
             entry["format"] = output_format
         validated.append(entry)
     payload = json.dumps({"batch": batch, "items": validated}, separators=(",", ":"), ensure_ascii=False)
