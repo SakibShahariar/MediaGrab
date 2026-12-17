@@ -72,8 +72,8 @@ def parse_command(args: list[str]) -> tuple[str, str | None, str | None, str | N
         title = _clean_title(args[2]) if len(args) >= 3 else None
         output_format = None
         if len(args) == 4:
-            if args[3] not in {"mkv", "mp4"}:
-                raise ValueError("FORMAT must be mkv or mp4")
+            if args[3] not in {"mkv", "mp4", "m4a", "vtt"}:
+                raise ValueError("FORMAT must be mkv, mp4, m4a or vtt")
             output_format = args[3]
         return candidate_kinds.get(args[0], args[0][2:]), args[1], title, output_format
 
