@@ -18,7 +18,7 @@ HELP_TEXT = """MediaGrab command-line options:
   --help, -h                 Show this help
   --add-url URL [TITLE [FORMAT]] Add a direct HTTP(S) download
   --add-candidate URL [TITLE [FORMAT]] Add a media candidate for review
-  --format FORMAT            Output container for stream downloads: mkv or mp4
+  --format FORMAT            Output format for streams: mkv, mp4, m4a or vtt
   --list                     Print queue entries as JSON
   --status                   Print queue counts as JSON
   --progress                 Print queue counts and per-download progress as JSON
