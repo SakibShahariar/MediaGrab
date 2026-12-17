@@ -510,7 +510,7 @@ scanButton.addEventListener("click", async () => {
       if (!item || typeof item.url !== "string") continue;
       const kind = classify(item.url, item.hint);
       if (!kind || found.has(item.url)) continue;
-      found.set(item.url, {kind, priority: priorityFor(kind), observed: false});
+      found.set(item.url, {kind, priority: priorityFor(kind), observed: false, language: typeof item.language === "string" ? item.language : null});
     }
     const sorted = [...found.entries()].sort((a, b) => a[1].priority - b[1].priority);
     for (const [url, item] of sorted.slice(0, MAX_CANDIDATES)) addCandidate(url, item, tab.id);
