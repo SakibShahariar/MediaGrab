@@ -170,6 +170,45 @@ function probeCandidateSize(tabId, url) {
   });
 }
 
+function handoffDetectedManifest(url, kind) {
+  const mediaKind = kind === "HLS playlist" ? "hls" : kind === "DASH manifest" ? "dash" : null;
+  if (!mediaKind) return;
+  const message = {version: 1, type: "add-candidate", url, media_kind: mediaKind};
+  if (typeof browser !== "undefined") {
+    browser.runtime.sendNativeMessage(HOST_NAME, message).catch((error) => {
+      console.debug("MediaGrab manifest detection handoff unavailable:", error.message);
+    });
+    return;
+  }
+  chrome.runtime.sendNativeMessage(HOST_NAME, message, (response) => {
+    const error = chrome.runtime.lastError;
+    if (error || !response || response.ok !== true) {
+      console.debug("MediaGrab manifest detection handoff unavailable:", error?.message || response?.error || "No response");
+    }
+  });
+}
+
+async function isRootManifest(url, kind) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 3500);
+  try {
+    const response = await fetch(url, {
+      method: "GET", credentials: "include", redirect: "follow",
+      headers: {Range: "bytes=0-1048575"}, signal: controller.signal
+    });
+    if (!response.ok) return false;
+    const text = (await response.text()).slice(0, 1024 * 1024);
+    if (kind === "HLS playlist") {
+      return text.includes("#EXT-X-STREAM-INF") || text.includes("#EXT-X-MEDIA:");
+    }
+    return /<MPD[\s>]/i.test(text);
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 function rememberCandidate(details) {
   if (!details) return;
   if (!Number.isInteger(details.tabId) || details.tabId < 0) return;
@@ -182,6 +221,7 @@ function rememberCandidate(details) {
   if (kind === "HLS playlist" || kind === "DASH manifest" || kind === "Media segment") {
     metadata.size = null;
   }
+  let newlyObserved = false;
   const update = mutateCandidates((current, now) => {
     const existing = current.find((item) => item.tabId === details.tabId && item.url === details.url);
     if (existing) {
@@ -195,6 +235,7 @@ function rememberCandidate(details) {
       existing.lastSeenAt = now;
       return current;
     }
+    newlyObserved = true;
     current.push({
       url: details.url, kind, ...metadata, tabId: details.tabId,
       requestId: typeof details.requestId === "string" ? details.requestId : null,
@@ -204,6 +245,11 @@ function rememberCandidate(details) {
     });
     return current;
   });
+  if (newlyObserved && (kind === "HLS playlist" || kind === "DASH manifest")) {
+    update.then(async () => {
+      if (await isRootManifest(details.url, kind)) handoffDetectedManifest(details.url, kind);
+    });
+  }
   if (metadata.size === null && (
     kind === "Video resource" || kind === "Preview clip" || kind === "Audio resource" || kind === "Subtitle resource"
   )) {
