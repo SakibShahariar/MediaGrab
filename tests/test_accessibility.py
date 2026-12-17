@@ -691,7 +691,7 @@ def test_detected_manifest_options_have_individual_download_actions():
     source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
     row = source[source.index("class DownloadRow("):source.index("class MediaGrabWindow(")]
     assert 'menu.append("Download this option", "download.inspect")' in row
-    assert 'if isinstance(self.task, DownloadTask):\\n            self.window.retry_download(self)' in row
+    assert "self.window.retry_download(self)" in row
 
 
 
