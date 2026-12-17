@@ -359,7 +359,7 @@ class DownloadRow(Adw.ActionRow):
         state = self.status_label.get_text()
         menu = Gio.Menu()
         if state == "Detected":
-            menu.append("Inspect stream choices" if not isinstance(self.task, DownloadTask) else "Download detected media", "download.inspect")
+            menu.append("Choose stream quality" if not isinstance(self.task, DownloadTask) else "Download detected media", "download.inspect")
             menu.append("Dismiss", "download.dismiss")
         elif state in {"Downloading", "Starting…"} or self in self.window._active_downloads:
             if isinstance(self.task, DownloadTask):
@@ -2740,7 +2740,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         )
 
     def inspect_media_url(self, url: str, filename: str | None = None) -> None:
-        """Inspect a manifest off the GTK thread, then offer available HLS qualities."""
+        """Resolve a stream manifest off the GTK thread and present its available choices."""
         if not is_valid_http_url(url):
             self.toast_overlay.add_toast(Adw.Toast.new("Enter a valid credential-free HTTP(S) URL."))
             return
@@ -2992,15 +2992,19 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         return label
 
     def add_candidate_url(self, url: str, *, filename: str | None = None) -> bool:
-        """Add a browser-detected URL to the review inbox without starting it."""
+        """Route browser-detected streams to quality selection and files to the queue."""
         if not is_valid_http_url(url):
             self.toast_overlay.add_toast(Adw.Toast.new("Enter a valid credential-free HTTP(S) URL."))
             return False
+        media_kind = classify_media(url)
+        if media_kind in {MediaKind.HLS, MediaKind.DASH}:
+            self.inspect_media_url(url, filename=filename)
+            return True
         if any(row.url == url and row.status_label.get_text() == "Detected" for row in self._rows):
             self.toast_overlay.add_toast(Adw.Toast.new("This media candidate is already waiting for review."))
             return True
         try:
-            task = create_download_task(url, self.download_directory, max_bytes_per_second=_rate_limit_bytes_per_second(), connections=_connections_per_download(), proxy_url=_proxy_url(), filename=filename, audio_only=audio_only)
+            task = create_download_task(url, self.download_directory, max_bytes_per_second=_rate_limit_bytes_per_second(), connections=_connections_per_download(), proxy_url=_proxy_url(), filename=filename, audio_only=False)
         except ValueError as exc:
             self.toast_overlay.add_toast(Adw.Toast.new(str(exc)))
             return False
