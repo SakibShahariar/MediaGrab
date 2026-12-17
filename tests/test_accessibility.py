@@ -685,6 +685,8 @@ def test_manifest_handoff_presents_detected_streams_without_queueing():
     assert "for item in video_reps:" in block
     assert "for item in audio_reps:" in block
     assert "for item in subtitle_reps:" in block
+    assert "matching_audio" in block
+    assert "selected_audio.url if selected_audio else None" in block
 
 
 def test_detected_manifest_options_have_individual_download_actions():
