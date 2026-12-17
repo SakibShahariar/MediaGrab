@@ -432,18 +432,23 @@ function addCandidate(url, item, tabId) {
 
 async function applyBrowserTheme() {
   try {
-    if (!api.theme || !api.theme.getCurrent) return;
+    // Firefox exposes its active browser theme to WebExtensions. Chromium does
+    // not expose equivalent theme colors, so its CSS AccentColor fallback is used.
+    if (!api.theme || typeof api.theme.getCurrent !== "function") return;
     const current = await api.theme.getCurrent();
     const colors = current && current.colors;
     if (!colors) return;
-    const accent = colors.accent || colors.toolbar || colors.button_background;
-    if (accent) document.documentElement.style.setProperty("--accent", accent);
-    const accentText = colors.tab_background_text || colors.toolbar_text;
-    if (accentText) document.documentElement.style.setProperty("--accent-text", accentText);
-    if (colors.frame) document.documentElement.style.setProperty("--frame", colors.frame);
+    if (colors.frame) document.documentElement.style.setProperty("--accent", colors.frame);
+    if (colors.tab_background_text) document.documentElement.style.setProperty("--accent-text", colors.tab_background_text);
   } catch (error) {
     console.error("MediaGrab theme lookup failed:", error.message);
   }
+}
+
+if (api.theme && api.theme.onUpdated) {
+  api.theme.onUpdated.addListener(() => {
+    applyBrowserTheme().catch(() => {});
+  });
 }
 
 function renderRules(rules) {
