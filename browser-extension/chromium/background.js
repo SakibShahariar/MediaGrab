@@ -270,9 +270,11 @@ function rememberCandidate(details) {
     });
     return current;
   });
-  if (newlyObserved && (kind === "HLS playlist" || kind === "DASH manifest")) {
+  if (kind === "HLS playlist" || kind === "DASH manifest") {
     update.then(async () => {
-      if (await isRootManifest(details.url, kind)) handoffDetectedManifest(details.url, kind);
+      if (newlyObserved && await isRootManifest(details.url, kind)) {
+        handoffDetectedManifest(details.url, kind);
+      }
     });
   }
   if (metadata.size === null && (
