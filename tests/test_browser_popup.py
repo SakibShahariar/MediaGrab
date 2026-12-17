@@ -97,7 +97,7 @@ def test_popup_has_compact_layout_and_automatic_detection() -> None:
     assert "Copy link" not in source
     assert "download-all" not in html
     assert "downloadAllButton" not in source
-    assert 'display.textContent = [languageText, sizeLabel].filter(Boolean).join(" · ");' in source
+    assert 'display.textContent = [languageText, sizeLabel, durationLabel ? "Duration " + durationLabel : ""].filter(Boolean).join(" · ");' in source
     assert "parsed.pathname" in source
 
 
