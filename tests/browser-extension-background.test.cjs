@@ -100,7 +100,11 @@ for (const browserName of ["firefox", "chromium"]) {
       tabId: 7,
       type: "xmlhttprequest",
       statusCode: 200,
-      responseHeaders: [{name: "Content-Type", value: "application/vnd.apple.mpegurl; charset=utf-8"}],
+      responseHeaders: [
+        {name: "Content-Type", value: "application/vnd.apple.mpegurl; charset=utf-8"},
+        {name: "Content-Disposition", value: "attachment; filename*=UTF-8''episode%20one.m3u8"},
+        {name: "Content-Length", value: "4096"}
+      ],
       requestHeaders: [{name: "Authorization", value: "must-not-be-copied"}]
     };
     observe(hls);
@@ -122,6 +126,9 @@ for (const browserName of ["firefox", "chromium"]) {
     const candidates = h.session[STORAGE_KEY];
     assert.equal(candidates.length, 4, "private-window responses are observed when the browser runs the extension there");
     assert.equal(candidates.filter((item) => item.tabId === 7 && item.url === hls.url).length, 1);
+    const captured = candidates.find((item) => item.tabId === 7 && item.url === hls.url);
+    assert.equal(captured.filename, "episode one.m3u8");
+    assert.equal(captured.size, 4096);
     assert.ok(candidates.some((item) => item.kind === "DASH manifest"));
     assert.ok(candidates.some((item) => item.tabId === 8 && item.url === hls.url));
     assert.ok(candidates.some((item) => item.url === "https://cdn.example.test/private-window.mp4"));
