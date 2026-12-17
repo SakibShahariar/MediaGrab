@@ -63,7 +63,8 @@ def parse_command(args: list[str]) -> tuple[str, str | None, str | None, str | N
                 raise ValueError("batch contains an invalid URL")
         return "add-batch", args[1], None, None
 
-    if len(args) in {2, 3, 4} and args[0] in {"--add-url", "--add-candidate"}:
+    candidate_kinds = {"--add-candidate-hls": "add-candidate-hls", "--add-candidate-dash": "add-candidate-dash"}
+    if len(args) in {2, 3, 4} and (args[0] in {"--add-url", "--add-candidate"} or args[0] in candidate_kinds):
         if not is_valid_http_url(args[1]):
             raise ValueError(
                 "MediaGrab accepts only valid credential-free HTTP(S) URLs."
@@ -74,7 +75,7 @@ def parse_command(args: list[str]) -> tuple[str, str | None, str | None, str | N
             if args[3] not in {"mkv", "mp4"}:
                 raise ValueError("FORMAT must be mkv or mp4")
             output_format = args[3]
-        return args[0][2:], args[1], title, output_format
+        return candidate_kinds.get(args[0], args[0][2:]), args[1], title, output_format
 
     if len(args) == 2 and args[0] in {"--pause", "--resume", "--retry", "--cancel"}:
         try:
