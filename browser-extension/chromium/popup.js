@@ -224,9 +224,12 @@ function resolutionLabel(height) {
 }
 
 function displayTitle(url, kind, serverFilename = "", language = "") {
+  const readableLanguage = kind.includes("Subtitle") && language
+    ? languageLabel(language.split(/[-_]/, 1)[0]) : "";
   if (typeof serverFilename === "string" && serverFilename.trim()) {
     const safe = serverFilename.replace(/[\x00-\x1f\x7f/\\]/g, "").trim().replace(/^\.+|\.+$/g, "").slice(0, 180);
-    if (safe) return safe;
+    if (safe) return readableLanguage && !safe.toLowerCase().includes(readableLanguage.toLowerCase())
+      ? readableLanguage + " · " + safe : safe;
   }
   const base = candidateTitle(url, kind, language).replace(/\.[a-z0-9]+$/i, "");
   const extension = kind.includes("HLS") ? "m3u8"
@@ -353,7 +356,7 @@ function addCandidate(url, item, tabId) {
   const sizeLabel = Number.isSafeInteger(item.size) && item.size >= 0
     ? formatBytes(item.size)
     : "Size unknown";
-  display.textContent = parsed.host + " · " + sizeLabel;
+  const languageText = item.language && item.kind.includes("Subtitle")\n    ? languageLabel(item.language.split(/[-_]/, 1)[0]) : "";\n  display.textContent = [languageText, sizeLabel].filter(Boolean).join(" · ");
 
   function makeAction(type, label, doneLabel, className) {
     const button = document.createElement("button");
@@ -404,11 +407,14 @@ function addCandidate(url, item, tabId) {
   actions.className = "actions";
   const downloadGroup = document.createElement("div");
   downloadGroup.className = "download-split";
-  downloadGroup.append(
-    isManifest
-      ? makeAction("add-candidate", "View stream options", "Opening MediaGrab", "download")
-      : makeAction("add-url", "Download now", "Added", "download")
-  );
+  if (!isManifest) {
+    downloadGroup.append(makeAction("add-url", "Download", "Added", "download"));
+  } else {
+    const detected = document.createElement("span");
+    detected.className = "detected-label";
+    detected.textContent = "Detected in MediaGrab";
+    downloadGroup.append(detected);
+  }
   const chevron = document.createElement("button");
   chevron.className = "icon chevron";
   chevron.textContent = "⌄";
@@ -417,9 +423,7 @@ function addCandidate(url, item, tabId) {
   const menu = document.createElement("div");
   menu.className = "action-menu";
   menu.hidden = true;
-  menu.append(
-    makeAction("add-candidate", "Send to MediaGrab", "Added", "review")
-  );
+  if (!isManifest) menu.append(makeAction("add-candidate", "Send to MediaGrab", "Added", "review"));
   const copyButton = document.createElement("button");
   copyButton.className = "icon copy";
   copyButton.textContent = "Copy link";
