@@ -24,7 +24,8 @@ def test_popup_scan_is_user_triggered_and_redacts_secrets_in_display() -> None:
     source = (EXT / "chromium" / "popup.js").read_text(encoding="utf-8")
     assert 'scanButton.addEventListener("click"' in source
     assert "performance.getEntriesByType" in source
-    assert 'display.textContent = parsed.host + " · " + sizeLabel;' in source
+    assert 'display.textContent = [languageText, sizeLabel].filter(Boolean).join(" · ");' in source
+    assert 'parsed.host + " · "' not in source
     assert "parsed.pathname" in source
     assert 'type = "add-candidate"' in source
     assert "MAX_CANDIDATES = 40" in source
@@ -74,25 +75,25 @@ def test_popup_has_compact_layout_and_automatic_detection() -> None:
     assert "Media responses are detected as you browse." in html
     assert "getObservedCandidates(tab.id)" in source
     assert "applyBrowserTheme()" in source
-    assert 'makeAction("add-url", "Download now", "Added", "download")' in source
-    assert 'makeAction("add-candidate", "Send to MediaGrab", "Added", "review")' in source
+    assert 'makeAction("add-url", "Download", "Added", "download")' in source
     assert '"Inspect qualities"' not in source
-    assert '"View stream options"' in source
+    assert '"View stream options"' not in source
     assert 'media_kind: extra.kind === "HLS playlist" ? "hls" : extra.kind === "DASH manifest" ? "dash" : undefined' in source
     assert 'kind: item.kind' in source
     assert 'loadRules().then((rules) =>' in source
     assert 'scanButton.click();' in source
-    assert 'downloadAllButton.hidden = visibleCount === 0;' in source
     assert "--accent: AccentColor" in css
     assert "--accent-text: AccentColorText" in css
     assert "#d58caf" not in css
     assert "AccentColor" in css
     assert "webRequest.onHeadersReceived.addListener" not in source
     assert ".note" not in css
-    assert 'makeAction("add-candidate", "View stream options", "Opening MediaGrab", "download")' in source
-    assert 'makeAction("add-url", "Download now", "Added", "download")' in source
-    assert "Added" in source
-    assert 'display.textContent = parsed.host + " · " + sizeLabel;' in source
+    assert 'makeAction("add-url", "Download", "Added", "download")' in source
+    assert '"Detected in MediaGrab"' in source
+    assert "Copy link" not in source
+    assert "download-all" not in html
+    assert "downloadAllButton" not in source
+    assert 'display.textContent = [languageText, sizeLabel].filter(Boolean).join(" · ");' in source
     assert "parsed.pathname" in source
 
 
@@ -149,8 +150,6 @@ def test_popup_shows_rich_candidate_cards_and_queue_status() -> None:
         assert "function formatChip(" in js
         assert "function cleanPageTitle(" in js
         assert "editButton" in js
-        assert 'id="download-all"' in html
-        assert "downloadAllButton.addEventListener" in js
         assert "node.dataset.url = url" in js
         assert 'id="rules-panel"' in html
         assert "function ruleEffect" in js
@@ -183,7 +182,6 @@ def test_popup_cards_show_rich_metadata() -> None:
             'duration.className = "duration"',
             'quality.className = "quality-chip"',
             'downloadGroup.className = "download-split"',
-            'copyButton.textContent = "Copy link"',
             "video.videoHeight",
             "-webkit-line-clamp: 2",
             ".candidate .thumb .duration",
