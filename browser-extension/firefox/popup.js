@@ -508,6 +508,33 @@ function addCandidate(url, item, tabId) {
   }
   actions.append(downloadGroup);
 
+  if (isVideoCandidate || item.kind.includes("Audio") || item.kind.includes("Subtitle")) {
+    const thumb = document.createElement("div");
+    thumb.className = "thumb";
+    if (isVideoCandidate && pageMeta.thumbnail) {
+      const image = document.createElement("img");
+      image.src = pageMeta.thumbnail;
+      image.alt = "";
+      image.loading = "lazy";
+      image.referrerPolicy = "no-referrer";
+      image.addEventListener("error", () => {
+        image.remove();
+        thumb.textContent = item.kind.includes("Video") ? "▶" : "♪";
+      }, {once: true});
+      thumb.append(image);
+      const duration = formatDuration(item.duration || pageMeta.duration || 0);
+      if (duration) {
+        const durationNode = document.createElement("span");
+        durationNode.className = "duration";
+        durationNode.textContent = duration;
+        thumb.append(durationNode);
+      }
+    } else {
+      thumb.textContent = item.kind.includes("Subtitle") ? "CC" : item.kind.includes("Audio") ? "♪" : "▶";
+      thumb.setAttribute("aria-hidden", "true");
+    }
+    node.append(thumb);
+  }
   body.append(title, meta, display, actions);
   node.append(body);
   node.dataset.url = url;
@@ -520,14 +547,29 @@ function addCandidate(url, item, tabId) {
 
 async function applyBrowserTheme() {
   try {
-    // Firefox exposes its active browser theme to WebExtensions. Chromium does
-    // not expose equivalent theme colors, so its CSS AccentColor fallback is used.
+    // Apply the active browser theme palette where its WebExtension API exposes it.
+    // Otherwise native browser/system surfaces and AccentColor remain in effect.
     if (!api.theme || typeof api.theme.getCurrent !== "function") return;
     const current = await api.theme.getCurrent();
     const colors = current && current.colors;
     if (!colors) return;
-    if (colors.frame) document.documentElement.style.setProperty("--accent", colors.frame);
-    if (colors.tab_background_text) document.documentElement.style.setProperty("--accent-text", colors.tab_background_text);
+    const root = document.documentElement;
+    const palette = {
+      "--browser-frame": colors.frame,
+      "--browser-toolbar": colors.toolbar,
+      "--browser-toolbar-text": colors.toolbar_text,
+      "--browser-popup": colors.popup,
+      "--browser-popup-text": colors.popup_text,
+      "--browser-popup-border": colors.popup_border,
+      "--browser-field": colors.toolbar_field,
+      "--browser-field-text": colors.toolbar_field_text,
+      "--accent": colors.button_background || colors.frame,
+      "--accent-text": colors.button_text || colors.tab_background_text
+    };
+    for (const [property, value] of Object.entries(palette)) {
+      if (value) root.style.setProperty(property, value);
+      else root.style.removeProperty(property);
+    }
   } catch (error) {
     console.error("MediaGrab theme lookup failed:", error.message);
   }
