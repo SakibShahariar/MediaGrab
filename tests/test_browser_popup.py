@@ -80,11 +80,11 @@ def test_popup_has_compact_layout_and_automatic_detection() -> None:
     assert 'scanButton.click();' in source
     assert 'downloadAllButton.hidden = visibleCount === 0;' in source
     assert "--accent" in css
-    assert "AccentColor" in css
+    assert "--accent: #d58caf" in css
     assert "webRequest.onHeadersReceived.addListener" not in source
     assert ".note" not in css
     assert "Review" in source
-    assert "Sent" in source
+    assert "Added" in source
     assert "display.textContent = parsed.host" in source
     assert "parsed.pathname" in source
 
