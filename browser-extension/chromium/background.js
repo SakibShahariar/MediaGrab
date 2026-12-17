@@ -203,7 +203,26 @@ async function isRootManifest(url, kind) {
       headers: {Range: "bytes=0-1048575"}, signal: controller.signal
     });
     if (!response.ok) return false;
-    const text = (await response.text()).slice(0, 1024 * 1024);
+    const reader = response.body?.getReader();
+    if (!reader) return false;
+    const chunks = [];
+    let received = 0;
+    while (received < 1024 * 1024) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      received += value.byteLength;
+    }
+    await reader.cancel().catch(() => {});
+    const bytes = new Uint8Array(Math.min(received, 1024 * 1024));
+    let offset = 0;
+    for (const chunk of chunks) {
+      const length = Math.min(chunk.byteLength, bytes.length - offset);
+      if (length <= 0) break;
+      bytes.set(chunk.subarray(0, length), offset);
+      offset += length;
+    }
+    const text = new TextDecoder().decode(bytes);
     if (kind === "HLS playlist") {
       return text.includes("#EXT-X-STREAM-INF") || text.includes("#EXT-X-MEDIA:");
     }
