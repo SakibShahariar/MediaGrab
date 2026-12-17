@@ -293,3 +293,12 @@ def test_persistent_sidebar_is_available_in_both_browsers() -> None:
         assert "browser.sidebarAction.open()" in js
         assert "api.sidePanel.open({windowId: current.id})" in js
         assert "api.sidePanel.close({windowId: current.id})" in js
+
+
+def test_pin_opens_sidebar_then_closes_temporary_popup() -> None:
+    for browser in ("chromium", "firefox"):
+        source = (EXT / browser / "popup.js").read_text(encoding="utf-8")
+        open_call = "await browser.sidebarAction.open();" if browser == "firefox" else "await api.sidePanel.open({windowId: current.id});"
+        assert open_call in source
+        assert "window.close();" in source
+        assert source.index(open_call) < source.index("window.close();")
