@@ -229,12 +229,12 @@ class DownloadRow(Adw.ActionRow):
         self.transferred_bytes = 0
         self.category = category or categorize_url(url, is_stream_task=not isinstance(task, DownloadTask))
         self.file_type = file_type_label(url)
-        super().__init__(title=title, subtitle=self.file_type)
+        super().__init__(title=title, subtitle=f"{self.file_type} · Size unknown")
         self.set_title_lines(1)
         self.set_subtitle_lines(2)
         self.set_hexpand(True)
         self.set_halign(Gtk.Align.FILL)
-        self._progress_text = self.file_type
+        self._progress_text = f"{self.file_type} · Size unknown"
         self.window = window
         self.url = url
         self.audio_url = audio_url
@@ -494,7 +494,7 @@ class DownloadRow(Adw.ActionRow):
         self.candidate_action_button.set_visible(False)
         self.dismiss_candidate_button.set_visible(False)
         self.progress.set_visible(True)
-        self.set_subtitle(self.file_type)
+        self.set_subtitle(f"{self.file_type} · Size unknown")
 
     def _on_cancel(self, _button: Gtk.Button) -> None:
         self.window.cancel_download(self)
@@ -557,7 +557,15 @@ class DownloadRow(Adw.ActionRow):
         elif state in {"Cancelled", "Interrupted", "Paused"}:
             self.set_subtitle(f"Partial data may remain in Downloads · Elapsed {format_elapsed(self.elapsed_seconds)}")
         elif state == "Completed":
-            self.set_subtitle(f"{self.file_type} · Completed in {format_elapsed(self.elapsed_seconds)}")
+            actual_size = None
+            if self.output_path is not None:
+                try:
+                    if self.output_path.is_file():
+                        actual_size = self.output_path.stat().st_size
+                except OSError:
+                    actual_size = None
+            size_text = format_size(actual_size) if actual_size is not None else "Size unavailable"
+            self.set_subtitle(f"{self.file_type} · {size_text} · Completed in {format_elapsed(self.elapsed_seconds)}")
 
 
 class MediaGrabWindow(Adw.ApplicationWindow):
