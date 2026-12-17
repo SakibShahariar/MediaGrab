@@ -79,8 +79,10 @@ def test_popup_has_compact_layout_and_automatic_detection() -> None:
     assert 'loadRules().then((rules) =>' in source
     assert 'scanButton.click();' in source
     assert 'downloadAllButton.hidden = visibleCount === 0;' in source
-    assert "--accent" in css
-    assert "--accent: #d58caf" in css
+    assert "--accent: AccentColor" in css
+    assert "--accent-text: AccentColorText" in css
+    assert "#d58caf" not in css
+    assert "AccentColor" in css
     assert "webRequest.onHeadersReceived.addListener" not in source
     assert ".note" not in css
     assert "Review" in source
@@ -193,3 +195,20 @@ def test_popup_uses_clean_filename_titles() -> None:
         "return `${base}.${extension}`;",
     ):
         assert expression in source
+
+
+def test_popup_uses_browser_theme_colors_without_brand_color_fallback() -> None:
+    firefox_manifest = json.loads((EXT / "firefox" / "manifest.json").read_text(encoding="utf-8"))
+    chromium_manifest = json.loads((EXT / "chromium" / "manifest.json").read_text(encoding="utf-8"))
+    assert "theme" in firefox_manifest["permissions"]
+    assert "theme" not in chromium_manifest["permissions"]
+    for browser in ("firefox", "chromium"):
+        css = (EXT / browser / "popup.css").read_text(encoding="utf-8")
+        js = (EXT / browser / "popup.js").read_text(encoding="utf-8")
+        assert "--accent: AccentColor" in css
+        assert "--accent-text: AccentColorText" in css
+        assert "#d58caf" not in css
+        assert "colors.frame" in js
+        assert "colors.tab_background_text" in js
+        assert "api.theme.onUpdated" in js
+        assert 'typeof api.theme.getCurrent !== "function"' in js
