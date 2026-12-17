@@ -3449,16 +3449,18 @@ class MediaGrabWindow(Adw.ApplicationWindow):
     def retry_download(self, row: DownloadRow) -> None:
         if row in self._pending_downloads or row in self._active_downloads:
             return
+        was_detected = row.status_label.get_text() == "Detected"
         try:
             task = create_download_task(row.url, row.destination_override or self.download_directory, audio_url=row.audio_url, subtitle_url=row.subtitle_url, expected_checksum=row.expected_checksum, output_format=row.output_format or "mp4", dash_video_stream_index=row.dash_video_stream_index, connections=_connections_per_download(), proxy_url=_proxy_url(), filename=row.filename, resume_urls=tuple(row.resume_urls), audio_only=row.audio_only, max_bytes_per_second=_effective_rate_limit(row.speed_limit_kbps))
         except ValueError as exc:
             self.toast_overlay.add_toast(Adw.Toast.new(str(exc)))
             return
         row.prepare_retry(task)
-        log_event(_LOG, "download_retry_queued", url=row.url)
+        log_event(_LOG, "detected_stream_download_queued" if was_detected else "download_retry_queued", url=row.url)
         self._persist_queue()
         self._enqueue_download(row)
-        self.toast_overlay.add_toast(Adw.Toast.new("Retry added to queue."))
+        message = "Download added to queue." if was_detected else "Retry added to queue."
+        self.toast_overlay.add_toast(Adw.Toast.new(message))
 
     def _run_download(self, task: DownloadTask, row: DownloadRow) -> None:
         log_event(_LOG, "download_started", url=row.url)
