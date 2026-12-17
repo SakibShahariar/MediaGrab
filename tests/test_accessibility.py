@@ -99,7 +99,8 @@ def test_manifest_selection_preserves_download_title() -> None:
     source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
     assert 'base_name = Path(filename or media_title_from_url(original_url)).stem or "media"' in source
     assert 'filename=f"{base_name} - {label}"' in source
-    assert "inspect_media_url(self.url, filename=self.filename)" in source
+    # Detected streams download directly instead of being re-inspected.
+    assert "def _on_candidate_action" in source
 
 
 def test_queue_has_category_filter_bar() -> None:
@@ -273,7 +274,9 @@ def test_batch_progress_ui_is_wired() -> None:
     popup = (root / "browser-extension/chromium/popup.js").read_text(encoding="utf-8")
     assert "action == \"add-batch\"" in main
     assert "def _update_batch_label" in main
-    assert "type: \"add-batch\"" in popup
+    # The extension no longer offers a bulk-send control; batches remain
+    # available to the desktop through the CLI and native host.
+    assert "add-batch" not in popup
 
 
 def test_quick_actions_toolbar_is_wired() -> None:
