@@ -2791,11 +2791,11 @@ class MediaGrabWindow(Adw.ApplicationWindow):
 
         audio_choices = [item for item in result.renditions if item.kind == "audio" and item.url]
         subtitle_choices = [item for item in result.renditions if item.kind == "subtitles" and item.url]
-        has_video_stream = bool(result.variants) or any(
+        has_video_stream = result.has_video_stream is True or any(
             representation.mime_type
             and representation.mime_type.startswith("video/")
             for representation in result.representations
-        ) or not subtitle_choices
+        )
 
         selection = Adw.PreferencesGroup(
             title="Stream selection",
@@ -2816,17 +2816,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 subtitle="The original manifest will be queued.",
             ))
 
-        output_format_dropdown: Adw.ComboRow | None = None
-        if has_video_stream:
-            output_format_dropdown = Adw.ComboRow(
-                title="Output container",
-                subtitle="Applies to FFmpeg-backed manifest downloads",
-                model=Gtk.StringList.new(["MKV (default)", "MP4"]),
-            )
-            set_accessible_label(output_format_dropdown, "Video output container")
-            output_format_dropdown.set_selected(0)
-            selection.add(output_format_dropdown)
-
         audio_only_row = Adw.SwitchRow(
             title="Audio only (M4A)",
             subtitle="Save the selected audio track without video",
@@ -2835,26 +2824,13 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         if audio_choices:
             selection.add(audio_only_row)
         selection.add(Adw.ActionRow(
-            title="Container note",
-            subtitle="Direct media files keep their original format.",
+            title="Output format",
+            subtitle=(
+                "Video downloads are saved as MP4. Audio-only downloads use M4A."
+                if has_video_stream else
+                "No video stream detected; the original audio or subtitle format is preserved."
+            ),
         ))
-
-        def update_output_format_availability(*_args: object) -> None:
-            choice_index = dropdown.get_selected() if dropdown is not None else 0
-            choice_index = min(choice_index, len(choices) - 1)
-            selected_url = choices[choice_index][1]
-            is_stream = (
-                selected_url == original_url
-                or classify_media(selected_url) in {MediaKind.HLS, MediaKind.DASH}
-            )
-            if output_format_dropdown is not None:
-                output_format_dropdown.set_sensitive(is_stream and has_video_stream)
-                if not is_stream:
-                    output_format_dropdown.set_selected(0)
-
-        if dropdown is not None:
-            dropdown.connect("notify::selected", update_output_format_availability)
-        update_output_format_availability()
 
         audio_dropdown: Adw.ComboRow | None = None
         subtitle_dropdown: Adw.ComboRow | None = None
@@ -2927,12 +2903,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                             self.toast_overlay.add_toast(Adw.Toast.new("Those subtitles do not belong to the selected video variant."))
                             return
                         subtitle_url = selected_subtitle.url
-                output_format = (
-                    "mp4" if output_format_dropdown is not None
-                    and output_format_dropdown.get_sensitive()
-                    and output_format_dropdown.get_selected() == 1
-                    else "mkv" if output_format_dropdown is not None else None
-                )
+                output_format = "mp4" if has_video_stream else None
                 audio_only = audio_only_row.get_active() and audio_url is not None
                 if self.add_download_url(
                     chosen_video, audio_url=audio_url, subtitle_url=subtitle_url,
