@@ -4,11 +4,12 @@ MediaGrab is a local application. It has no remote telemetry and does not upload
 
 ## What the browser extension can observe
 
-- **Manual handoff only by default.** Context-menu actions send the clicked link or page URL to MediaGrab after an explicit user action.
+- **Manual handoff.** Context-menu actions send the clicked link or page URL to MediaGrab only after an explicit user action.
 - **Current-tab scan.** Clicking **Scan this tab** lets the popup read page-visible resource timing entries, media elements, subtitle tracks, and media-looking links in that tab. No automatic download starts from a scan.
-- **Automatic background observation.** The extension requests all-HTTP(S)-sites access at install, and `webRequest.onHeadersReceived` classification runs automatically. It records response `Content-Type` and URL only, deduplicates per tab, and keeps candidates in `storage.session`. It does not read request headers, request bodies, response bodies, cookies, or authorization headers.
+- **Automatic background observation.** This is enabled by default in the current extension code. The extension requests all-HTTP(S)-sites access at installation, then uses `webRequest.onHeadersReceived` to classify response URLs and Content-Type headers. It deduplicates candidates per tab and keeps them in `storage.session`. This observation does not send candidates to the desktop app and does not start downloads.
+- **Data not collected.** The observer does not read request headers, request bodies, response bodies, cookies, or authorization headers. Candidate URLs can contain signed query parameters; they are retained in session storage so a user can choose to send a candidate, while UI labels and diagnostics redact sensitive URL components.
 - **Private windows.** MediaGrab adds no private-window toggle. If the browser's own extension permission allows private-window access, the same flows work there under the same validation and retention rules; otherwise the browser prevents the extension from running.
-- **Limits.** Blob URLs, opaque requests, protected resources, DRM, and authenticated streams are not accessible through these signals. Signatures may appear in signed URLs; those are preserved for download validity but redacted in UI labels and diagnostics.
+- **Limits.** Blob URLs, opaque requests, protected resources, DRM, and authenticated streams are not accessible through these signals. Browser observation does not bypass access controls or supply authentication context.
 
 ## How the native host works
 
