@@ -141,7 +141,11 @@ def _inspect_hls_media_playlist(url: str, *, timeout: float) -> tuple[float | No
             if value >= 0:
                 durations.append(value)
     complete = "#EXT-X-ENDLIST" in lines
-    return (sum(durations), complete) if durations else (None, complete)
+    # A live playlist only lists its moving window, so the sum is not the
+    # total duration; report a duration only once the stream is complete.
+    if not durations or not complete:
+        return None, complete
+    return sum(durations), True
 
 
 def format_duration(seconds: float | None) -> str | None:
