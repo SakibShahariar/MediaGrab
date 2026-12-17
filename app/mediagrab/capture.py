@@ -64,6 +64,9 @@ class HLSVariant:
     codecs: str | None
     audio_group: str | None = None
     subtitle_group: str | None = None
+    duration_seconds: float | None = None
+    estimated_size_bytes: int | None = None
+    duration_is_complete: bool = False
 
 
 def classify_media(url: str, content_type: str | None = None) -> MediaKind:
