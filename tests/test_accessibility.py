@@ -679,7 +679,7 @@ def test_manifest_handoff_presents_detected_streams_without_queueing():
     assert "DownloadTask" not in block
     assert "self.add_download_url(" not in block
     assert 'row.finish("Detected")' in block
-    assert "Choose which to download" in block
+    assert "media item" in block
     assert "manifest_streams_detected" in block
     assert "manifest_streams_auto_queued" not in block
     assert "for variant in variants:" in block
