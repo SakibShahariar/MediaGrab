@@ -418,29 +418,12 @@ function addCandidate(url, item, tabId) {
   const isManifest = item.kind === "HLS playlist" || item.kind === "DASH manifest";
   const isPreview = item.kind === "Preview clip";
   const isVideoCandidate = isManifest || item.kind.includes("Video") || item.kind.includes("Media segment") || isPreview;
-  let titleText = item.label || displayTitle(url, item.kind, item.filename, item.language || "");
+  let titleText = displayTitle(url, item.kind, item.filename, item.language || "");
+  if (item.kind.includes("Audio")) titleText = item.label || titleText;
+  if (item.kind.includes("Subtitle")) titleText = item.label || titleText;
   if (isPreview && !/preview|trailer|teaser|sample/i.test(titleText)) titleText = "Preview · " + titleText;
-  let outputFormat = isVideoCandidate ? "mp4" : null;
+  let outputFormat = item.format || (isVideoCandidate ? "mp4" : null);
   let nameEntry = null;
-
-  const thumb = document.createElement("div");
-  thumb.className = "thumb";
-  if (/^https?:\/\//.test(pageMeta.thumbnail)) {
-    const image = document.createElement("img");
-    image.alt = "";
-    image.src = pageMeta.thumbnail;
-    image.addEventListener("error", () => { image.remove(); thumb.textContent = chipText.slice(0, 1); });
-    thumb.append(image);
-  } else {
-    thumb.textContent = chipText.slice(0, 1);
-  }
-  const durationText = formatDuration(item.duration || 0);
-  if (durationText) {
-    const duration = document.createElement("span");
-    duration.className = "duration";
-    duration.textContent = durationText;
-    thumb.append(duration);
-  }
 
   const body = document.createElement("div");
   body.className = "candidate-body";
@@ -455,7 +438,7 @@ function addCandidate(url, item, tabId) {
   chip.className = "format-chip";
   chip.textContent = chipText;
   meta.append(chip);
-  const qualityText = isVideoCandidate ? (item.height ? resolutionLabel(item.height) : "") : "";
+  const qualityText = isVideoCandidate ? (item.height ? resolutionLabel(item.height) : (item.label || "")) : "";
   if (qualityText) {
     const quality = document.createElement("span");
     quality.className = "quality-chip";
@@ -470,7 +453,8 @@ function addCandidate(url, item, tabId) {
     : "Size unavailable";
   const languageText = item.language && item.kind.includes("Subtitle")
     ? languageLabel(item.language.split(/[-_]/, 1)[0]) : "";
-  display.textContent = [languageText, sizeLabel].filter(Boolean).join(" · ");
+  const durationLabel = formatDuration(item.duration || 0);
+  display.textContent = [languageText, sizeLabel, durationLabel ? "Duration " + durationLabel : ""].filter(Boolean).join(" · ");
 
   function makeAction(type, label, doneLabel, className) {
     const button = document.createElement("button");
@@ -527,7 +511,7 @@ function addCandidate(url, item, tabId) {
   actions.append(editButton, downloadGroup);
 
   body.append(title, meta, display, actions);
-  node.append(thumb, body);
+  node.append(body);
   node.dataset.url = url;
   node.dataset.title = titleText;
   node.dataset.format = outputFormat || "";
