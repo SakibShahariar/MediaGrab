@@ -297,8 +297,27 @@ function candidateDedupKey(url) {
   return parsed.href;
 }
 
+async function fetchMediaResource(url, options = {}) {
+  const request = {...options, redirect: "follow"};
+  // Public CDNs commonly return Access-Control-Allow-Origin: *. Such
+  // responses cannot be read with credentials: "include", even when the
+  // media URL itself carries a valid signed token. Try the public request
+  // first, then retry with cookies only when the server requires them.
+  try {
+    const response = await fetch(url, {...request, credentials: "omit"});
+    if (response.status !== 401 && response.status !== 403) return response;
+  } catch (error) {
+    try {
+      return await fetch(url, {...request, credentials: "include"});
+    } catch {
+      throw error;
+    }
+  }
+  return fetch(url, {...request, credentials: "include"});
+}
+
 async function fetchManifestText(url) {
-  const response = await fetch(url, {credentials: "include", redirect: "follow"});
+  const response = await fetchMediaResource(url);
   if (!response.ok) throw new Error("Manifest request failed");
   const text = await response.text();
   if (text.length > 1024 * 1024) throw new Error("Manifest is too large");
@@ -330,10 +349,10 @@ async function estimateHlsPlaylist(url, bandwidth = 0) {
     if (!hasByteRanges && segments.length && segments.length <= 64) {
       const sizes = await Promise.all(segments.map(async (segment) => {
         try {
-          let response = await fetch(segment, {method: "HEAD", credentials: "include", redirect: "follow"});
+          let response = await fetchMediaResource(segment, {method: "HEAD"});
           let raw = response.headers.get("Content-Length");
           if (response.ok && /^\d+$/.test(raw || "")) return Number(raw);
-          response = await fetch(segment, {method: "GET", credentials: "include", redirect: "follow", headers: {Range: "bytes=0-0"}});
+          response = await fetchMediaResource(segment, {method: "GET", headers: {Range: "bytes=0-0"}});
           const range = response.headers.get("Content-Range") || "";
           const match = response.status === 206 && range.match(/^bytes\s+0-0\/(\d+)$/i);
           response.body?.cancel();
