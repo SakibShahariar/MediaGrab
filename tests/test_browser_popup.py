@@ -89,7 +89,8 @@ def test_popup_has_compact_layout_and_automatic_detection() -> None:
     assert "AccentColor" in css
     assert "webRequest.onHeadersReceived.addListener" not in source
     assert ".note" not in css
-    assert "Review" in source
+    assert 'makeAction("add-candidate", "Choose quality", "Opening MediaGrab", "download")' in source
+    assert 'makeAction("add-url", "Download now", "Added", "download")' in source
     assert "Added" in source
     assert 'display.textContent = parsed.host + " · " + sizeLabel;' in source
     assert "parsed.pathname" in source
