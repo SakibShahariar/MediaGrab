@@ -85,6 +85,8 @@ window.mg-accent-amber togglebutton:checked { background-color: #b5761a; color: 
 window.mg-accent-rose togglebutton:checked { background-color: #b04a72; color: #ffffff; }
 window.mg-accent-graphite togglebutton:checked { background-color: #5a6068; color: #ffffff; }
 window.mg-compact row { min-height: 34px; padding-top: 2px; padding-bottom: 2px; }
+window .mg-detected-media-row { min-height: 72px; }
+window .mg-detected-media-row image { -gtk-icon-size: 32px; }
 window.mg-reduced-motion * { transition: 0s; }
 """
 
@@ -257,7 +259,9 @@ class DownloadRow(Adw.ActionRow):
         self._search_text = f"{title} {url}".casefold()
         self.set_activatable(True)
         self.connect("activated", lambda *_row: self.window.show_download_details(self))
-        self.add_prefix(Gtk.Image.new_from_icon_name("folder-download-symbolic"))
+        self.leading_icon = Gtk.Image.new_from_icon_name("folder-download-symbolic")
+        self.leading_icon.set_pixel_size(32)
+        self.add_prefix(self.leading_icon)
 
         self.type_chip = Gtk.Label(label=f"[{file_type_chip(url)}]")
         self.type_chip.add_css_class("dim-label")
@@ -386,7 +390,26 @@ class DownloadRow(Adw.ActionRow):
         else:
             menu.append("Remove from queue…", "download.remove")
         self._context_menu.set_menu_model(menu)
-        self._context_menu.set_pointing_to(Gdk.Rectangle(x=int(x), y=int(y), width=1, height=1))
+
+        # Anchor inside the row's visible bounds. A fixed BOTTOM position makes
+        # menus open off-screen for rows near the bottom of a long queue; choose
+        # the side with more room and keep the horizontal anchor away from edges.
+        root = self.get_root()
+        position = Gtk.PositionType.BOTTOM
+        if isinstance(root, Gtk.Window):
+            translated = self.translate_coordinates(root, 0, 0)
+            if translated and translated[0]:
+                row_top = translated[1]
+                room_below = root.get_height() - (row_top + self.get_height())
+                room_above = row_top
+                if room_below < 180 and room_above > room_below:
+                    position = Gtk.PositionType.TOP
+        self._context_menu.set_position(position)
+        anchor_x = min(max(8, int(x)), max(8, self.get_width() - 220))
+        anchor_y = min(max(4, int(y)), max(4, self.get_height() - 4))
+        self._context_menu.set_pointing_to(
+            Gdk.Rectangle(x=anchor_x, y=anchor_y, width=1, height=1)
+        )
         self._context_menu.popup()
 
     def _context_pause(self, *_args: object) -> None:
@@ -417,6 +440,24 @@ class DownloadRow(Adw.ActionRow):
 
     def _context_dismiss(self, *_args: object) -> None:
         self.window.dismiss_candidate(self)
+
+    def set_detected_presentation(self, media_kind: str, detail: str | None = None) -> None:
+        """Give detected media its own scannable tile treatment without inventing metadata."""
+        presentation = {
+            "video": ("video-x-generic-symbolic", "VIDEO"),
+            "audio": ("audio-x-generic-symbolic", "AUDIO"),
+            "subtitles": ("text-x-generic-symbolic", "SUBTITLE"),
+            "file": ("text-x-generic-symbolic", "FILE"),
+        }
+        icon_name, chip = presentation.get(media_kind, presentation["file"])
+        self.leading_icon.set_from_icon_name(icon_name)
+        self.leading_icon.set_pixel_size(36)
+        self.add_css_class("mg-detected-media-row")
+        self.type_chip.set_text(f"[{chip}]")
+        set_accessible_label(self.type_chip, f"Media type: {chip.lower()}")
+        if detail:
+            self._progress_text = detail
+            self.set_subtitle(detail)
 
     def set_narrow_layout(self, narrow: bool) -> None:
         """Reduce secondary row chrome before the queue becomes horizontally cramped."""
@@ -2807,8 +2848,12 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             row = DownloadRow(self, url, task, audio_url=audio_url, filename=f"{base_name} - {label}")
             row.finish("Detected")
             detail = label + ((" · " + metadata) if metadata else "")
-            row.set_subtitle(detail)
-            row._progress_text = detail
+            kind = "video" if not audio_only and output_format == "mp4" else (
+                "audio" if audio_only or output_format == "m4a" else (
+                    "subtitles" if output_format == "vtt" else "file"
+                )
+            )
+            row.set_detected_presentation(kind, detail)
             if expected_size is not None and expected_size >= 0:
                 row.expected_size = expected_size
             self._rows.append(row)
@@ -2942,6 +2987,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             return False
         row = DownloadRow(self, url, task, filename=filename)
         row.finish("Detected")
+        row.set_detected_presentation("file")
         self._rows.append(row)
         self.list_box.append(row)
         self._update_count()
@@ -2986,6 +3032,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             if candidate.title:
                 row.set_title(candidate.title)
             row.finish("Detected")
+            row.set_detected_presentation("file")
             self._rows.append(row)
             self.list_box.append(row)
             added += 1

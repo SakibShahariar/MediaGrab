@@ -715,3 +715,25 @@ def test_download_rows_show_live_speed_while_active_and_average_only_after_compl
     assert "average_text" not in progress
     assert 'f"Average {format_bytes(self.average_speed_bps)}"' in completion
     assert "measured_bytes / self.elapsed_seconds" in completion
+
+
+def test_detected_media_rows_use_distinct_visual_types_and_tile_spacing() -> None:
+    source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
+    row = source.split("class DownloadRow(", 1)[1].split("class MediaGrabWindow(", 1)[0]
+    assert "def set_detected_presentation(" in row
+    assert '"video-x-generic-symbolic"' in row
+    assert '"audio-x-generic-symbolic"' in row
+    assert '"text-x-generic-symbolic"' in row
+    assert 'self.add_css_class("mg-detected-media-row")' in row
+    assert "window .mg-detected-media-row { min-height: 72px; }" in source
+
+
+def test_queue_context_menu_flips_above_bottom_rows_and_clamps_anchor() -> None:
+    source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
+    row = source.split("class DownloadRow(", 1)[1].split("class MediaGrabWindow(", 1)[0]
+    menu = row.split("def _show_context_menu", 1)[1].split("def _context_pause", 1)[0]
+    assert "self.translate_coordinates(root, 0, 0)" in menu
+    assert "room_below < 180" in menu
+    assert "Gtk.PositionType.TOP" in menu
+    assert "self.get_width() - 220" in menu
+    assert "self._context_menu.set_pointing_to(" in menu
