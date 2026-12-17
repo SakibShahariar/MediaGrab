@@ -23,6 +23,7 @@ HELP_TEXT = """MediaGrab command-line options:
   --status                   Print queue counts as JSON
   --progress                 Print queue counts and per-download progress as JSON
   --add-batch JSON           Add a batch of downloads from a JSON payload
+  --add-stream JSON          Add a selected video stream with its audio rendition
   --pause ID                 Pause a direct download
   --resume ID                Resume a download
   --retry ID                 Retry a download
@@ -50,6 +51,22 @@ def parse_command(args: list[str]) -> tuple[str, str | None, str | None, str | N
         return "help", None, None, None
     if len(args) == 1 and args[0] in {"--list", "--status", "--progress"}:
         return args[0][2:], None, None, None
+
+    if len(args) == 2 and args[0] == "--add-stream":
+        try:
+            payload = json.loads(args[1])
+        except json.JSONDecodeError as exc:
+            raise ValueError("add-stream requires a JSON object") from exc
+        if not isinstance(payload, dict) or not is_valid_http_url(payload.get("url")):
+            raise ValueError("add-stream requires a valid video URL")
+        if not is_valid_http_url(payload.get("audio_url")):
+            raise ValueError("add-stream requires a valid audio URL")
+        if payload.get("format", "mp4") not in {"mkv", "mp4"}:
+            raise ValueError("add-stream format must be mkv or mp4")
+        title = payload.get("title")
+        if title is not None:
+            _clean_title(title)
+        return "add-stream", args[1], None, None
 
     if len(args) == 2 and args[0] == "--add-batch":
         try:
