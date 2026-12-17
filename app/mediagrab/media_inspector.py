@@ -206,7 +206,7 @@ def _hls_segment_size(url: str, *, timeout: float) -> int | None:
                 if getattr(response, "status", 200) != 206:
                     return None
                 value = response.headers.get("Content-Range", "")
-                match = re.fullmatch(r"bytes\\s+0-0/(\\d+)", value, re.IGNORECASE)
+                match = re.fullmatch(r"bytes\s+0-0/(\d+)", value, re.IGNORECASE)
                 return int(match.group(1)) if match else None
         except (HTTPError, URLError, TimeoutError, OSError, ValueError):
             continue
