@@ -117,6 +117,57 @@ function mutateCandidates(mutator) {
   return writeQueue;
 }
 
+async function probeResourceSize(url) {
+  let parsed;
+  try { parsed = new URL(url); } catch { return null; }
+  if (!/^https?:$/.test(parsed.protocol) || parsed.username || parsed.password) return null;
+  for (const options of [
+    {method: "HEAD", credentials: "include", redirect: "follow"},
+    {method: "GET", credentials: "include", redirect: "follow", headers: {Range: "bytes=0-0"}}
+  ]) {
+    try {
+      const response = await fetch(url, options);
+      const finalUrl = new URL(response.url || url);
+      if (!/^https?:$/.test(finalUrl.protocol) || finalUrl.username || finalUrl.password) {
+        response.body?.cancel();
+        return null;
+      }
+      if (options.method === "HEAD") {
+        const length = response.headers.get("Content-Length") || "";
+        response.body?.cancel();
+        if (response.ok && /^\\d+$/.test(length)) return Number(length);
+        continue;
+      }
+      const range = response.headers.get("Content-Range") || "";
+      const match = response.status === 206 && range.match(/^bytes\\s+0-0\\/(\\d+)$/i);
+      response.body?.cancel();
+      if (match) {
+        const size = Number(match[1]);
+        if (Number.isSafeInteger(size) && size >= 0) return size;
+      }
+    } catch {
+      // Some servers reject HEAD or Range; try the next bounded probe.
+    }
+  }
+  return null;
+}
+
+function probeCandidateSize(tabId, url) {
+  if (typeof fetch !== "function") return;
+  probeResourceSize(url).then((size) => {
+    if (size === null || !Number.isSafeInteger(size)) return;
+    return mutateCandidates((current) => {
+      const item = current.find((candidate) =>
+        candidate.tabId === tabId && candidate.url === url
+      );
+      if (item && item.size === null) item.size = size;
+      return current;
+    });
+  }).catch((error) => {
+    console.debug("MediaGrab size probe unavailable:", error.message);
+  });
+}
+
 function rememberCandidate(details) {
   if (!details) return;
   if (!Number.isInteger(details.tabId) || details.tabId < 0) return;
@@ -129,7 +180,7 @@ function rememberCandidate(details) {
   if (kind === "HLS playlist" || kind === "DASH manifest" || kind === "Media segment") {
     metadata.size = null;
   }
-  return mutateCandidates((current, now) => {
+  const update = mutateCandidates((current, now) => {
     const existing = current.find((item) => item.tabId === details.tabId && item.url === details.url);
     if (existing) {
       existing.kind = kind;
@@ -141,6 +192,12 @@ function rememberCandidate(details) {
     current.push({url: details.url, kind, ...metadata, tabId: details.tabId, firstSeenAt: now, lastSeenAt: now});
     return current;
   });
+  if (metadata.size === null && (
+    kind === "Video resource" || kind === "Audio resource" || kind === "Subtitle resource"
+  )) {
+    update.then(() => probeCandidateSize(details.tabId, details.url));
+  }
+  return update;
 }
 
 function removeTabCandidates(tabId) {
