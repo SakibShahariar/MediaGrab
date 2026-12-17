@@ -53,7 +53,7 @@ function sendNativeMessage(message) {
 function sendNative(url, type = "add-candidate", extra = {}) {
   return sendNativeMessage({
     version: 1, type, url,
-    title: cleanPageTitle(extra.title || pageMeta.title) || undefined,
+    title: safeFilenamePart(extra.filename || extra.title || pageMeta.title) || undefined,
     format: extra.format || undefined,
     media_kind: extra.kind === "HLS playlist" ? "hls" : extra.kind === "DASH manifest" ? "dash" : undefined,
     audio_url: extra.audio_url || undefined
@@ -170,6 +170,45 @@ function formatDuration(seconds) {
 
 function resolutionLabel(height) {
   return Number.isFinite(height) && height > 0 ? String(Math.round(height)) + "p" : "";
+}
+
+function safeFilenamePart(value) {
+  return cleanPageTitle(value)
+    .replace(/[<>:"/\\|?*\x00-\x1f\x7f]/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/[. ]+$/g, "")
+    .slice(0, 150);
+}
+
+function downloadFilename(url, item, titleText, outputFormat) {
+  const extension = String(outputFormat || item.format || "mp4").toLowerCase();
+  const serverName = typeof item.filename === "string" ? item.filename.trim() : "";
+  if (serverName) {
+    const leaf = serverName.replace(/\\/g, "/").split("/").pop();
+    const safe = safeFilenamePart(leaf);
+    if (safe) {
+      const stem = safe.replace(/\.[a-z0-9]{1,8}$/i, "");
+      return "\${stem}.\${extension}";
+    }
+  }
+
+  const pageTitle = safeFilenamePart(pageMeta.title) ||
+    safeFilenamePart(candidateTitle(url, item.kind, item.language || ""));
+  let descriptor = "";
+  if (item.kind.includes("Subtitle")) {
+    const language = item.language || item.label || "Subtitles";
+    descriptor = safeFilenamePart(languageLabel(String(language).split(/[-_]/, 1)[0])) + " subtitles";
+  } else if (item.kind.includes("Audio")) {
+    const language = item.language || item.label || "Audio";
+    descriptor = "Audio " + safeFilenamePart(languageLabel(String(language).split(/[-_]/, 1)[0]));
+  } else if (item.height) {
+    descriptor = resolutionLabel(item.height);
+  } else if (item.label && item.label !== "Video") {
+    descriptor = safeFilenamePart(item.label);
+  }
+
+  const stem = [pageTitle, descriptor].filter(Boolean).join(" - ") || safeFilenamePart(titleText) || "Media";
+  return "\${stem}.\${extension}";
 }
 
 function displayTitle(url, kind, serverFilename = "", language = "") {
@@ -443,7 +482,8 @@ function addCandidate(url, item, tabId) {
       button.disabled = true;
       button.textContent = "Sending…";
       try {
-        const response = await sendNative(url, type, {title: titleText, format: outputFormat, kind: item.kind, audio_url: item.audioUrl});
+        const filename = downloadFilename(url, item, titleText, outputFormat);
+        const response = await sendNative(url, type, {filename, format: outputFormat, kind: item.kind, audio_url: item.audioUrl});
         if (!response || response.ok !== true) throw new Error((response && response.error) || "MediaGrab rejected the URL");
         if (item.observed) removeObservedCandidate(tabId, url).catch((error) => {
           console.error("MediaGrab candidate cleanup failed:", error.message);
