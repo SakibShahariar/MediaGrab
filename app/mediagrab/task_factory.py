@@ -33,7 +33,7 @@ def create_download_task(
     # Transport-stream segments are usually H.264/AAC and can be stream-copied
     # into MP4. Route them through FFmpeg instead of saving raw .ts bytes.
     is_transport_segment = parsed.path.lower().endswith(".ts")
-    resolved_format = output_format or ("mp4" if is_transport_segment else "mkv")
+    resolved_format = output_format or ("mp4" if kind in {MediaKind.HLS, MediaKind.DASH} or is_transport_segment else "mkv")
     if kind in {MediaKind.HLS, MediaKind.DASH} or audio_url or subtitle_url or is_transport_segment:
         return MediaStreamTask(
             url, destination,
