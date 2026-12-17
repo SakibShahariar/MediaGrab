@@ -28,6 +28,21 @@ DASH = b"""<MPD><Period><AdaptationSet mimeType="video/mp4" codecs="avc1">
 @pytest.fixture()
 def manifest_server():
     class Handler(BaseHTTPRequestHandler):
+        def do_HEAD(self):
+            sizes = {
+                "/low/seg1.ts": 100,
+                "/low/seg2.ts": 200,
+                "/high/seg.ts": 250,
+            }
+            size = sizes.get(self.path)
+            if size is None:
+                self.send_response(404)
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Length", str(size))
+            self.end_headers()
+
         def do_GET(self):
             if self.path == "/low/index.m3u8":
                 body, content_type = b"#EXTM3U\n#EXTINF:60.0,\nseg1.ts\n#EXTINF:30.0,\nseg2.ts\n#EXT-X-ENDLIST\n", "application/vnd.apple.mpegurl"
@@ -77,7 +92,10 @@ def test_inspects_hls_variants_and_alternate_tracks(manifest_server):
     assert result.variants[1].height == 1080
     assert result.variants[0].duration_seconds == 90.0
     assert result.variants[0].duration_is_complete is True
-    assert result.variants[0].estimated_size_bytes == 9_000_000
+    assert result.variants[0].estimated_size_bytes == 300
+    assert result.variants[0].size_is_exact is True
+    assert result.variants[1].estimated_size_bytes == 250
+    assert result.variants[1].size_is_exact is True
     assert [track.kind for track in result.renditions] == ["audio", "subtitles"]
     rendered = format_inspection(result)
     assert "1920x1080" in rendered
