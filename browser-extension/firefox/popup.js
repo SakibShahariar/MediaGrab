@@ -273,6 +273,16 @@ function applyCandidateFilter() {
 filterInput.addEventListener("input", applyCandidateFilter);
 
 
+function candidateDedupKey(url) {
+  const parsed = new URL(url);
+  for (const key of [...parsed.searchParams.keys()]) {
+    if (/^(?:token|access_token|sig|signature|expires?|auth|authorization|policy|key-pair-id|hdnts|jwt|nonce|session)$/i.test(key) ||
+        /^x-amz-/i.test(key) || /^x-goog-/i.test(key)) parsed.searchParams.delete(key);
+  }
+  parsed.hash = "";
+  return parsed.href;
+}
+
 async function fetchManifestText(url) {
   const response = await fetch(url, {credentials: "include", redirect: "follow"});
   if (!response.ok) throw new Error("Manifest request failed");
@@ -617,12 +627,12 @@ async function scanActiveTab() {
       if (item.kind === "HLS playlist" || item.kind === "DASH manifest") {
         try {
           const rows = item.kind === "HLS playlist" ? await expandHlsManifest(url, item) : await expandDashManifest(url, item);
-          for (const row of rows) expanded.set(row.url, row);
+          for (const row of rows) expanded.set(candidateDedupKey(row.url), row);
         } catch (error) { console.debug("MediaGrab manifest expansion unavailable:", error.message); }
-      } else expanded.set(url, item);
+      } else expanded.set(candidateDedupKey(url), {...item, url});
     }
     const sorted = [...expanded.entries()].sort((a, b) => a[1].priority - b[1].priority);
-    for (const [url, item] of sorted.slice(0, MAX_CANDIDATES)) addCandidate(url, item, tab.id);
+    for (const item of sorted.slice(0, MAX_CANDIDATES)) addCandidate(item.url, item, tab.id);
     applyCandidateFilter();
     statusNode.textContent = sorted.length ? "" : "No media found on this page yet.";
   } catch (error) {
