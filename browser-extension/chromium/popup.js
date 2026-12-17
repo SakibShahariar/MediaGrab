@@ -349,7 +349,9 @@ function addCandidate(url, item, tabId) {
   const sizeLabel = Number.isSafeInteger(item.size) && item.size >= 0
     ? formatBytes(item.size)
     : "Size unknown";
-  const languageText = item.language && item.kind.includes("Subtitle")\n    ? languageLabel(item.language.split(/[-_]/, 1)[0]) : "";\n  display.textContent = [languageText, sizeLabel].filter(Boolean).join(" · ");
+  const languageText = item.language && item.kind.includes("Subtitle")
+    ? languageLabel(item.language.split(/[-_]/, 1)[0]) : "";
+  display.textContent = [languageText, sizeLabel].filter(Boolean).join(" · ");
 
   function makeAction(type, label, doneLabel, className) {
     const button = document.createElement("button");
