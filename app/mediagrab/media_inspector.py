@@ -311,6 +311,7 @@ def _expand_hls_variants(
                 estimated_size_bytes=estimate,
                 duration_is_complete=complete,
                 size_is_exact=exact_size is not None,
+                segment_count=sum(1 for line in playlist.splitlines() if line.strip().startswith("#EXTINF:")),
             ))
     return output
 
