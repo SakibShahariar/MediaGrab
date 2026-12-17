@@ -31,11 +31,19 @@
   },
   "browser_action": {
     "default_title": "Scan page media with MediaGrab",
-    "default_popup": "popup.html"
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/mediagrab-16.png",
+      "32": "icons/mediagrab-32.png",
+      "48": "icons/mediagrab-48.png"
+    }
   },
   "sidebar_action": {
     "default_title": "MediaGrab",
     "default_panel": "sidebar.html",
     "open_at_install": false
+  },
+  "icons": {
+    "48": "icons/mediagrab-48.png"
   }
 }
