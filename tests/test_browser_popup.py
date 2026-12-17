@@ -78,6 +78,8 @@ def test_popup_has_compact_layout_and_automatic_detection() -> None:
     assert 'makeAction("add-candidate", "Send to MediaGrab", "Added", "review")' in source
     assert '"Inspect qualities"' not in source
     assert '"Choose quality"' in source
+    assert 'media_kind: extra.kind === "HLS playlist" ? "hls" : extra.kind === "DASH manifest" ? "dash" : undefined' in source
+    assert 'kind: item.kind' in source
     assert 'loadRules().then((rules) =>' in source
     assert 'scanButton.click();' in source
     assert 'downloadAllButton.hidden = visibleCount === 0;' in source
