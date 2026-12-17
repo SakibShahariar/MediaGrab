@@ -644,13 +644,22 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         add_button.connect("clicked", self._on_add_clicked)
         header.pack_end(add_button)
 
+        # Keep search available without permanently consuming header width.
         self.search_entry = Gtk.SearchEntry()
         set_accessible_label(self.search_entry, "Search downloads")
         self.search_entry.set_placeholder_text("Search downloads")
         self.search_entry.set_tooltip_text("Search by filename or source URL (Ctrl+F)")
-        self.search_entry.set_width_chars(22)
+        self.search_entry.set_width_chars(26)
         self.search_entry.connect("search-changed", self._on_search_changed)
-        header.pack_end(self.search_entry)
+        self.search_popover = Gtk.Popover()
+        self.search_popover.set_child(self.search_entry)
+
+        self.search_button = Gtk.MenuButton.new()
+        self.search_button.set_icon_name("system-search-symbolic")
+        self.search_button.set_popover(self.search_popover)
+        self.search_button.set_tooltip_text("Search downloads (Ctrl+F)")
+        set_accessible_label(self.search_button, "Search downloads")
+        header.pack_end(self.search_button)
         view.add_top_bar(header)
 
         self.command_palette = Gtk.Popover()
@@ -835,7 +844,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
 
     def _set_narrow_layout(self, narrow: bool) -> None:
         self._narrow_layout = bool(narrow)
-        self.search_entry.set_width_chars(12 if narrow else 22)
         for row in self._rows:
             row.set_narrow_layout(narrow)
         self.speed_graph.set_visible(
@@ -861,7 +869,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         elif action_name == "toggle-mini-window":
             self._toggle_mini_window()
         elif action_name == "focus-search":
-            self.search_entry.grab_focus()
+            self._focus_search()
         elif action_name == "open-history":
             self._on_history_clicked(None)
         elif action_name == "open-diagnostics":
@@ -2207,6 +2215,11 @@ class MediaGrabWindow(Adw.ApplicationWindow):
     def _on_search_changed(self, _entry: Gtk.SearchEntry) -> None:
         self.visible_limit = QUEUE_PAGE_SIZE
         self._update_row_visibility()
+
+    def _focus_search(self) -> None:
+        """Open the compact search popover and move keyboard focus into it."""
+        self.search_popover.popup()
+        GLib.idle_add(self.search_entry.grab_focus)
 
     def show_remove_options(self, row: DownloadRow) -> None:
         """Offer queue-only removal or removal with local-file cleanup."""
