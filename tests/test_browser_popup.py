@@ -37,7 +37,7 @@ def test_popup_scan_is_user_triggered_and_redacts_secrets_in_display() -> None:
     assert 'querySelectorAll("a[href]")' in source
     assert 'path.endsWith(".m3u8")' in source
     assert 'return "Subtitle file"' in source
-    assert "priority - b[1].priority" in source
+    assert "rank(a[1]) - rank(b[1])" in source
 
 
 def test_firefox_and_chromium_popup_implementations_stay_in_sync() -> None:
@@ -181,7 +181,7 @@ def test_popup_cards_show_rich_metadata() -> None:
             'function displayTitle(url, kind, serverFilename = "", language = "")',
             'quality.className = "quality-chip"',
             'downloadGroup.className = "download-split"',
-            "item.height ? resolutionLabel(item.height) : (item.label || \"\")",
+            "descriptor = resolutionLabel(item.height);",
             "-webkit-line-clamp: 2",
         ):
             assert expression in js or expression in css, (browser, expression)
@@ -269,7 +269,7 @@ def test_popup_recheck_button_and_video_first_quality_sorting() -> None:
         assert 'recheckButton?.addEventListener("click", () => scanActiveTab())' in js
         assert 'recheckButton.textContent = "Checking…"' in js
         assert 'item.kind.includes("Video") || item.kind === "Preview clip" ? 0' in js
-        assert 'Number(b[1].height) - (Number(a[1].height)' in js
+        assert '(Number(b[1].height) || 0) - (Number(a[1].height) || 0)' in js
         assert "topbar-actions" in css
         assert "const parsedHeight = Number(item.height)" in js
 
