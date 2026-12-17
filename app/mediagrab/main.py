@@ -2970,8 +2970,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         duration_label = " · " + duration if duration else ""
         size = format_size(variant.estimated_size_bytes)
         size_label = (" · " + size) if size and variant.size_is_exact else (" · ~" + size if size else "")
+        parts_label = f" · {variant.segment_count} parts" if variant.segment_count is not None else ""
         codecs = " · " + variant.codecs if variant.codecs else ""
-        return resolution + bitrate + duration_label + size_label + codecs
+        return resolution + bitrate + duration_label + size_label + parts_label + codecs
 
     @staticmethod
     def _rendition_label(item: object, fallback: str) -> str:
