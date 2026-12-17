@@ -137,7 +137,7 @@ class MediaStreamTask:
     ) -> None:
         _validate_http_url(url)
         if output_format not in _OUTPUT_FORMATS:
-            raise ValueError("output_format must be 'mkv', 'mp4' or 'm4a'")
+            raise ValueError("output_format must be 'mkv', 'mp4', 'm4a' or 'vtt'")
         if dash_video_stream_index is not None and (isinstance(dash_video_stream_index, bool) or not isinstance(dash_video_stream_index, int) or dash_video_stream_index < 0):
             raise ValueError("dash_video_stream_index must be a non-negative integer or null")
         if audio_url:
