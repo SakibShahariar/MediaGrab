@@ -362,7 +362,7 @@ function addCandidate(url, item, tabId) {
       button.disabled = true;
       button.textContent = "Sending…";
       try {
-        const response = await sendNative(url, type, {title: titleText, format: outputFormat});
+        const response = await sendNative(url, type, {title: titleText, format: outputFormat, kind: item.kind});
         if (!response || response.ok !== true) throw new Error((response && response.error) || "MediaGrab rejected the URL");
         if (item.observed) removeObservedCandidate(tabId, url).catch((error) => {
           console.error("MediaGrab candidate cleanup failed:", error.message);
