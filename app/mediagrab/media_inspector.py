@@ -22,6 +22,7 @@ from mediagrab.capture import (
     parse_dash_representations,
     parse_hls_master_playlist,
     parse_hls_renditions,
+    format_language_name,
 )
 
 MAX_MANIFEST_BYTES = 4 * 1024 * 1024
@@ -401,7 +402,8 @@ def format_dash_representation_label(item: DASHRepresentation) -> str:
     bitrate = f" · {item.bandwidth / 1000:.0f} kb/s" if item.bandwidth else ""
     codecs = f" · {item.codecs}" if item.codecs else ""
     media_type = f" · {item.mime_type}" if item.mime_type else ""
-    return resolution + bitrate + codecs + media_type
+    language = f" · {format_language_name(item.language)}" if item.language else ""
+    return resolution + bitrate + codecs + media_type + language
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Inspect HLS/DASH quality and alternate-track metadata.")
