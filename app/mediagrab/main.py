@@ -2809,7 +2809,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     enqueue(item.url, label=f"audio - {language}", output_format="m4a", audio_only=True)
                 elif item.kind == "subtitles":
                     language = format_language_name(item.language) or item.name or "subtitles"
-                    enqueue(item.url, label=f"subtitles - {language}")
+                    enqueue(item.url, label=f"subtitles - {language}", output_format="vtt")
 
             if not variants and not result.renditions:
                 enqueue(original_url, label="stream", output_format="mp4" if result.has_video_stream else None)
