@@ -129,11 +129,11 @@ async function probeResourceSize(url) {
       if (options.method === "HEAD") {
         const length = response.headers.get("Content-Length") || "";
         response.body?.cancel();
-        if (response.ok && /^\\d+$/.test(length)) return Number(length);
+        if (response.ok && /^\d+$/.test(length)) return Number(length);
         continue;
       }
       const range = response.headers.get("Content-Range") || "";
-      const match = response.status === 206 && range.match(/^bytes\\s+0-0\\/(\\d+)$/i);
+      const match = response.status === 206 && range.match(/^bytes\s+0-0\/(\d+)$/i);
       response.body?.cancel();
       if (match) {
         const size = Number(match[1]);
