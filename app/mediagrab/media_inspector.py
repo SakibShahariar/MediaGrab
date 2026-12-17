@@ -83,7 +83,9 @@ def inspect_manifest(url: str, *, timeout: float = DEFAULT_TIMEOUT) -> ManifestI
             final_url, parse_hls_master_playlist(final_url, text),
             timeout=min(timeout, 2.0),
         )
-        renditions = tuple(parse_hls_renditions(final_url, text))
+        renditions = tuple(_expand_hls_renditions(
+            final_url, text, timeout=min(timeout, 2.0)
+        ))
         has_video = bool(variants) or _hls_media_playlist_has_video(text)
         has_subtitles = any(item.kind == "subtitles" for item in renditions) or _hls_media_playlist_has_subtitles(text)
         return ManifestInspection(
@@ -100,10 +102,7 @@ def inspect_manifest(url: str, *, timeout: float = DEFAULT_TIMEOUT) -> ManifestI
         return ManifestInspection(
             final_url, kind, content_type, representations=reps,
             has_video_stream=has_video,
-            has_subtitle_stream=any(
-                item.mime_type and "ttml" in item.mime_type.lower()
-                for item in reps
-            ),
+            has_subtitle_stream=any(_dash_representation_kind(item) == "subtitles" for item in reps),
         )
     raise ValueError("URL did not return a recognizable HLS or DASH manifest")
 
@@ -313,6 +312,60 @@ def _expand_hls_variants(
                 duration_is_complete=complete,
                 size_is_exact=exact_size is not None,
             ))
+    return output
+
+
+
+def _dash_representation_kind(item: DASHRepresentation) -> str | None:
+    mime = (item.mime_type or "").lower()
+    codecs = (item.codecs or "").lower()
+    if mime.startswith("audio/"):
+        return "audio"
+    if mime.startswith("text/") or "ttml" in mime or "vtt" in mime or "stpp" in codecs or "wvtt" in codecs:
+        return "subtitles"
+    return "video" if mime.startswith("video/") else None
+
+
+def _expand_hls_renditions(
+    base_url: str, playlist: str, *, timeout: float, max_depth: int = 2,
+    max_playlists: int = 32,
+) -> list[HLSRendition]:
+    """Collect language-tagged tracks declared by the root and nested HLS masters."""
+    output: list[HLSRendition] = []
+    seen_playlists = {base_url}
+    seen_tracks: set[tuple[str, str | None, str | None, str | None]] = set()
+    pending: list[tuple[str, str, int]] = [(base_url, playlist, 0)]
+    inspected = 0
+    while pending and inspected < max_playlists:
+        current_url, current_text, depth = pending.pop(0)
+        for item in parse_hls_renditions(current_url, current_text):
+            key = (item.kind, item.group_id, item.language, item.url or item.name)
+            if key not in seen_tracks:
+                seen_tracks.add(key)
+                output.append(item)
+        if depth >= max_depth:
+            continue
+        children = parse_hls_master_playlist(current_url, current_text)
+        for child in children:
+            if child.url in seen_playlists or inspected + len(pending) >= max_playlists:
+                continue
+            seen_playlists.add(child.url)
+            pending.append((child.url, "", depth + 1))
+        # Fetch a bounded batch of child playlists concurrently.
+        if pending and pending[-1][1] == "":
+            batch = []
+            while pending and pending[0][1] == "" and len(batch) < 6:
+                batch.append(pending.pop(0))
+            def fetch_track_playlist(entry):
+                url, _text, child_depth = entry
+                fetched = _fetch_hls_playlist(url, timeout=timeout)
+                return (fetched[0], fetched[1], child_depth) if fetched else None
+            with ThreadPoolExecutor(max_workers=min(6, len(batch))) as pool:
+                fetched = list(pool.map(fetch_track_playlist, batch))
+            for item in fetched:
+                if item is not None:
+                    pending.append(item)
+            inspected += len(batch)
     return output
 
 
