@@ -188,7 +188,7 @@ function downloadFilename(url, item, titleText, outputFormat) {
     const safe = safeFilenamePart(leaf);
     if (safe) {
       const stem = safe.replace(/\.[a-z0-9]{1,8}$/i, "");
-      return "\${stem}.\${extension}";
+      return stem + "." + extension;
     }
   }
 
@@ -208,7 +208,7 @@ function downloadFilename(url, item, titleText, outputFormat) {
   }
 
   const stem = [pageTitle, descriptor].filter(Boolean).join(" - ") || safeFilenamePart(titleText) || "Media";
-  return "\${stem}.\${extension}";
+  return stem + "." + extension;
 }
 
 function displayTitle(url, kind, serverFilename = "", language = "") {
