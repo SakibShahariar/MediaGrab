@@ -61,15 +61,15 @@ function responseMetadata(details) {
   };
   const disposition = get("content-disposition");
   let filename = "";
-  const encoded = disposition.match(/filename\\*\\s*=\\s*(?:UTF-8'')?([^;]+)/i);
-  const plain = disposition.match(/filename\\s*=\\s*(?:"([^"]*)"|([^;]*))/i);
+  const encoded = disposition.match(/filename\*\s*=\s*(?:UTF-8'')?([^;]+)/i);
+  const plain = disposition.match(/filename\s*=\s*(?:"([^"]*)"|([^;]*))/i);
   try {
     if (encoded) filename = decodeURIComponent(encoded[1].trim().replace(/^"|"$/g, ""));
     else if (plain) filename = (plain[1] || plain[2] || "").trim();
   } catch { filename = ""; }
-  filename = filename.replace(/[\\x00-\\x1f\\x7f/\\\\]/g, "").trim().replace(/^\\.+|\\.+$/g, "").slice(0, 180);
+  filename = filename.replace(/[\x00-\x1f\x7f/\\]/g, "").trim().replace(/^\.+|\.+$/g, "").slice(0, 180);
   const rawLength = get("content-length");
-  const size = /^\\d+$/.test(rawLength) ? Number(rawLength) : null;
+  const size = /^\d+$/.test(rawLength) ? Number(rawLength) : null;
   return {filename: filename || null, size: Number.isSafeInteger(size) && size >= 0 ? size : null};
 }
 
