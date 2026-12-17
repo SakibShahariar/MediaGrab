@@ -92,7 +92,8 @@ function sendNative(url, type = "add-candidate", extra = {}) {
   return sendNativeMessage({
     version: 1, type, url,
     title: cleanPageTitle(extra.title || pageMeta.title) || undefined,
-    format: extra.format || undefined
+    format: extra.format || undefined,
+    media_kind: extra.kind === "HLS playlist" ? "hls" : extra.kind === "DASH manifest" ? "dash" : undefined
   });
 }
 
