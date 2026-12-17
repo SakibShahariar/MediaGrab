@@ -10,12 +10,10 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_subtitle_only_manifests_do_not_offer_video_containers() -> None:
     source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
     block = source[source.index("    def _show_manifest_choices("):source.index("    def _variant_label(")]
-    assert "has_video_stream = bool(result.variants) or any(" in block
-    assert ") or not subtitle_choices" in block
-    assert "or not subtitle_choices" in block
-    assert "if has_video_stream:" in block
-    assert "output_format_dropdown: Adw.ComboRow | None = None" in block
-    assert 'else "mkv" if output_format_dropdown is not None else None' in block
+    assert "has_video_stream = result.has_video_stream is True or any(" in block
+    assert "Video downloads are saved as MP4. Audio-only downloads use M4A." in block
+    assert "Subtitle-only HLS downloads are saved as VTT; no MP4 container is applied." in block
+    assert "No video stream detected; the original media format is preserved." in block
 
 
 def test_main_search_is_compact_and_keyboard_accessible() -> None:

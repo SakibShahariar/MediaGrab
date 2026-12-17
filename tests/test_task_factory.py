@@ -27,8 +27,8 @@ def test_hls_and_dash_urls_use_stream_task(tmp_path: Path, monkeypatch) -> None:
     assert isinstance(hls, FakeStreamTask)
     assert isinstance(dash, FakeStreamTask)
     assert created == [
-        ("https://cdn.test/live.m3u8", tmp_path, "mkv"),
-        ("https://cdn.test/manifest.mpd", tmp_path, "mkv"),
+        ("https://cdn.test/live.m3u8", tmp_path, "mp4"),
+        ("https://cdn.test/manifest.mpd", tmp_path, "mp4"),
     ]
 
 

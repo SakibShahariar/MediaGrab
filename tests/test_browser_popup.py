@@ -152,7 +152,7 @@ def test_popup_shows_rich_candidate_cards_and_queue_status() -> None:
         assert "function saveRules" in js
         assert 'id="show-ignored"' in html
         assert "showIgnored.checked" in js
-        assert "format-toggle" in js
+        assert 'node.dataset.format = outputFormat || ""' in js
         assert "format: extra.format" in js
         assert "cleanPageTitle(extra.title || pageMeta.title)" in js
         assert "function languageLabel(" in js
@@ -174,7 +174,7 @@ def test_popup_cards_show_rich_metadata() -> None:
         for expression in (
             "function formatDuration(seconds)",
             "function resolutionLabel(height)",
-            'function displayTitle(url, kind, serverFilename = "")',
+            'function displayTitle(url, kind, serverFilename = "", language = "")',
             'duration.className = "duration"',
             'quality.className = "quality-chip"',
             'downloadGroup.className = "download-split"',
@@ -190,7 +190,7 @@ def test_popup_prefers_server_filename_and_shows_only_declared_full_file_size() 
     for browser in ("firefox", "chromium"):
         js = (EXT / browser / "popup.js").read_text(encoding="utf-8")
         background = (EXT / browser / "background.js").read_text(encoding="utf-8")
-        assert "displayTitle(url, item.kind, item.filename)" in js
+        assert 'displayTitle(url, item.kind, item.filename, item.language || "")' in js
         assert "Number.isSafeInteger(item.size)" in js
         assert '"Size unknown"' in js
         assert "filename*=UTF-8" not in background  # parser handles both RFC 5987 and plain filename headers
