@@ -316,7 +316,6 @@ class DownloadRow(Adw.ActionRow):
             ("delete", self._context_delete),
             ("open", self._context_open),
             ("folder", self._context_open_folder),
-            ("inspect", self._context_inspect),
             ("dismiss", self._context_dismiss),
         ):
             action = Gio.SimpleAction.new(name, None)
@@ -361,7 +360,7 @@ class DownloadRow(Adw.ActionRow):
         state = self.status_label.get_text()
         menu = Gio.Menu()
         if state == "Detected":
-            menu.append("Download this option", "download.inspect")
+            menu.append("Download", "download.retry")
             menu.append("Dismiss", "download.dismiss")
         elif state in {"Downloading", "Starting…"} or self in self.window._active_downloads:
             if isinstance(self.task, DownloadTask):
@@ -414,9 +413,6 @@ class DownloadRow(Adw.ActionRow):
     def _context_open_folder(self, *_args: object) -> None:
         if self.output_path and self.output_path.exists():
             Gio.AppInfo.launch_default_for_uri(self.output_path.parent.as_uri(), None)
-
-    def _context_inspect(self, *_args: object) -> None:
-        self._on_candidate_action(self.candidate_action_button)
 
     def _context_dismiss(self, *_args: object) -> None:
         self.window.dismiss_candidate(self)
@@ -472,10 +468,9 @@ class DownloadRow(Adw.ActionRow):
         self.window.retry_download(self)
 
     def _on_candidate_action(self, _button: Gtk.Button) -> None:
-        if isinstance(self.task, DownloadTask):
-            self.window.retry_download(self)
-        else:
-            self.window.inspect_media_url(self.url, filename=self.filename)
+        # Manifest expansion already created a concrete stream task for this row.
+        # A click downloads this exact option; it never re-opens inspection.
+        self.window.retry_download(self)
 
     def _on_dismiss_candidate(self, _button: Gtk.Button) -> None:
         self.window.dismiss_candidate(self)
@@ -562,9 +557,7 @@ class DownloadRow(Adw.ActionRow):
         self.remove_button.set_visible(False)
         self.progress.set_visible(not is_candidate)
         if is_candidate:
-            self.candidate_action_button.set_tooltip_text(
-                "Inspect stream choices" if not isinstance(self.task, DownloadTask) else "Download detected media"
-            )
+            self.candidate_action_button.set_tooltip_text("Download this detected option")
         if state == "Failed" and message:
             self.set_subtitle(f"{message} · Elapsed {format_elapsed(self.elapsed_seconds)}")
         elif state in {"Cancelled", "Interrupted", "Paused"}:
