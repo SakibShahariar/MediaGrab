@@ -2791,6 +2791,11 @@ class MediaGrabWindow(Adw.ApplicationWindow):
 
         audio_choices = [item for item in result.renditions if item.kind == "audio" and item.url]
         subtitle_choices = [item for item in result.renditions if item.kind == "subtitles" and item.url]
+        has_video_stream = bool(result.variants) or any(
+            representation.mime_type
+            and representation.mime_type.startswith("video/")
+            for representation in result.representations
+        ) or not subtitle_choices
 
         selection = Adw.PreferencesGroup(
             title="Stream selection",
@@ -2811,21 +2816,24 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 subtitle="The original manifest will be queued.",
             ))
 
-        output_format_dropdown = Adw.ComboRow(
-            title="Output container",
-            subtitle="Applies to FFmpeg-backed manifest downloads",
-            model=Gtk.StringList.new(["MKV (default)", "MP4"]),
-        )
-        set_accessible_label(output_format_dropdown, "Video output container")
-        output_format_dropdown.set_selected(0)
-        selection.add(output_format_dropdown)
+        output_format_dropdown: Adw.ComboRow | None = None
+        if has_video_stream:
+            output_format_dropdown = Adw.ComboRow(
+                title="Output container",
+                subtitle="Applies to FFmpeg-backed manifest downloads",
+                model=Gtk.StringList.new(["MKV (default)", "MP4"]),
+            )
+            set_accessible_label(output_format_dropdown, "Video output container")
+            output_format_dropdown.set_selected(0)
+            selection.add(output_format_dropdown)
 
         audio_only_row = Adw.SwitchRow(
             title="Audio only (M4A)",
             subtitle="Save the selected audio track without video",
         )
         set_accessible_label(audio_only_row, "Audio only output")
-        selection.add(audio_only_row)
+        if audio_choices:
+            selection.add(audio_only_row)
         selection.add(Adw.ActionRow(
             title="Container note",
             subtitle="Direct media files keep their original format.",
@@ -2839,9 +2847,10 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 selected_url == original_url
                 or classify_media(selected_url) in {MediaKind.HLS, MediaKind.DASH}
             )
-            output_format_dropdown.set_sensitive(is_stream)
-            if not is_stream:
-                output_format_dropdown.set_selected(0)
+            if output_format_dropdown is not None:
+                output_format_dropdown.set_sensitive(is_stream and has_video_stream)
+                if not is_stream:
+                    output_format_dropdown.set_selected(0)
 
         if dropdown is not None:
             dropdown.connect("notify::selected", update_output_format_availability)
@@ -2919,8 +2928,10 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                             return
                         subtitle_url = selected_subtitle.url
                 output_format = (
-                    "mp4" if output_format_dropdown.get_sensitive()
-                    and output_format_dropdown.get_selected() == 1 else "mkv"
+                    "mp4" if output_format_dropdown is not None
+                    and output_format_dropdown.get_sensitive()
+                    and output_format_dropdown.get_selected() == 1
+                    else "mkv" if output_format_dropdown is not None else None
                 )
                 audio_only = audio_only_row.get_active() and audio_url is not None
                 if self.add_download_url(
