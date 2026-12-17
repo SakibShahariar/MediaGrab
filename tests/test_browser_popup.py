@@ -22,9 +22,9 @@ def test_both_extensions_expose_scan_popup_with_opt_in_detection() -> None:
 
 def test_popup_scan_is_user_triggered_and_redacts_secrets_in_display() -> None:
     source = (EXT / "chromium" / "popup.js").read_text(encoding="utf-8")
-    assert 'scanButton.addEventListener("click"' in source
+    assert "async function scanActiveTab()" in source
     assert "performance.getEntriesByType" in source
-    assert 'display.textContent = [languageText, sizeLabel].filter(Boolean).join(" · ");' in source
+    assert 'display.textContent = [languageText, sizeLabel, durationLabel ? "Duration " + durationLabel : ""].filter(Boolean).join(" · ");' in source
     assert 'parsed.host + " · "' not in source
     assert "parsed.pathname" in source
     assert 'type = "add-candidate"' in source
@@ -74,16 +74,18 @@ def test_popup_has_compact_layout_and_automatic_detection() -> None:
     assert "api.permissions.request" not in source
     assert "api.permissions.remove" not in source
     assert "api.storage.session.get" in source
-    assert "Media responses are detected as you browse." in html
+    assert "Media responses are detected as you browse." not in html
     assert "getObservedCandidates(tab.id)" in source
     assert "applyBrowserTheme()" in source
     assert 'makeAction("add-url", "Download", "Added", "download")' in source
     assert '"Inspect qualities"' not in source
     assert '"View stream options"' not in source
-    assert 'media_kind: extra.kind === "HLS playlist" ? "hls" : extra.kind === "DASH manifest" ? "dash" : undefined' in source
+    assert "async function expandHlsManifest(" in source
+    assert "async function expandDashManifest(" in source
+    assert "await expandHlsManifest(url, item)" in source
     assert 'kind: item.kind' in source
     assert 'loadRules().then((rules) =>' in source
-    assert 'scanButton.click();' in source
+    assert "scanButton" not in source
     assert "--accent: AccentColor" in css
     assert "--accent-text: AccentColorText" in css
     assert "#d58caf" not in css
@@ -91,7 +93,7 @@ def test_popup_has_compact_layout_and_automatic_detection() -> None:
     assert "webRequest.onHeadersReceived.addListener" not in source
     assert ".note" not in css
     assert 'makeAction("add-url", "Download", "Added", "download")' in source
-    assert '"Detected in MediaGrab"' in source
+    assert '"Detected in MediaGrab"' not in source
     assert "Copy link" not in source
     assert "download-all" not in html
     assert "downloadAllButton" not in source
@@ -146,7 +148,7 @@ def test_popup_shows_rich_candidate_cards_and_queue_status() -> None:
         css = (directory / "popup.css").read_text(encoding="utf-8")
         js = (directory / "popup.js").read_text(encoding="utf-8")
         assert 'id="queue-status"' in html
-        assert 'id="queue-progress"' in html
+        assert 'id="queue-progress"' not in html
         assert ".candidate.card" in css
         assert ".format-chip" in css
         assert "function formatChip(" in js
@@ -169,8 +171,8 @@ def test_popup_shows_rich_candidate_cards_and_queue_status() -> None:
 
 def test_popup_renders_per_download_progress() -> None:
     source = (EXT / "chromium" / "popup.js").read_text(encoding="utf-8")
-    assert "counts.items" in source
-    assert "queueProgress.textContent" in source
+    assert "counts.items" not in source
+    assert "queueProgress" not in source
 
 
 def test_popup_cards_show_rich_metadata() -> None:
@@ -181,12 +183,10 @@ def test_popup_cards_show_rich_metadata() -> None:
             "function formatDuration(seconds)",
             "function resolutionLabel(height)",
             'function displayTitle(url, kind, serverFilename = "", language = "")',
-            'duration.className = "duration"',
             'quality.className = "quality-chip"',
             'downloadGroup.className = "download-split"',
-            "video.videoHeight",
+            "item.height ? resolutionLabel(item.height) : (item.label || \"\")",
             "-webkit-line-clamp: 2",
-            ".candidate .thumb .duration",
         ):
             assert expression in js or expression in css, (browser, expression)
 
@@ -197,13 +197,14 @@ def test_popup_prefers_server_filename_and_shows_only_declared_full_file_size() 
         background = (EXT / browser / "background.js").read_text(encoding="utf-8")
         assert 'displayTitle(url, item.kind, item.filename, item.language || "")' in js
         assert "Number.isSafeInteger(item.size)" in js
-        assert '"Size unknown"' in js
+        assert '"Size unavailable"' in js
         assert "filename*=UTF-8" not in background  # parser handles both RFC 5987 and plain filename headers
         assert 'get("content-disposition")' in background
         assert 'get("content-length")' in background
         assert 'get("content-range")' in background
         assert 'metadata.size = null' in background
         assert "item.filename" in js and "item.size" in js
+        assert "item.estimatedSize ? \"~\" : \"\"" in js
 
 
 def test_popup_uses_clean_filename_titles() -> None:
