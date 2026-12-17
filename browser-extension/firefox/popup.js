@@ -34,7 +34,6 @@ async function saveRules(rules) {
   await api.storage.local.set({[RULES_KEY]: rules});
 }
 
-const scanButton = document.getElementById("scan");
 const rulesInput = document.getElementById("rule-pattern");
 const rulesList = document.getElementById("rules-list");
 const showIgnored = document.getElementById("show-ignored");
@@ -43,7 +42,6 @@ const list = document.getElementById("candidates");
 const filterInput = document.getElementById("candidate-filter");
 const queueStatus = document.getElementById("queue-status");
 const connectionDot = document.querySelector(".status-dot");
-const queueProgress = document.getElementById("queue-progress");
 const MAX_CANDIDATES = 40;
 let pageMeta = {title: "", thumbnail: "", duration: 0, width: 0, height: 0};
 let activeRules = [];
@@ -108,19 +106,11 @@ async function refreshQueueStatus() {
     queueStatus.textContent = parts.length ? parts.join(" · ") : "Idle";
     connectionDot.classList.add("connected");
     connectionDot.classList.remove("offline");
-    const items = (counts.items || []).slice(0, 3);
-    queueProgress.textContent = items.length
-      ? items.map((item) => {
-          const percent = item.percent === null || item.percent === undefined ? "" : ` ${item.percent}%`;
-          const speed = item.speed_bps ? ` · ${Math.round(item.speed_bps / 1024)} KB/s` : "";
-          return `${item.title} · ${item.status}${percent}${speed}`;
-        }).join("\n")
-      : "";
+
   } catch (error) {
     queueStatus.textContent = "Offline";
     connectionDot.classList.remove("connected");
     connectionDot.classList.add("offline");
-    queueProgress.textContent = "";
   }
 }
 
@@ -557,7 +547,7 @@ function renderRules(rules) {
       await saveRules(next);
       activeRules = next;
       renderRules(next);
-      scanButton.click();
+      scanActiveTab();
     });
     row.append(label, remove);
     rulesList.append(row);
@@ -574,19 +564,18 @@ document.getElementById("add-rule").addEventListener("click", async () => {
   activeRules = rules;
   rulesInput.value = "";
   renderRules(rules);
-  scanButton.click();
+  scanActiveTab();
 });
 
 if (api.storage && api.storage.onChanged) {
   api.storage.onChanged.addListener((changes, areaName) => {
     if (areaName === "session" && changes[STORAGE_KEY]) {
-      scanButton.click();
+      scanActiveTab();
     }
   });
 }
 
-scanButton.addEventListener("click", async () => {
-  scanButton.disabled = true;
+async function scanActiveTab() {
   list.replaceChildren();
   statusNode.textContent = "Scanning…";
   try {
@@ -627,16 +616,16 @@ scanButton.addEventListener("click", async () => {
     statusNode.textContent = "Scan unavailable on this page.";
     console.error("MediaGrab scan failed:", error.message);
   } finally {
-    scanButton.disabled = false;
+    // Refreshes are driven by observed browser requests.
   }
-});
+}
 
 loadRules().then((rules) => {
   activeRules = rules;
   renderRules(rules);
-  scanButton.click();
+  scanActiveTab();
 }).catch(() => {});
-showIgnored.addEventListener("change", () => scanButton.click());
+showIgnored.addEventListener("change", () => scanActiveTab());
 applyBrowserTheme().catch(() => {});
 refreshQueueStatus().catch(() => {});
 setInterval(() => { refreshQueueStatus().catch(() => {}); }, 5000);
