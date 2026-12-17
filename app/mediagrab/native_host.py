@@ -171,20 +171,21 @@ def handle_message(message: object, *, executable: str = "mediagrab") -> dict[st
         command = [executable, "--add-stream", json.dumps(payload, separators=(",", ":"), ensure_ascii=False)]
     else:
         command = [executable, argument, url]
-    if title is not None:
-        if (
-            not isinstance(title, str) or len(title) > 200
-            or any(ord(char) < 32 for char in title)
-            or "/" in title or "\\" in title
-        ):
-            raise ProtocolError("title must be a safe string of at most 200 characters")
-        if title.strip():
-            command.append(title.strip())
-    if output_format is not None:
-        if len(command) == 3:
-            command.append("")
-        command.append(output_format)
-    try:
+    if audio_url is None:
+        if title is not None:
+            if (
+                not isinstance(title, str) or len(title) > 200
+                or any(ord(char) < 32 for char in title)
+                or "/" in title or "\\" in title
+            ):
+                raise ProtocolError("title must be a safe string of at most 200 characters")
+            if title.strip():
+                command.append(title.strip())
+        if output_format is not None:
+            if len(command) == 3:
+                command.append("")
+            command.append(output_format)
+        try:
         result = subprocess.run(
             command,
             check=False,
