@@ -28,7 +28,7 @@ from mediagrab.downloader import (
     safe_output_filename,
 )
 from mediagrab.formatting import file_type_chip, file_type_label, format_eta, format_queue_summary, media_title_from_url
-from mediagrab.media_inspector import ManifestInspection, inspect_manifest, format_dash_representation_label
+from mediagrab.media_inspector import ManifestInspection, inspect_manifest, format_dash_representation_label, format_duration, format_size
 from mediagrab.metadata import extract_thumbnail, probe_media
 from mediagrab.capture import MediaKind, HLSVariant, classify_media
 from mediagrab.categories import CATEGORIES, categorize_url
@@ -2859,7 +2859,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         audio_dropdown: Adw.ComboRow | None = None
         subtitle_dropdown: Adw.ComboRow | None = None
         if audio_choices:
-            audio_labels = ["Use variant/default audio"] + [(item.name or item.language or "Audio track") + ((" · " + item.language) if item.language else "") + ((" · group " + item.group_id) if item.group_id else "") for item in audio_choices]
+            audio_labels = ["Use variant/default audio"] + [self._rendition_label(item, "Audio track") for item in audio_choices]
             audio_dropdown = Adw.ComboRow(
                 title="Alternate audio",
                 model=Gtk.StringList.new(audio_labels),
@@ -2867,7 +2867,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             set_accessible_label(audio_dropdown, "Alternate audio track")
             selection.add(audio_dropdown)
         if subtitle_choices:
-            subtitle_labels = ["No extra subtitles"] + [(item.name or item.language or "Subtitle track") + ((" · " + item.language) if item.language else "") + ((" · group " + item.group_id) if item.group_id else "") for item in subtitle_choices]
+            subtitle_labels = ["No extra subtitles"] + [self._rendition_label(item, "Subtitle track") for item in subtitle_choices]
             subtitle_dropdown = Adw.ComboRow(
                 title="Subtitles",
                 model=Gtk.StringList.new(subtitle_labels),
@@ -2967,8 +2967,28 @@ class MediaGrabWindow(Adw.ApplicationWindow):
     def _variant_label(variant: HLSVariant) -> str:
         resolution = str(variant.width) + "×" + str(variant.height) if variant.width and variant.height else "Unknown resolution"
         bitrate = " · " + str(round(variant.bandwidth / 1000)) + " kb/s" if variant.bandwidth else ""
+        duration = format_duration(variant.duration_seconds) if variant.duration_is_complete else None
+        duration_label = " · " + duration if duration else ""
+        size = format_size(variant.estimated_size_bytes)
+        size_label = " · ~" + size if size else ""
         codecs = " · " + variant.codecs if variant.codecs else ""
-        return resolution + bitrate + codecs
+        return resolution + bitrate + duration_label + size_label + codecs
+
+    @staticmethod
+    def _rendition_label(item: object, fallback: str) -> str:
+        name = getattr(item, "name", None)
+        language = getattr(item, "language", None)
+        label = name or language or fallback
+        if language and language.casefold() != label.casefold():
+            label += " · " + language
+        if getattr(item, "is_default", False):
+            label += " · Default"
+        if getattr(item, "forced", False):
+            label += " · Forced"
+        group_id = getattr(item, "group_id", None)
+        if group_id:
+            label += " · group " + group_id
+        return label
 
     def add_candidate_url(self, url: str, *, filename: str | None = None) -> bool:
         """Add a browser-detected URL to the review inbox without starting it."""
