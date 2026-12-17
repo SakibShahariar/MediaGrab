@@ -218,7 +218,7 @@ function resolutionLabel(height) {
 
 function displayTitle(url, kind, serverFilename = "") {
   if (typeof serverFilename === "string" && serverFilename.trim()) {
-    const safe = serverFilename.replace(/[\\x00-\\x1f\\x7f/\\\\]/g, "").trim().replace(/^\\.+|\\.+$/g, "").slice(0, 180);
+    const safe = serverFilename.replace(/[\x00-\x1f\x7f/\\]/g, "").trim().replace(/^\.+|\.+$/g, "").slice(0, 180);
     if (safe) return safe;
   }
   const base = candidateTitle(url, kind).replace(/\.[a-z0-9]+$/i, "");
