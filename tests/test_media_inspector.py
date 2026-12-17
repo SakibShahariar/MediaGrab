@@ -51,9 +51,9 @@ def manifest_server():
             elif self.path == "/live/index.m3u8":
                 body, content_type = b"#EXTM3U\n#EXTINF:6.0,\nseg.ts\n", "application/vnd.apple.mpegurl"
             elif self.path == "/nested":
-                body, content_type = b"#EXTM3U\\n#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360\\nchild/master.m3u8\\n", "application/vnd.apple.mpegurl"
+                body, content_type = b"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360\nchild/master.m3u8\n", "application/vnd.apple.mpegurl"
             elif self.path == "/child/master.m3u8":
-                body, content_type = b"#EXTM3U\\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\\"subs\\",NAME=\\"Bengali\\",LANGUAGE=\\"bn\\",URI=\\"bn/index.m3u8\\"\\n#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360\\n../low/index.m3u8\\n", "application/vnd.apple.mpegurl"
+                body, content_type = b'#EXTM3U\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="Bengali",LANGUAGE="bn",URI="bn/index.m3u8"\n#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360\n../low/index.m3u8\n', "application/vnd.apple.mpegurl"
             elif self.path.startswith("/hls"):
                 body, content_type = HLS, "application/vnd.apple.mpegurl"
             elif self.path == "/dash":
