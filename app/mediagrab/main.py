@@ -2828,7 +2828,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             subtitle=(
                 "Video downloads are saved as MP4. Audio-only downloads use M4A."
                 if has_video_stream else
-                "No video stream detected; the original audio or subtitle format is preserved."
+                "Subtitle-only HLS downloads are saved as VTT; no MP4 container is applied."
+                if result.has_subtitle_stream else
+                "No video stream detected; the original media format is preserved."
             ),
         ))
 
@@ -2903,7 +2905,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                             self.toast_overlay.add_toast(Adw.Toast.new("Those subtitles do not belong to the selected video variant."))
                             return
                         subtitle_url = selected_subtitle.url
-                output_format = "mp4" if has_video_stream else None
+                output_format = "mp4" if has_video_stream else "vtt" if result.has_subtitle_stream else None
                 audio_only = audio_only_row.get_active() and audio_url is not None
                 if self.add_download_url(
                     chosen_video, audio_url=audio_url, subtitle_url=subtitle_url,
