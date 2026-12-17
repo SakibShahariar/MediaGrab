@@ -673,7 +673,7 @@ def test_download_row_context_menu_uses_standard_keyboard_shortcuts() -> None:
 def test_browser_manifest_handoff_skips_review_row_and_opens_quality_selection() -> None:
     source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
     block = source[source.index("    def add_candidate_url("):source.index("    def _discover_plugin_candidates(")]
-    assert "media_kind = classify_media(url)" in block
+    assert "media_kind = media_kind or classify_media(url)" in block
     assert "self.inspect_media_url(url, filename=filename)" in block
     assert "audio_only=False" in block
     assert "audio_only=audio_only" not in block
