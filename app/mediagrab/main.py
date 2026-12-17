@@ -2962,9 +2962,10 @@ class MediaGrabWindow(Adw.ApplicationWindow):
     def _rendition_label(item: object, fallback: str) -> str:
         name = getattr(item, "name", None)
         language = getattr(item, "language", None)
-        label = name or language or fallback
-        if language and language.casefold() != label.casefold():
-            label += " · " + language
+        readable_language = format_language_name(language)
+        label = name or readable_language or fallback
+        if readable_language and readable_language.casefold() != label.casefold():
+            label += " · " + readable_language
         if getattr(item, "is_default", False):
             label += " · Default"
         if getattr(item, "forced", False):
