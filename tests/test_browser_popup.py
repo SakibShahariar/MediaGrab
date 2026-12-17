@@ -84,8 +84,10 @@ def test_popup_has_compact_layout_and_automatic_detection() -> None:
     assert "async function expandDashManifest(" in source
     assert "await expandHlsManifest(url, item)" in source
     assert 'kind: item.kind' in source
-    assert 'loadRules().then((rules) =>' in source
     assert "scanButton" not in source
+    assert "editButton" not in source
+    assert "Refresh detection" not in html
+    assert "capture-panel" not in html
     assert "--accent: AccentColor" in css
     assert "--accent-text: AccentColorText" in css
     assert "#d58caf" not in css
@@ -153,13 +155,7 @@ def test_popup_shows_rich_candidate_cards_and_queue_status() -> None:
         assert ".format-chip" in css
         assert "function formatChip(" in js
         assert "function cleanPageTitle(" in js
-        assert "editButton" in js
         assert "node.dataset.url = url" in js
-        assert 'id="rules-panel"' in html
-        assert "function ruleEffect" in js
-        assert "function saveRules" in js
-        assert 'id="show-ignored"' in html
-        assert "showIgnored.checked" in js
         assert 'node.dataset.format = outputFormat || ""' in js
         assert "format: extra.format" in js
         assert "cleanPageTitle(extra.title || pageMeta.title)" in js
