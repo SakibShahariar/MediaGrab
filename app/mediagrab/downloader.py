@@ -686,7 +686,7 @@ class DownloadTask:
         filename = filename_from_url(self.url)
         if self.filename:
             suffix = Path(filename).suffix
-            filename = self.filename + suffix if suffix and not self.filename.lower().endswith(suffix.lower()) else self.filename
+            filename = self.filename + suffix if suffix and not Path(self.filename).suffix else self.filename
         target = unique_output_path(self.destination, filename)
         partial = self.destination / f"{target.name}.part"
         self.partial_path = partial
