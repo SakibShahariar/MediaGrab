@@ -24,7 +24,7 @@ def test_popup_scan_is_user_triggered_and_redacts_secrets_in_display() -> None:
     source = (EXT / "chromium" / "popup.js").read_text(encoding="utf-8")
     assert 'scanButton.addEventListener("click"' in source
     assert "performance.getEntriesByType" in source
-    assert "display.textContent = parsed.host" in source
+    assert `display.textContent = parsed.host + " · " + sizeLabel;` in source
     assert "parsed.pathname" in source
     assert 'type = "add-candidate"' in source
     assert "MAX_CANDIDATES = 40" in source
@@ -87,7 +87,7 @@ def test_popup_has_compact_layout_and_automatic_detection() -> None:
     assert ".note" not in css
     assert "Review" in source
     assert "Added" in source
-    assert "display.textContent = parsed.host" in source
+    assert `display.textContent = parsed.host + " · " + sizeLabel;` in source
     assert "parsed.pathname" in source
 
 
@@ -174,7 +174,7 @@ def test_popup_cards_show_rich_metadata() -> None:
         for expression in (
             "function formatDuration(seconds)",
             "function resolutionLabel(height)",
-            "function displayTitle(url, kind)",
+            'function displayTitle(url, kind, serverFilename = "")',
             'duration.className = "duration"',
             'quality.className = "quality-chip"',
             'downloadGroup.className = "download-split"',
@@ -184,6 +184,21 @@ def test_popup_cards_show_rich_metadata() -> None:
             ".candidate .thumb .duration",
         ):
             assert expression in js or expression in css, (browser, expression)
+
+
+def test_popup_prefers_server_filename_and_shows_only_declared_full_file_size() -> None:
+    for browser in ("firefox", "chromium"):
+        js = (EXT / browser / "popup.js").read_text(encoding="utf-8")
+        background = (EXT / browser / "background.js").read_text(encoding="utf-8")
+        assert "displayTitle(url, kind, item.filename)" in js
+        assert "Number.isSafeInteger(item.size)" in js
+        assert '"Size unknown"' in js
+        assert "filename*=UTF-8" not in background  # parser handles both RFC 5987 and plain filename headers
+        assert 'get("content-disposition")' in background
+        assert 'get("content-length")' in background
+        assert 'get("content-range")' in background
+        assert 'metadata.size = null' in background
+        assert "item.filename" in js and "item.size" in js
 
 
 def test_popup_uses_clean_filename_titles() -> None:
