@@ -2848,9 +2848,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             row = DownloadRow(self, url, task, audio_url=audio_url, filename=f"{base_name} - {label}")
             row.finish("Detected")
             detail = label + ((" · " + metadata) if metadata else "")
-            kind = "video" if not audio_only and output_format == "mp4" else (
+            kind = "subtitles" if label.casefold().startswith("subtitles") or output_format == "vtt" else (
                 "audio" if audio_only or output_format == "m4a" else (
-                    "subtitles" if output_format == "vtt" else "file"
+                    "video" if output_format == "mp4" else "file"
                 )
             )
             row.set_detected_presentation(kind, detail)
