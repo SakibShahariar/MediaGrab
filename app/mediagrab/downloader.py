@@ -284,6 +284,38 @@ class DownloadTask:
                     raise DownloadError("Download cancelled")
         raise DownloadError("HTTP retry attempts exhausted")
 
+    def probe_size(self) -> int | None:
+        """Probe a direct resource's total size without downloading its body."""
+        for request in (
+            urllib.request.Request(
+                self.url,
+                headers={"User-Agent": self.user_agent, "Accept-Encoding": "identity"},
+                method="HEAD",
+            ),
+            urllib.request.Request(
+                self.url,
+                headers={"User-Agent": self.user_agent, "Accept-Encoding": "identity", "Range": "bytes=0-0"},
+            ),
+        ):
+            try:
+                with self._open(request) as response:
+                    if request.get_method() == "HEAD":
+                        value = response.headers.get("Content-Length", "")
+                        if value.isdigit():
+                            return int(value)
+                        continue
+                    if getattr(response, "status", 200) != 206:
+                        continue
+                    match = re.fullmatch(
+                        r"bytes\\s+0-0/(\\d+)",
+                        response.headers.get("Content-Range", ""),
+                    )
+                    if match:
+                        return int(match.group(1))
+            except (OSError, ValueError, urllib.error.URLError, http.client.HTTPException):
+                continue
+        return None
+
     def _probe_range_info(self) -> tuple[int, str | None, str | None] | None:
         """Return the size and representation validators for a ranged resource."""
         try:
