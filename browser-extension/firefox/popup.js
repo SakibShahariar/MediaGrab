@@ -306,9 +306,14 @@ async function estimateHlsPlaylist(url, bandwidth = 0) {
     if (segments.length && segments.length <= 64) {
       const sizes = await Promise.all(segments.map(async (segment) => {
         try {
-          const response = await fetch(segment, {method: "HEAD", credentials: "include", redirect: "follow"});
-          const raw = response.headers.get("Content-Length");
-          return response.ok && /^\d+$/.test(raw || "") ? Number(raw) : null;
+          let response = await fetch(segment, {method: "HEAD", credentials: "include", redirect: "follow"});
+          let raw = response.headers.get("Content-Length");
+          if (response.ok && /^\d+$/.test(raw || "")) return Number(raw);
+          response = await fetch(segment, {method: "GET", credentials: "include", redirect: "follow", headers: {Range: "bytes=0-0"}});
+          const range = response.headers.get("Content-Range") || "";
+          const match = response.status === 206 && range.match(/^bytes\s+0-0\/(\d+)$/i);
+          response.body?.cancel();
+          return match ? Number(match[1]) : null;
         } catch { return null; }
       }));
       if (sizes.every((value) => Number.isSafeInteger(value))) size = sizes.reduce((total, value) => total + value, 0);
