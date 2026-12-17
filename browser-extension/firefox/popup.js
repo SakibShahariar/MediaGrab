@@ -405,7 +405,7 @@ function addCandidate(url, item, tabId) {
   downloadGroup.className = "download-split";
   downloadGroup.append(
     isManifest
-      ? makeAction("add-candidate", "Inspect qualities", "Ready in app", "download")
+      ? makeAction("add-candidate", "Choose quality", "Opening MediaGrab", "download")
       : makeAction("add-url", "Download now", "Added", "download")
   );
   const chevron = document.createElement("button");
@@ -417,7 +417,7 @@ function addCandidate(url, item, tabId) {
   menu.className = "action-menu";
   menu.hidden = true;
   menu.append(
-    makeAction("add-candidate", "Review in app", "Added", "review")
+    makeAction("add-candidate", "Send to MediaGrab", "Added", "review")
   );
   const copyButton = document.createElement("button");
   copyButton.className = "icon copy";
