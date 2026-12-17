@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import argparse
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace as dataclass_replace
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from urllib.parse import urlparse
@@ -75,13 +75,95 @@ def inspect_manifest(url: str, *, timeout: float = DEFAULT_TIMEOUT) -> ManifestI
 
     kind = classify_media(final_url, content_type)
     if kind is MediaKind.HLS:
-        variants = tuple(parse_hls_master_playlist(final_url, text))
+        variants = parse_hls_master_playlist(final_url, text)
+        # Inspect a bounded number of variant playlists with a short per-request
+        # timeout. This runs in the UI's existing background inspection worker.
+        enriched = []
+        for variant in variants[:8]:
+            duration, complete = _inspect_hls_media_playlist(
+                variant.url, timeout=min(timeout, 3.0)
+            )
+            estimate = (
+                round(variant.bandwidth * duration / 8)
+                if variant.bandwidth and duration is not None and complete
+                else None
+            )
+            enriched.append(dataclass_replace(
+                variant,
+                duration_seconds=duration,
+                estimated_size_bytes=estimate,
+                duration_is_complete=complete,
+            ))
+        variants[:8] = enriched
         renditions = tuple(parse_hls_renditions(final_url, text))
-        return ManifestInspection(final_url, kind, content_type, variants, renditions)
+        return ManifestInspection(final_url, kind, content_type, tuple(variants), renditions)
     if kind is MediaKind.DASH:
         reps = tuple(parse_dash_representations(final_url, text))
         return ManifestInspection(final_url, kind, content_type, representations=reps)
     raise ValueError("URL did not return a recognizable HLS or DASH manifest")
+
+
+
+
+def _inspect_hls_media_playlist(url: str, *, timeout: float) -> tuple[float | None, bool]:
+    """Return declared VOD duration; live playlists expose only a moving window."""
+    parsed = urlparse(url)
+    if (parsed.scheme not in {"http", "https"} or not parsed.hostname
+            or parsed.username is not None or parsed.password is not None):
+        return None, False
+    request = Request(url, headers={"User-Agent": "MediaGrab/0.1", "Accept": "*/*"})
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            final = urlparse(response.geturl())
+            if (final.scheme not in {"http", "https"} or not final.hostname
+                    or final.username is not None or final.password is not None):
+                return None, False
+            body = response.read(MAX_MANIFEST_BYTES + 1)
+    except (HTTPError, URLError, TimeoutError, OSError, ValueError):
+        return None, False
+    if len(body) > MAX_MANIFEST_BYTES:
+        return None, False
+    try:
+        playlist = body.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return None, False
+    lines = [line.strip() for line in playlist.splitlines()]
+    if not lines or lines[0] != "#EXTM3U":
+        return None, False
+    durations: list[float] = []
+    for line in lines:
+        if line.startswith("#EXTINF:"):
+            raw = line.partition(":")[2].partition(",")[0]
+            try:
+                value = float(raw)
+            except ValueError:
+                continue
+            if value >= 0:
+                durations.append(value)
+    complete = "#EXT-X-ENDLIST" in lines
+    return (sum(durations), complete) if durations else (None, complete)
+
+
+def format_duration(seconds: float | None) -> str | None:
+    """Format a known duration as H:MM:SS or M:SS."""
+    if seconds is None or seconds < 0:
+        return None
+    total = round(seconds)
+    hours, remainder = divmod(total, 3600)
+    minutes, secs = divmod(remainder, 60)
+    return f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes}:{secs:02d}"
+
+
+def format_size(size_bytes: int | None) -> str | None:
+    """Format a byte count using binary units."""
+    if size_bytes is None or size_bytes < 0:
+        return None
+    value = float(size_bytes)
+    for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
+        if value < 1024 or unit == "TiB":
+            return f"{value:.1f} {unit}" if unit != "B" else f"{int(value)} B"
+        value /= 1024
+    return None
 
 
 def _safe_url_label(url: str) -> str:
