@@ -187,6 +187,14 @@ function readPageMeta(tabId) {
     {title: "", thumbnail: "", duration: 0, width: 0, height: 0});
 }
 
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes) || bytes < 0) return "Size unknown";
+  if (bytes === 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  const index = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  return (bytes / (1024 ** index)).toFixed(index === 0 ? 0 : 1) + " " + units[index];
+}
+
 function formatDuration(seconds) {
   if (!Number.isFinite(seconds) || seconds <= 0) return "";
   const total = Math.floor(seconds);
@@ -208,7 +216,11 @@ function resolutionLabel(height) {
   return `${height}p`;
 }
 
-function displayTitle(url, kind) {
+function displayTitle(url, kind, serverFilename = "") {
+  if (typeof serverFilename === "string" && serverFilename.trim()) {
+    const safe = serverFilename.replace(/[\\x00-\\x1f\\x7f/\\\\]/g, "").trim().replace(/^\\.+|\\.+$/g, "").slice(0, 180);
+    if (safe) return safe;
+  }
   const base = candidateTitle(url, kind).replace(/\.[a-z0-9]+$/i, "");
   const extension = kind.includes("HLS") ? "m3u8"
     : kind.includes("DASH") ? "mpd"
@@ -281,7 +293,7 @@ function addCandidate(url, item, tabId) {
     + (effect === "ignore" ? " ignored" : "");
   const parsed = new URL(url);
   const chipText = formatChip(url, item.kind);
-  let titleText = displayTitle(url, item.kind);
+  let titleText = displayTitle(url, item.kind, item.filename);
   let outputFormat = "mp4";
   let nameEntry = null;
 
@@ -327,7 +339,10 @@ function addCandidate(url, item, tabId) {
 
   const display = document.createElement("div");
   display.className = "url";
-  display.textContent = parsed.host;
+  const sizeLabel = Number.isSafeInteger(item.size) && item.size >= 0
+    ? formatBytes(item.size)
+    : "Size unknown";
+  display.textContent = parsed.host + " · " + sizeLabel;
 
   function makeAction(type, label, doneLabel, className) {
     const button = document.createElement("button");
@@ -502,7 +517,9 @@ scanButton.addEventListener("click", async () => {
     const found = new Map();
     for (const item of observed) {
       const kind = item.kind || classify(item.url);
-      if (kind) found.set(item.url, {kind, priority: priorityFor(kind), observed: true});
+      if (kind) found.set(item.url, {kind, priority: priorityFor(kind), observed: true,
+        filename: typeof item.filename === "string" ? item.filename : "",
+        size: Number.isSafeInteger(item.size) ? item.size : null});
     }
     for (const item of resources) {
       if (!item || typeof item.url !== "string") continue;
