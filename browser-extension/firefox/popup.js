@@ -58,7 +58,10 @@ function classify(url, hint = "", mime = "") {
   if (path.endsWith(".m3u8") || /mpegurl/.test(contentType)) return "HLS playlist";
   if (path.endsWith(".mpd") || contentType.includes("dash+xml")) return "DASH manifest";
   if (/\.(vtt|srt|ass|ssa|ttml|dfxp)$/.test(path) || contentType.includes("text/vtt")) return "Subtitle file";
-  if (/\.(mp4|m4v|mkv|webm|mov|ogv|avi|mpeg|mpg)$/.test(path) || contentType.startsWith("video/")) return "Video file";
+  if (/\.(mp4|m4v|mkv|webm|mov|ogv|avi|mpeg|mpg)$/.test(path) || contentType.startsWith("video/")) {
+    if (/(^|[._/-])(preview|trailer|teaser|sample|thumb)([._/-]|$)/i.test(path)) return "Preview clip";
+    return "Video file";
+  }
   if (/\.(mp3|m4a|aac|ogg|opus|wav|flac|weba)$/.test(path) || contentType.startsWith("audio/")) return "Audio file";
   if (/\.(ts|m4s|cmfv|cmfa|mp4v)$/.test(path)) return "Media segment";
   if (hint === "video") return "Video element source";
@@ -295,8 +298,10 @@ function addCandidate(url, item, tabId) {
   const parsed = new URL(url);
   const chipText = formatChip(url, item.kind);
   const isManifest = item.kind === "HLS playlist" || item.kind === "DASH manifest";
+  const isPreview = item.kind === "Preview clip";
   const isVideoCandidate = isManifest || item.kind.includes("Video") || item.kind.includes("Media segment");
   let titleText = displayTitle(url, item.kind, item.filename, item.language || "");
+  if (isPreview && !/preview|trailer|teaser|sample/i.test(titleText)) titleText = "Preview · " + titleText;
   let outputFormat = isVideoCandidate ? "mp4" : null;
   let nameEntry = null;
 
@@ -521,7 +526,8 @@ scanButton.addEventListener("click", async () => {
       const kind = item.kind || classify(item.url);
       if (kind) found.set(item.url, {kind, priority: priorityFor(kind), observed: true,
         filename: typeof item.filename === "string" ? item.filename : "",
-        size: Number.isSafeInteger(item.size) ? item.size : null});
+        size: Number.isSafeInteger(item.size) ? item.size : null,
+        language: typeof item.language === "string" ? item.language : null});
     }
     for (const item of resources) {
       if (!item || typeof item.url !== "string") continue;
