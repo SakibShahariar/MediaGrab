@@ -307,7 +307,7 @@ class DownloadTask:
                     if getattr(response, "status", 200) != 206:
                         continue
                     match = re.fullmatch(
-                        r"bytes\\s+0-0/(\\d+)",
+                        r"bytes\s+0-0/(\d+)",
                         response.headers.get("Content-Range", ""),
                     )
                     if match:
