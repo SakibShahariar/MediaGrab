@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace as dataclass_replace
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -35,6 +36,7 @@ class ManifestInspection:
     variants: tuple[HLSVariant, ...] = ()
     renditions: tuple[HLSRendition, ...] = ()
     representations: tuple[DASHRepresentation, ...] = ()
+    has_video_stream: bool | None = None
 
 
 def inspect_manifest(url: str, *, timeout: float = DEFAULT_TIMEOUT) -> ManifestInspection:
@@ -75,61 +77,61 @@ def inspect_manifest(url: str, *, timeout: float = DEFAULT_TIMEOUT) -> ManifestI
 
     kind = classify_media(final_url, content_type)
     if kind is MediaKind.HLS:
-        variants = parse_hls_master_playlist(final_url, text)
-        # Inspect a bounded number of variant playlists with a short per-request
-        # timeout. This runs in the UI's existing background inspection worker.
-        enriched = []
-        for variant in variants[:8]:
-            duration, complete = _inspect_hls_media_playlist(
-                variant.url, timeout=min(timeout, 3.0)
-            )
-            estimate = (
-                round(variant.bandwidth * duration / 8)
-                if variant.bandwidth and duration is not None and complete
-                else None
-            )
-            enriched.append(dataclass_replace(
-                variant,
-                duration_seconds=duration,
-                estimated_size_bytes=estimate,
-                duration_is_complete=complete,
-            ))
-        variants[:8] = enriched
+        variants = _expand_hls_variants(
+            final_url, parse_hls_master_playlist(final_url, text),
+            timeout=min(timeout, 2.0),
+        )
         renditions = tuple(parse_hls_renditions(final_url, text))
-        return ManifestInspection(final_url, kind, content_type, tuple(variants), renditions)
+        has_video = bool(variants) or _hls_media_playlist_has_video(text)
+        return ManifestInspection(
+            final_url, kind, content_type, tuple(variants), renditions,
+            has_video_stream=has_video,
+        )
     if kind is MediaKind.DASH:
         reps = tuple(parse_dash_representations(final_url, text))
-        return ManifestInspection(final_url, kind, content_type, representations=reps)
+        has_video = any(
+            item.mime_type and item.mime_type.lower().startswith("video/")
+            for item in reps
+        )
+        return ManifestInspection(
+            final_url, kind, content_type, representations=reps,
+            has_video_stream=has_video,
+        )
     raise ValueError("URL did not return a recognizable HLS or DASH manifest")
 
 
 
 
-def _inspect_hls_media_playlist(url: str, *, timeout: float) -> tuple[float | None, bool]:
-    """Return declared VOD duration; live playlists expose only a moving window."""
+def _fetch_hls_playlist(url: str, *, timeout: float) -> tuple[str, str] | None:
+    """Fetch one bounded HLS playlist, validating both its URL and redirect."""
     parsed = urlparse(url)
     if (parsed.scheme not in {"http", "https"} or not parsed.hostname
             or parsed.username is not None or parsed.password is not None):
-        return None, False
+        return None
     request = Request(url, headers={"User-Agent": "MediaGrab/0.1", "Accept": "*/*"})
     try:
         with urlopen(request, timeout=timeout) as response:
             final = urlparse(response.geturl())
             if (final.scheme not in {"http", "https"} or not final.hostname
                     or final.username is not None or final.password is not None):
-                return None, False
+                return None
             body = response.read(MAX_MANIFEST_BYTES + 1)
     except (HTTPError, URLError, TimeoutError, OSError, ValueError):
-        return None, False
+        return None
     if len(body) > MAX_MANIFEST_BYTES:
-        return None, False
+        return None
     try:
         playlist = body.decode("utf-8-sig")
     except UnicodeDecodeError:
-        return None, False
+        return None
     lines = [line.strip() for line in playlist.splitlines()]
     if not lines or lines[0] != "#EXTM3U":
-        return None, False
+        return None
+    return response.geturl(), playlist
+
+
+def _hls_duration(playlist: str) -> tuple[float | None, bool]:
+    lines = [line.strip() for line in playlist.splitlines()]
     durations: list[float] = []
     for line in lines:
         if line.startswith("#EXTINF:"):
@@ -141,11 +143,106 @@ def _inspect_hls_media_playlist(url: str, *, timeout: float) -> tuple[float | No
             if value >= 0:
                 durations.append(value)
     complete = "#EXT-X-ENDLIST" in lines
-    # A live playlist only lists its moving window, so the sum is not the
-    # total duration; report a duration only once the stream is complete.
     if not durations or not complete:
         return None, complete
     return sum(durations), True
+
+
+def _hls_media_playlist_has_video(playlist: str) -> bool:
+    """Recognize explicit video segment types without treating subtitle playlists as video."""
+    lines = [line.strip() for line in playlist.splitlines()]
+    if not lines or lines[0] != "#EXTM3U":
+        return False
+    media_extensions = (".ts", ".m4s", ".mp4", ".m4v", ".cmfv", ".mpg", ".mpeg")
+    for line in lines:
+        if not line or line.startswith("#"):
+            if line.startswith("#EXT-X-MAP:") and any(
+                extension in line.lower() for extension in media_extensions
+            ):
+                return True
+            continue
+        path = urlparse(line).path.lower()
+        if path.endswith(media_extensions):
+            return True
+    return False
+
+
+def _expand_hls_variants(
+    base_url: str,
+    variants: list[HLSVariant],
+    *,
+    timeout: float,
+    max_depth: int = 2,
+    max_variants: int = 32,
+) -> list[HLSVariant]:
+    """Expand nested HLS masters and enrich leaf variants with VOD metadata.
+
+    Work is bounded by depth, total playlist count, response size, and a small
+    worker pool so a large or slow manifest cannot stall the GTK thread.
+    """
+    pending: list[tuple[HLSVariant, int]] = [
+        (item, 0) for item in variants[:max_variants]
+    ]
+    output: list[HLSVariant] = []
+    seen = {base_url}
+    inspected = 0
+    while pending and inspected < max_variants:
+        batch = []
+        for variant, depth in pending:
+            if variant.url in seen or inspected + len(batch) >= max_variants:
+                continue
+            seen.add(variant.url)
+            batch.append((variant, depth))
+            if len(batch) >= 6:
+                break
+        pending = pending[len(batch):] if batch else []
+        if not batch:
+            break
+
+        def fetch(item: tuple[HLSVariant, int]):
+            variant, depth = item
+            return variant, depth, _fetch_hls_playlist(
+                variant.url, timeout=timeout
+            )
+
+        with ThreadPoolExecutor(max_workers=min(6, len(batch))) as pool:
+            fetched_items = list(pool.map(fetch, batch))
+        inspected += len(batch)
+        for variant, depth, fetched in fetched_items:
+            if fetched is None:
+                output.append(variant)
+                continue
+            final_url, playlist = fetched
+            nested = parse_hls_master_playlist(final_url, playlist)
+            if nested and depth < max_depth:
+                pending.extend((child, depth + 1) for child in nested)
+                continue
+            if nested:
+                output.append(variant)
+                continue
+            duration, complete = _hls_duration(playlist)
+            estimate = (
+                round(variant.bandwidth * duration / 8)
+                if variant.bandwidth and duration is not None and complete
+                else None
+            )
+            output.append(dataclass_replace(
+                variant,
+                duration_seconds=duration,
+                estimated_size_bytes=estimate,
+                duration_is_complete=complete,
+            ))
+    return output
+
+
+def _inspect_hls_media_playlist(url: str, *, timeout: float) -> tuple[float | None, bool]:
+    """Return declared VOD duration; live playlists expose only a moving window."""
+    fetched = _fetch_hls_playlist(url, timeout=timeout)
+    if fetched is None:
+        return None, False
+    _final_url, playlist = fetched
+    return _hls_duration(playlist)
+
 
 
 def format_duration(seconds: float | None) -> str | None:
