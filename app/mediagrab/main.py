@@ -30,7 +30,7 @@ from mediagrab.downloader import (
 from mediagrab.formatting import file_type_chip, file_type_label, format_eta, format_queue_summary, media_title_from_url
 from mediagrab.media_inspector import ManifestInspection, inspect_manifest, format_dash_representation_label, format_duration, format_size
 from mediagrab.metadata import extract_thumbnail, probe_media
-from mediagrab.capture import MediaKind, HLSVariant, classify_media
+from mediagrab.capture import MediaKind, HLSVariant, classify_media, format_language_name
 from mediagrab.categories import CATEGORIES, categorize_url
 from mediagrab.task_factory import create_download_task
 from mediagrab.queue_store import load_queue, save_queue
