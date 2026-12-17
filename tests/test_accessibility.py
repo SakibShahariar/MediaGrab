@@ -7,6 +7,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def test_main_search_is_compact_and_keyboard_accessible() -> None:
+    source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
+    assert 'self.search_button.set_icon_name("system-search-symbolic")' in source
+    assert "self.search_button.set_popover(self.search_popover)" in source
+    assert "self.search_popover.set_child(self.search_entry)" in source
+    assert "def _focus_search(self)" in source
+    assert "self.search_popover.popup()" in source
+    assert "self._focus_search()" in source
+    assert "self.search_entry.set_width_chars(22)" not in source
+
+
 def test_icon_only_actions_expose_accessible_names() -> None:
     source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
     assert "widget.update_property([Gtk.AccessibleProperty.LABEL], [label])" in source
