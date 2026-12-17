@@ -56,3 +56,18 @@ def test_firefox_background_uses_promise_based_browser_apis() -> None:
     assert "browser.runtime.sendNativeMessage(HOST_NAME" in script
     assert "removeAll(()" not in script
     assert "sendNativeMessage(HOST_NAME, {" in script
+
+
+def test_browser_extensions_ship_the_shared_app_icon() -> None:
+    chromium = json.loads((ROOT / "browser-extension/chromium/manifest.json").read_text())
+    firefox = json.loads((ROOT / "browser-extension/firefox/manifest.json").read_text())
+    expected = {
+        "16": "icons/mediagrab-16.png",
+        "32": "icons/mediagrab-32.png",
+        "48": "icons/mediagrab-48.png",
+    }
+    assert chromium["action"]["default_icon"] == expected
+    assert firefox["browser_action"]["default_icon"] == expected
+    for icon in expected.values():
+        assert (ROOT / "browser-extension/chromium" / icon).is_file()
+        assert (ROOT / "browser-extension/firefox" / icon).is_file()
