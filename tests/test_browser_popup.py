@@ -158,7 +158,7 @@ def test_popup_shows_rich_candidate_cards_and_queue_status() -> None:
         assert "node.dataset.url = url" in js
         assert 'node.dataset.format = outputFormat || ""' in js
         assert "format: extra.format" in js
-        assert "cleanPageTitle(extra.title || pageMeta.title)" in js
+        assert "const pageTitle = cleanPageTitle(pageMeta.title);" in js
         assert "function languageLabel(" in js
         assert "function readPageMeta(" in js
         assert 'type: "get-status"' in js
