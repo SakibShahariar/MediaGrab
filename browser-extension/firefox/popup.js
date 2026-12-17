@@ -351,8 +351,11 @@ async function expandHlsManifest(url, sourceItem, depth = 0) {
     } catch {}
     if (nested && nested.length) { output.push(...nested.slice(0, 32 - output.length)); continue; }
     const details = await estimateHlsPlaylist(variant.url, variant.bandwidth);
+    const duration = details.duration || pageMeta.duration || null;
+    const size = details.size !== null ? details.size :
+      (duration && variant.bandwidth ? Math.round(duration * variant.bandwidth / 8) : null);
     output.push({url: variant.url, kind: "Video file", priority: 2, observed: sourceItem.observed,
-      filename: "", size: details.size, estimatedSize: details.estimated, duration: details.duration,
+      filename: "", size, estimatedSize: details.estimated || (details.size === null && size !== null), duration,
       height: variant.height, format: "mp4", label: variant.height ? variant.height + "p" : "Video"});
   }
   if (!variants.length) {
