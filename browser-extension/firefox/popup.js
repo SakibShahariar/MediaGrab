@@ -35,7 +35,6 @@ async function saveRules(rules) {
 }
 
 const scanButton = document.getElementById("scan");
-const downloadAllButton = document.getElementById("download-all");
 const rulesInput = document.getElementById("rule-pattern");
 const rulesList = document.getElementById("rules-list");
 const showIgnored = document.getElementById("show-ignored");
@@ -278,15 +277,9 @@ async function removeObservedCandidate(tabId, url) {
 
 function applyCandidateFilter() {
   const query = filterInput.value.trim().toLowerCase();
-  let visibleCount = 0;
   for (const node of list.children) {
     node.hidden = Boolean(query) && !node.dataset.search.includes(query);
-    if (!node.hidden) visibleCount += 1;
   }
-  downloadAllButton.hidden = visibleCount === 0;
-  downloadAllButton.textContent = visibleCount > 1
-    ? `Send ${visibleCount} to MediaGrab`
-    : "Send to MediaGrab";
 }
 
 filterInput.addEventListener("input", applyCandidateFilter);
@@ -515,7 +508,6 @@ if (api.storage && api.storage.onChanged) {
 scanButton.addEventListener("click", async () => {
   scanButton.disabled = true;
   list.replaceChildren();
-  downloadAllButton.hidden = true;
   statusNode.textContent = "Scanning…";
   try {
     const [tab] = await api.tabs.query({active: true, currentWindow: true});
@@ -561,28 +553,3 @@ showIgnored.addEventListener("change", () => scanButton.click());
 applyBrowserTheme().catch(() => {});
 refreshQueueStatus().catch(() => {});
 setInterval(() => { refreshQueueStatus().catch(() => {}); }, 5000);
-
-downloadAllButton.addEventListener("click", async () => {
-  const cards = [...list.children].filter((node) => !node.hidden);
-  if (!cards.length) {
-    statusNode.textContent = "Nothing to download on this tab.";
-    return;
-  }
-  downloadAllButton.disabled = true;
-  const batch = `batch-${Date.now()}`;
-  const items = cards.map((node) => ({
-    url: node.dataset.url,
-    title: node.dataset.title,
-    format: node.dataset.format
-  }));
-  try {
-    const response = await sendNativeMessage({version: 1, type: "add-batch", batch, items});
-    statusNode.textContent = response && response.ok
-      ? `Sent ${items.length} to MediaGrab as one batch`
-      : "Batch handoff failed. Is MediaGrab running?";
-  } catch (error) {
-    statusNode.textContent = "Batch handoff failed. Is MediaGrab running?";
-    console.error("MediaGrab batch handoff failed:", error.message);
-  }
-  downloadAllButton.disabled = false;
-});
