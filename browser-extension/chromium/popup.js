@@ -415,31 +415,7 @@ function addCandidate(url, item, tabId) {
     detected.textContent = "Detected in MediaGrab";
     downloadGroup.append(detected);
   }
-  const chevron = document.createElement("button");
-  chevron.className = "icon chevron";
-  chevron.textContent = "⌄";
-  chevron.title = "More actions";
-  chevron.setAttribute("aria-label", "More actions");
-  const menu = document.createElement("div");
-  menu.className = "action-menu";
-  menu.hidden = true;
-  if (!isManifest) menu.append(makeAction("add-candidate", "Send to MediaGrab", "Added", "review"));
-  const copyButton = document.createElement("button");
-  copyButton.className = "icon copy";
-  copyButton.textContent = "Copy link";
-  copyButton.title = "Copy media link";
-  copyButton.addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-      copyButton.textContent = "Copied";
-    } catch (error) {
-      copyButton.textContent = "Failed";
-    }
-  });
-  menu.append(copyButton);
-  chevron.addEventListener("click", () => { menu.hidden = !menu.hidden; });
-  downloadGroup.append(chevron);
-  actions.append(editButton, downloadGroup, menu);
+  actions.append(editButton, downloadGroup);
 
   body.append(title, meta, display, actions);
   node.append(thumb, body);
