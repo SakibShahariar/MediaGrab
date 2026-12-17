@@ -74,7 +74,8 @@ function responseMetadata(details) {
     rawLength = range ? range[1] : "";
   }
   const size = /^\d+$/.test(rawLength) ? Number(rawLength) : null;
-  return {filename: filename || null, size: Number.isSafeInteger(size) && size >= 0 ? size : null};
+  const language = get("content-language").split(",")[0].trim().toLowerCase() || null;
+  return {filename: filename || null, size: Number.isSafeInteger(size) && size >= 0 ? size : null, language};
 }
 
 function classifyResponse(details) {
@@ -86,7 +87,10 @@ function classifyResponse(details) {
   if (path.endsWith(".m3u8") || /mpegurl/.test(mime)) return "HLS playlist";
   if (path.endsWith(".mpd") || mime.includes("dash+xml")) return "DASH manifest";
   if (/\.(vtt|srt|ass|ssa|ttml|dfxp)$/.test(path) || mime.includes("text/vtt")) return "Subtitle resource";
-  if (/\.(mp4|m4v|mkv|webm|mov|ogv|avi|mpeg|mpg)$/.test(path) || mime.startsWith("video/")) return "Video resource";
+  if (/\.(mp4|m4v|mkv|webm|mov|ogv|avi|mpeg|mpg)$/.test(path) || mime.startsWith("video/")) {
+    if (/(^|[._/-])(preview|trailer|teaser|sample|thumb)([._/-]|$)/i.test(path)) return "Preview clip";
+    return "Video resource";
+  }
   if (/\.(mp3|m4a|aac|ogg|opus|wav|flac|weba)$/.test(path) || mime.startsWith("audio/")) return "Audio resource";
   if (/\.(ts|m4s|cmfv|cmfa|mp4v)$/.test(path)) return "Media segment";
   if (details.type === "media") return "Media response";
@@ -183,11 +187,21 @@ function rememberCandidate(details) {
     if (existing) {
       existing.kind = kind;
       if (metadata.filename) existing.filename = metadata.filename;
+      if (metadata.language) existing.language = metadata.language;
+      if (typeof details.requestId === "string") existing.requestId = details.requestId;
+      if (Number.isInteger(details.frameId)) existing.frameId = details.frameId;
+      if (typeof details.initiator === "string") existing.initiator = details.initiator;
       if (metadata.size !== null) existing.size = metadata.size;
       existing.lastSeenAt = now;
       return current;
     }
-    current.push({url: details.url, kind, ...metadata, tabId: details.tabId, firstSeenAt: now, lastSeenAt: now});
+    current.push({
+      url: details.url, kind, ...metadata, tabId: details.tabId,
+      requestId: typeof details.requestId === "string" ? details.requestId : null,
+      frameId: Number.isInteger(details.frameId) ? details.frameId : null,
+      initiator: typeof details.initiator === "string" ? details.initiator : null,
+      firstSeenAt: now, lastSeenAt: now
+    });
     return current;
   });
   if (metadata.size === null && (
