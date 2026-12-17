@@ -2872,6 +2872,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 present(original_url, label="Stream")
 
         if detected:
+            # Replace the opaque manifest candidate with its concrete stream rows.
+            self.dismiss_candidate_by_url(original_url)
             self._update_count()
             self._persist_queue()
             self.toast_overlay.add_toast(Adw.Toast.new(
