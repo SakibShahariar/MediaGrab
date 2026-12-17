@@ -203,6 +203,20 @@ def test_popup_prefers_server_filename_and_shows_only_declared_full_file_size() 
         assert "item.estimatedSize ? \"~\" : \"\"" in js
 
 
+def test_popup_hands_off_server_or_generated_download_filename() -> None:
+    for browser in ("firefox", "chromium"):
+        js = (EXT / browser / "popup.js").read_text(encoding="utf-8")
+        assert "function safeFilenamePart(value)" in js
+        assert "function downloadFilename(url, item, titleText, outputFormat)" in js
+        assert 'const filename = downloadFilename(url, item, titleText, outputFormat);' in js
+        assert 'sendNative(url, type, {filename, format: outputFormat' in js
+        assert 'title: safeFilenamePart(extra.filename || extra.title || pageMeta.title)' in js
+        assert 'const leaf = serverName.replace(/\\\\/g, "/").split("/").pop();' in js
+        assert 'descriptor = resolutionLabel(item.height);' in js
+        assert 'descriptor = "Audio " + safeFilenamePart(languageLabel' in js
+        assert 'descriptor = safeFilenamePart(languageLabel' in js
+
+
 def test_popup_uses_clean_filename_titles() -> None:
     js = (EXT / "chromium" / "popup.js").read_text(encoding="utf-8")
     source = js[js.index("function displayTitle("):]
