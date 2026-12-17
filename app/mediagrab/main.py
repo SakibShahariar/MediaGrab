@@ -252,6 +252,7 @@ class DownloadRow(Adw.ActionRow):
         self.delete_after_cancel = False
         self.is_active = False
         self.speed_bps = 0.0
+        self.average_speed_bps = 0.0
         self._source_url = redact_url(url)
         self._search_text = f"{title} {url}".casefold()
         self.set_activatable(True)
@@ -537,7 +538,17 @@ class DownloadRow(Adw.ActionRow):
         self.window._update_summary()
         self._progress_text = f"{self.file_type} · {size_text}"
         self.elapsed_seconds = self._elapsed_now()
-        self.set_subtitle(f"{self._progress_text} · Elapsed {format_elapsed(self.elapsed_seconds)}")
+        self.average_speed_bps = (
+            self.transferred_bytes / self.elapsed_seconds
+            if self.elapsed_seconds > 0 and self.transferred_bytes > 0 else 0.0
+        )
+        average_text = (
+            f"Avg {format_bytes(self.average_speed_bps)}"
+            if self.average_speed_bps > 0 else "Avg —"
+        )
+        self.set_subtitle(
+            f"{self._progress_text} · {average_text} · Elapsed {format_elapsed(self.elapsed_seconds)}"
+        )
 
     def finish(self, state: str, message: str | None = None) -> None:
         self.stop_timing()
@@ -571,7 +582,18 @@ class DownloadRow(Adw.ActionRow):
                 except OSError:
                     actual_size = None
             size_text = format_size(actual_size) if actual_size is not None else "Size unavailable"
-            self.set_subtitle(f"{self.file_type} · {size_text} · Completed in {format_elapsed(self.elapsed_seconds)}")
+            measured_bytes = actual_size if actual_size is not None else self.transferred_bytes
+            self.average_speed_bps = (
+                measured_bytes / self.elapsed_seconds
+                if self.elapsed_seconds > 0 and measured_bytes > 0 else 0.0
+            )
+            average_text = (
+                f"Average {format_bytes(self.average_speed_bps)}"
+                if self.average_speed_bps > 0 else "Average speed unavailable"
+            )
+            self.set_subtitle(
+                f"{self.file_type} · {size_text} · {average_text} · Completed in {format_elapsed(self.elapsed_seconds)}"
+            )
 
 
 class MediaGrabWindow(Adw.ApplicationWindow):
