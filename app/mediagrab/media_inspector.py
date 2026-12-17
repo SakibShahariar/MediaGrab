@@ -202,7 +202,9 @@ def _hls_segment_size(url: str, *, timeout: float) -> int | None:
                     return None
                 if method == "HEAD":
                     raw = response.headers.get("Content-Length", "")
-                    return int(raw) if raw.isdigit() else None
+                    if raw.isdigit():
+                        return int(raw)
+                    continue
                 if getattr(response, "status", 200) != 206:
                     return None
                 value = response.headers.get("Content-Range", "")
