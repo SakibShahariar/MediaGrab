@@ -51,6 +51,7 @@ class DASHRepresentation:
     minimum_update_period: str | None = None
     suggested_presentation_delay: str | None = None
     stream_index: int | None = None
+    language: str | None = None
 
 
 @dataclass(frozen=True)
@@ -206,9 +207,33 @@ def parse_dash_representations(
                         minimum_update_period=minimum_update_period,
                         suggested_presentation_delay=suggested_presentation_delay,
                         stream_index=len(result) if single_period else None,
+                        language=(
+                            adaptation.attrib.get("lang")
+                            or adaptation.attrib.get("{http://www.w3.org/XML/1998/namespace}lang")
+                        ),
                     )
                 )
     return result
+
+
+
+def format_language_name(language: str | None) -> str | None:
+    """Return a readable language label while preserving the source tag."""
+    if not language:
+        return None
+    tag = language.strip().replace("_", "-")
+    if not tag:
+        return None
+    code = tag.split("-", 1)[0].lower()
+    names = {
+        "ar": "Arabic", "bn": "Bengali", "de": "German", "en": "English",
+        "es": "Spanish", "fa": "Persian", "fr": "French", "hi": "Hindi",
+        "id": "Indonesian", "it": "Italian", "ja": "Japanese", "ko": "Korean",
+        "ms": "Malay", "pt": "Portuguese", "ru": "Russian", "th": "Thai",
+        "tr": "Turkish", "ur": "Urdu", "vi": "Vietnamese", "zh": "Chinese",
+    }
+    name = names.get(code)
+    return f"{name} ({tag})" if name else tag
 
 
 def _parse_attribute_list(value: str) -> dict[str, str]:
