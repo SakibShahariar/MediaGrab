@@ -3071,10 +3071,16 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             return False
 
         original_name = filename_from_url(url)
+        requested_name = getattr(task, "filename", None) or original_name
         if isinstance(task, MediaStreamTask):
-            filename = f"{Path(original_name).stem or 'media'}.{'m4a' if audio_only else task.output_format}"
+            filename = f"{Path(requested_name).stem or 'media'}.{'m4a' if audio_only else task.output_format}"
         else:
-            filename = original_name
+            suffix = Path(original_name).suffix
+            filename = (
+                requested_name + suffix
+                if suffix and not requested_name.lower().endswith(suffix.lower())
+                else requested_name
+            )
         # Resolve the actual output path before consulting history. If the
         # destination already exists, that concrete file is sufficient to
         # prompt; history cannot add useful information about this same target.
@@ -3083,16 +3089,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             planned_extension = "m4a" if audio_only else task.output_format
             planned_target = Path(task.destination) / f"{planned_stem}.{planned_extension}"
         else:
-            planned_name = filename_from_url(url)
-            task_filename = getattr(task, "filename", None)
-            if task_filename:
-                suffix = Path(planned_name).suffix
-                planned_name = (
-                    task_filename + suffix
-                    if suffix and not task_filename.lower().endswith(suffix.lower())
-                    else task_filename
-                )
-            planned_target = Path(task.destination) / planned_name
+            planned_target = Path(task.destination) / filename
         if planned_target.is_file() and not planned_target.is_symlink():
             duplicates = [{
                 "destination": str(planned_target.parent),
