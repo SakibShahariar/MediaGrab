@@ -3509,7 +3509,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         if row in self._pending_downloads or row in self._active_downloads:
             return
         try:
-            task = create_download_task(row.url, row.destination_override or self.download_directory, audio_url=row.audio_url, subtitle_url=row.subtitle_url, expected_checksum=row.expected_checksum, output_format=row.output_format or "mkv", dash_video_stream_index=row.dash_video_stream_index, connections=_connections_per_download(), proxy_url=_proxy_url(), filename=row.filename, resume_urls=tuple(row.resume_urls), max_bytes_per_second=_effective_rate_limit(row.speed_limit_kbps))
+            task = create_download_task(row.url, row.destination_override or self.download_directory, audio_url=row.audio_url, subtitle_url=row.subtitle_url, expected_checksum=row.expected_checksum, output_format=row.output_format or "mp4", dash_video_stream_index=row.dash_video_stream_index, connections=_connections_per_download(), proxy_url=_proxy_url(), filename=row.filename, resume_urls=tuple(row.resume_urls), max_bytes_per_second=_effective_rate_limit(row.speed_limit_kbps))
         except ValueError as exc:
             self.toast_overlay.add_toast(Adw.Toast.new(str(exc)))
             return
@@ -3828,7 +3828,7 @@ class MediaGrabApplication(Adw.Application):
             accepted = (
                 window.add_candidate_url(argument, filename=title)
                 if action == "add-candidate"
-                else window.add_download_url(argument, filename=title, output_format=output_format or "mkv")
+                else window.add_download_url(argument, filename=title, output_format=output_format or "mp4")
             )
             if not accepted:
                 raise ValueError("The URL was rejected or is already queued.")
