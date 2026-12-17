@@ -567,7 +567,8 @@ def test_add_url_dialog_uses_adwaita_rows_and_usable_size() -> None:
 def test_existing_destination_can_be_safely_overwritten() -> None:
     from pathlib import Path
     source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
-    assert "planned_target = Path(task.destination) / planned_name" in source
+    assert 'planned_target = Path(task.destination) / f"{planned_stem}.{planned_extension}"' in source
+    assert "planned_target = Path(task.destination) / filename" in source
     assert "planned_target.is_file() and not planned_target.is_symlink()" in source
     assert 'responses.append(("replace", "Overwrite existing", "destructive"))' in source
     assert "capture_replace_signature(replacement_target)" in source

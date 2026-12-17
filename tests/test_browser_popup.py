@@ -71,7 +71,7 @@ def test_popup_has_compact_layout_and_automatic_detection() -> None:
     assert "api.permissions.request" not in source
     assert "api.permissions.remove" not in source
     assert "api.storage.session.get" in source
-    assert "Detecting media as you browse." in html
+    assert "Media responses are detected as you browse." in html
     assert "getObservedCandidates(tab.id)" in source
     assert "applyBrowserTheme()" in source
     assert 'makeAction("add-url", "Download now", "Added", "download")' in source
@@ -190,7 +190,7 @@ def test_popup_prefers_server_filename_and_shows_only_declared_full_file_size() 
     for browser in ("firefox", "chromium"):
         js = (EXT / browser / "popup.js").read_text(encoding="utf-8")
         background = (EXT / browser / "background.js").read_text(encoding="utf-8")
-        assert "displayTitle(url, kind, item.filename)" in js
+        assert "displayTitle(url, item.kind, item.filename)" in js
         assert "Number.isSafeInteger(item.size)" in js
         assert '"Size unknown"' in js
         assert "filename*=UTF-8" not in background  # parser handles both RFC 5987 and plain filename headers
