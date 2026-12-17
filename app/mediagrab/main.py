@@ -538,17 +538,9 @@ class DownloadRow(Adw.ActionRow):
         self.window._update_summary()
         self._progress_text = f"{self.file_type} · {size_text}"
         self.elapsed_seconds = self._elapsed_now()
-        self.average_speed_bps = (
-            self.transferred_bytes / self.elapsed_seconds
-            if self.elapsed_seconds > 0 and self.transferred_bytes > 0 else 0.0
-        )
-        average_text = (
-            f"Avg {format_bytes(self.average_speed_bps)}"
-            if self.average_speed_bps > 0 else "Avg —"
-        )
-        self.set_subtitle(
-            f"{self._progress_text} · {average_text} · Elapsed {format_elapsed(self.elapsed_seconds)}"
-        )
+        # During an active transfer, show live speed in the status column only.
+        # Average speed is calculated and displayed after completion.
+        self.set_subtitle(self._progress_text)
 
     def finish(self, state: str, message: str | None = None) -> None:
         self.stop_timing()
