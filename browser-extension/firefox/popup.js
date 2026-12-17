@@ -496,6 +496,14 @@ document.getElementById("add-rule").addEventListener("click", async () => {
   scanButton.click();
 });
 
+if (api.storage && api.storage.onChanged) {
+  api.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName === "session" && changes[STORAGE_KEY]) {
+      scanButton.click();
+    }
+  });
+}
+
 scanButton.addEventListener("click", async () => {
   scanButton.disabled = true;
   list.replaceChildren();
