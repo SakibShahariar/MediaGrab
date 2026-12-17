@@ -406,7 +406,7 @@ function addCandidate(url, item, tabId) {
   downloadGroup.className = "download-split";
   downloadGroup.append(
     isManifest
-      ? makeAction("add-candidate", "Choose quality", "Opening MediaGrab", "download")
+      ? makeAction("add-candidate", "View stream options", "Opening MediaGrab", "download")
       : makeAction("add-url", "Download now", "Added", "download")
   );
   const chevron = document.createElement("button");
