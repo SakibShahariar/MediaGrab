@@ -145,15 +145,17 @@ function cleanPageTitle(value) {
     .trim();
 }
 
-function candidateTitle(url, kind) {
+function candidateTitle(url, kind, language = "") {
   const pageTitle = cleanPageTitle(pageMeta.title);
-  if (pageTitle) return pageTitle;
   const parsed = new URL(url);
   const leaf = decodeURIComponent(parsed.pathname.split("/").filter(Boolean).pop() || parsed.host);
-  if (/\.[a-z]{2,3}\.(?:srt|vtt|ass|ssa)$/i.test(leaf)) {
-    const language = leaf.match(/\.([a-z]{2,3})\.[^.]+$/i)[1];
-    return languageLabel(language) + " subtitles";
+  if (kind.includes("Subtitle")) {
+    const match = leaf.match(/\.([a-z]{2,3})(?:[-_][a-z0-9]+)?\.(?:srt|vtt|ass|ssa)$/i);
+    const code = language || (match && match[1]) || "";
+    const label = code ? languageLabel(code) + " subtitles" : "Subtitles";
+    return pageTitle ? label + " · " + pageTitle : label;
   }
+  if (pageTitle) return pageTitle;
   const stem = leaf
     .replace(/\.[a-z0-9]+$/i, "")
     .replace(/\.v\d+(?:_index\d*)?/i, "")
@@ -163,7 +165,6 @@ function candidateTitle(url, kind) {
   if (stem && stem.length < 80 && !/^[0-9a-f]{16,}$/i.test(stem)) return stem;
   if (kind.includes("HLS")) return "HLS stream";
   if (kind.includes("DASH")) return "DASH stream";
-  if (kind.includes("Subtitle")) return "Subtitles";
   return parsed.host;
 }
 
@@ -216,12 +217,12 @@ function resolutionLabel(height) {
   return `${height}p`;
 }
 
-function displayTitle(url, kind, serverFilename = "") {
+function displayTitle(url, kind, serverFilename = "", language = "") {
   if (typeof serverFilename === "string" && serverFilename.trim()) {
     const safe = serverFilename.replace(/[\x00-\x1f\x7f/\\]/g, "").trim().replace(/^\.+|\.+$/g, "").slice(0, 180);
     if (safe) return safe;
   }
-  const base = candidateTitle(url, kind).replace(/\.[a-z0-9]+$/i, "");
+  const base = candidateTitle(url, kind, language).replace(/\.[a-z0-9]+$/i, "");
   const extension = kind.includes("HLS") ? "m3u8"
     : kind.includes("DASH") ? "mpd"
     : kind.includes("Subtitle") ? "srt"
@@ -244,7 +245,7 @@ function scanTab(tabId) {
         }
         if (hint === "video" && element.poster) candidates.push({url: element.poster, hint: ""});
         for (const track of element.querySelectorAll("track[src]")) {
-          candidates.push({url: track.src, hint: "subtitle"});
+          candidates.push({url: track.src, hint: "subtitle", language: track.srclang || track.label || ""});
         }
       }
       for (const link of document.querySelectorAll("a[href]")) candidates.push({url: link.href, hint: ""});
@@ -293,8 +294,10 @@ function addCandidate(url, item, tabId) {
     + (effect === "ignore" ? " ignored" : "");
   const parsed = new URL(url);
   const chipText = formatChip(url, item.kind);
-  let titleText = displayTitle(url, item.kind, item.filename);
-  let outputFormat = "mp4";
+  const isManifest = item.kind === "HLS playlist" || item.kind === "DASH manifest";
+  const isVideoCandidate = isManifest || item.kind.includes("Video") || item.kind.includes("Media segment");
+  let titleText = displayTitle(url, item.kind, item.filename, item.language || "");
+  let outputFormat = isVideoCandidate ? "mp4" : null;
   let nameEntry = null;
 
   const thumb = document.createElement("div");
@@ -329,7 +332,7 @@ function addCandidate(url, item, tabId) {
   chip.className = "format-chip";
   chip.textContent = chipText;
   meta.append(chip);
-  const qualityText = resolutionLabel(pageMeta.height);
+  const qualityText = isVideoCandidate ? resolutionLabel(pageMeta.height) : "";
   if (qualityText) {
     const quality = document.createElement("span");
     quality.className = "quality-chip";
@@ -389,23 +392,14 @@ function addCandidate(url, item, tabId) {
     nameEntry.focus();
   });
 
-  const formatButton = document.createElement("button");
-  formatButton.className = "icon format-toggle";
-  formatButton.textContent = outputFormat.toUpperCase();
-  formatButton.title = "Output container";
-  formatButton.setAttribute("aria-label", "Output container");
-  formatButton.addEventListener("click", () => {
-    outputFormat = outputFormat === "mp4" ? "mkv" : "mp4";
-    formatButton.textContent = outputFormat.toUpperCase();
-    node.dataset.format = outputFormat;
-  });
-
   const actions = document.createElement("div");
   actions.className = "actions";
   const downloadGroup = document.createElement("div");
   downloadGroup.className = "download-split";
   downloadGroup.append(
-    makeAction("add-url", "Download now", "Added", "download")
+    isManifest
+      ? makeAction("add-candidate", "Inspect qualities", "Ready in app", "download")
+      : makeAction("add-url", "Download now", "Added", "download")
   );
   const chevron = document.createElement("button");
   chevron.className = "icon chevron";
@@ -433,13 +427,13 @@ function addCandidate(url, item, tabId) {
   menu.append(copyButton);
   chevron.addEventListener("click", () => { menu.hidden = !menu.hidden; });
   downloadGroup.append(chevron);
-  actions.append(editButton, formatButton, downloadGroup, menu);
+  actions.append(editButton, downloadGroup, menu);
 
   body.append(title, meta, display, actions);
   node.append(thumb, body);
   node.dataset.url = url;
   node.dataset.title = titleText;
-  node.dataset.format = outputFormat;
+  node.dataset.format = outputFormat || "";
   node.dataset.search = (title.textContent + " " + item.kind + " " + parsed.host + " " + parsed.pathname).toLowerCase();
   list.append(node);
   applyCandidateFilter();
