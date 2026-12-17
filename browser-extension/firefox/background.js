@@ -61,7 +61,7 @@ function responseMetadata(details) {
   };
   const disposition = get("content-disposition");
   let filename = "";
-  const encoded = disposition.match(/filename\*\s*=\s*(?:UTF-8'')?([^;]+)/i);
+  const encoded = disposition.match(/filename\*\s*=\s*(?:UTF-8'[^']*')?([^;]+)/i);
   const plain = disposition.match(/filename\s*=\s*(?:"([^"]*)"|([^;]*))/i);
   try {
     if (encoded) filename = decodeURIComponent(encoded[1].trim().replace(/^"|"$/g, ""));
