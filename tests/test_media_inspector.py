@@ -29,7 +29,13 @@ DASH = b"""<MPD><Period><AdaptationSet mimeType="video/mp4" codecs="avc1">
 def manifest_server():
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
-            if self.path.startswith("/hls"):
+            if self.path == "/low/index.m3u8":
+                body, content_type = b"#EXTM3U\n#EXTINF:60.0,\nseg1.ts\n#EXTINF:30.0,\nseg2.ts\n#EXT-X-ENDLIST\n", "application/vnd.apple.mpegurl"
+            elif self.path == "/high/index.m3u8":
+                body, content_type = b"#EXTM3U\n#EXTINF:90.0,\nseg.ts\n#EXT-X-ENDLIST\n", "application/vnd.apple.mpegurl"
+            elif self.path == "/live/index.m3u8":
+                body, content_type = b"#EXTM3U\n#EXTINF:6.0,\nseg.ts\n", "application/vnd.apple.mpegurl"
+            elif self.path.startswith("/hls"):
                 body, content_type = HLS, "application/vnd.apple.mpegurl"
             elif self.path == "/dash":
                 body, content_type = DASH, "application/dash+xml"
@@ -69,10 +75,14 @@ def test_inspects_hls_variants_and_alternate_tracks(manifest_server):
     assert len(result.variants) == 2
     assert result.variants[0].height == 360
     assert result.variants[1].height == 1080
+    assert result.variants[0].duration_seconds == 90.0
+    assert result.variants[0].duration_is_complete is True
+    assert result.variants[0].estimated_size_bytes == 9_000_000
     assert [track.kind for track in result.renditions] == ["audio", "subtitles"]
     rendered = format_inspection(result)
     assert "1920x1080" in rendered
     assert "English CC" in rendered
+    assert "language en" in rendered
     assert "token=secret" not in rendered
 
 
@@ -141,3 +151,23 @@ def test_formats_dash_representation_quality_without_fabricating_metadata():
     unknown = DASHRepresentation("mystery", None, None, None, None, None, None)
     assert format_dash_representation_label(known) == "1920×1080 · 2500 kb/s · avc1.640028 · video/mp4"
     assert format_dash_representation_label(unknown) == "Unknown resolution"
+
+
+def test_formats_duration_and_estimated_size_without_fabricating_metadata():
+    from mediagrab.media_inspector import format_duration, format_size
+
+    assert format_duration(3661.4) == "1:01:01"
+    assert format_duration(59.6) == "1:00"
+    assert format_duration(None) is None
+    assert format_size(1_572_864) == "1.5 MiB"
+    assert format_size(None) is None
+
+
+def test_live_hls_playlist_duration_is_not_reported_as_total(manifest_server):
+    from mediagrab.media_inspector import _inspect_hls_media_playlist
+
+    duration, complete = _inspect_hls_media_playlist(
+        manifest_server + "/live/index.m3u8", timeout=2
+    )
+    assert duration is None
+    assert complete is False
