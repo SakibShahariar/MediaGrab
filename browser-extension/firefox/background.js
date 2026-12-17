@@ -170,64 +170,6 @@ function probeCandidateSize(tabId, url) {
   });
 }
 
-function handoffDetectedManifest(url, kind) {
-  const mediaKind = kind === "HLS playlist" ? "hls" : kind === "DASH manifest" ? "dash" : null;
-  if (!mediaKind) return;
-  const message = {version: 1, type: "add-candidate", url, media_kind: mediaKind};
-  if (typeof browser !== "undefined") {
-    browser.runtime.sendNativeMessage(HOST_NAME, message).catch((error) => {
-      console.debug("MediaGrab manifest detection handoff unavailable:", error.message);
-    });
-    return;
-  }
-  chrome.runtime.sendNativeMessage(HOST_NAME, message, (response) => {
-    const error = chrome.runtime.lastError;
-    if (error || !response || response.ok !== true) {
-      console.debug("MediaGrab manifest detection handoff unavailable:", error?.message || response?.error || "No response");
-    }
-  });
-}
-
-async function isRootManifest(url, kind) {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 3500);
-  try {
-    const response = await fetch(url, {
-      method: "GET", credentials: "include", redirect: "follow",
-      headers: {Range: "bytes=0-1048575"}, signal: controller.signal
-    });
-    if (!response.ok) return false;
-    const reader = response.body?.getReader();
-    if (!reader) return false;
-    const chunks = [];
-    let received = 0;
-    while (received < 1024 * 1024) {
-      const {done, value} = await reader.read();
-      if (done) break;
-      chunks.push(value);
-      received += value.byteLength;
-    }
-    await reader.cancel().catch(() => {});
-    const bytes = new Uint8Array(Math.min(received, 1024 * 1024));
-    let offset = 0;
-    for (const chunk of chunks) {
-      const length = Math.min(chunk.byteLength, bytes.length - offset);
-      if (length <= 0) break;
-      bytes.set(chunk.subarray(0, length), offset);
-      offset += length;
-    }
-    const text = new TextDecoder().decode(bytes);
-    if (kind === "HLS playlist") {
-      return text.includes("#EXT-X-STREAM-INF") || text.includes("#EXT-X-MEDIA:");
-    }
-    return /<MPD[\s>]/i.test(text);
-  } catch {
-    return false;
-  } finally {
-    clearTimeout(timeoutId);
-  }
-}
-
 function rememberCandidate(details) {
   if (!details) return;
   if (!Number.isInteger(details.tabId) || details.tabId < 0) return;
@@ -264,14 +206,7 @@ function rememberCandidate(details) {
     });
     return current;
   });
-  if (kind === "HLS playlist" || kind === "DASH manifest") {
-    update.then(async () => {
-      if (newlyObserved && await isRootManifest(details.url, kind)) {
-        handoffDetectedManifest(details.url, kind);
-      }
-    });
-  }
-  if (metadata.size === null && (
+if (metadata.size === null && (
     kind === "Video resource" || kind === "Preview clip" || kind === "Audio resource" || kind === "Subtitle resource"
   )) {
     update.then(() => probeCandidateSize(details.tabId, details.url));
