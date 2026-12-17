@@ -221,6 +221,26 @@ def test_format_is_forwarded_and_validated(tmp_path: Path, output_format: str) -
         )
 
 
+def test_selected_video_and_audio_are_forwarded_as_one_stream_payload(tmp_path: Path) -> None:
+    log = tmp_path / "args.json"
+    fake = tmp_path / "fake-mediagrab"
+    fake.write_text(f'#!/usr/bin/env python3\nimport json,sys\nopen({str(log)!r},"w").write(json.dumps(sys.argv[1:]))\n')
+    fake.chmod(0o700)
+    response = handle_message({
+        "version": 1, "type": "add-url",
+        "url": "https://cdn.example.test/video.m3u8",
+        "audio_url": "https://cdn.example.test/audio.m3u8",
+        "title": "Episode", "format": "mp4",
+    }, executable=str(fake))
+    assert response["ok"] is True
+    args = json.loads(log.read_text())
+    assert args[0] == "--add-stream"
+    payload = json.loads(args[1])
+    assert payload["url"].endswith("video.m3u8")
+    assert payload["audio_url"].endswith("audio.m3u8")
+    assert payload["title"] == "Episode"
+
+
 def test_batch_message_is_forwarded_as_json(tmp_path: Path) -> None:
     log = tmp_path / "args.txt"
     fake = tmp_path / "fake-mediagrab"
