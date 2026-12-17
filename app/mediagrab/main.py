@@ -2802,6 +2802,21 @@ class MediaGrabWindow(Adw.ApplicationWindow):
 
         audio_choices = [item for item in result.renditions if item.kind == "audio" and item.url]
         subtitle_choices = [item for item in result.renditions if item.kind == "subtitles" and item.url]
+        if result.kind is MediaKind.DASH:
+            audio_choices.extend(
+                item for item in result.representations
+                if item.url and item.mime_type and item.mime_type.lower().startswith("audio/")
+            )
+            subtitle_choices.extend(
+                item for item in result.representations
+                if item.url and (
+                    (item.mime_type or "").lower().startswith("text/")
+                    or "ttml" in (item.mime_type or "").lower()
+                    or "vtt" in (item.mime_type or "").lower()
+                    or "stpp" in (item.codecs or "").lower()
+                    or "wvtt" in (item.codecs or "").lower()
+                )
+            )
         has_video_stream = result.has_video_stream is True or any(
             representation.mime_type
             and representation.mime_type.startswith("video/")
@@ -2904,7 +2919,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     audio_index = audio_dropdown.get_selected()
                     if audio_index > 0:
                         selected_audio = audio_choices[audio_index - 1]
-                        if selected_variant is not None and selected_variant.audio_group and selected_audio.group_id != selected_variant.audio_group:
+                        if selected_variant is not None and selected_variant.audio_group and getattr(selected_audio, "group_id", None) != selected_variant.audio_group:
                             self.toast_overlay.add_toast(Adw.Toast.new("That audio track does not belong to the selected video variant."))
                             return
                         audio_url = selected_audio.url
@@ -2912,7 +2927,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     subtitle_index = subtitle_dropdown.get_selected()
                     if subtitle_index > 0:
                         selected_subtitle = subtitle_choices[subtitle_index - 1]
-                        if selected_variant is not None and selected_variant.subtitle_group and selected_subtitle.group_id != selected_variant.subtitle_group:
+                        if selected_variant is not None and selected_variant.subtitle_group and getattr(selected_subtitle, "group_id", None) != selected_variant.subtitle_group:
                             self.toast_overlay.add_toast(Adw.Toast.new("Those subtitles do not belong to the selected video variant."))
                             return
                         subtitle_url = selected_subtitle.url
