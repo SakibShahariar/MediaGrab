@@ -257,3 +257,18 @@ def test_popup_restores_media_thumbnails_and_applies_full_browser_theme_palette(
         assert '"--browser-toolbar": colors.toolbar' in js
         assert '"--browser-field": colors.toolbar_field' in js
         assert "var(--browser-popup, Canvas)" in css
+
+
+def test_popup_recheck_button_and_video_first_quality_sorting() -> None:
+    for browser in ("chromium", "firefox"):
+        directory = EXT / browser
+        html = (directory / "popup.html").read_text(encoding="utf-8")
+        js = (directory / "popup.js").read_text(encoding="utf-8")
+        css = (directory / "popup.css").read_text(encoding="utf-8")
+        assert 'id="recheck"' in html
+        assert 'recheckButton?.addEventListener("click", () => scanActiveTab())' in js
+        assert 'recheckButton.textContent = "Checking…"' in js
+        assert 'item.kind.includes("Video") || item.kind === "Preview clip" ? 0' in js
+        assert 'Number(b[1].height) - (Number(a[1].height)' in js
+        assert "topbar-actions" in css
+        assert "const parsedHeight = Number(item.height)" in js
