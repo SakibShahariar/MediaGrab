@@ -292,6 +292,7 @@ class DownloadRow(Adw.ActionRow):
         self.dismiss_candidate_button = Gtk.Button.new_from_icon_name("user-trash-symbolic")
         set_accessible_label(self.dismiss_candidate_button, "Dismiss detected media")
         self.dismiss_candidate_button.connect("clicked", self._on_dismiss_candidate)
+        self.add_suffix(self.candidate_action_button)
         self.pause_button = Gtk.Button.new_from_icon_name("media-playback-pause-symbolic")
         set_accessible_label(self.pause_button, "Pause direct download")
         self.pause_button.connect("clicked", self._on_pause)
@@ -555,7 +556,7 @@ class DownloadRow(Adw.ActionRow):
         self.pause_button.set_visible(False)
         is_candidate = state == "Detected"
         self.retry_button.set_visible(False)
-        self.candidate_action_button.set_visible(False)
+        self.candidate_action_button.set_visible(is_candidate)
         self.dismiss_candidate_button.set_visible(False)
         self.remove_button.set_visible(False)
         self.progress.set_visible(not is_candidate)
@@ -3439,7 +3440,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         if row in self._pending_downloads or row in self._active_downloads:
             return
         try:
-            task = create_download_task(row.url, row.destination_override or self.download_directory, audio_url=row.audio_url, subtitle_url=row.subtitle_url, expected_checksum=row.expected_checksum, output_format=row.output_format or "mp4", dash_video_stream_index=row.dash_video_stream_index, connections=_connections_per_download(), proxy_url=_proxy_url(), filename=row.filename, resume_urls=tuple(row.resume_urls), max_bytes_per_second=_effective_rate_limit(row.speed_limit_kbps))
+            task = create_download_task(row.url, row.destination_override or self.download_directory, audio_url=row.audio_url, subtitle_url=row.subtitle_url, expected_checksum=row.expected_checksum, output_format=row.output_format or "mp4", dash_video_stream_index=row.dash_video_stream_index, connections=_connections_per_download(), proxy_url=_proxy_url(), filename=row.filename, resume_urls=tuple(row.resume_urls), audio_only=row.audio_only, max_bytes_per_second=_effective_rate_limit(row.speed_limit_kbps))
         except ValueError as exc:
             self.toast_overlay.add_toast(Adw.Toast.new(str(exc)))
             return
