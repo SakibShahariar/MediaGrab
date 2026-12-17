@@ -97,9 +97,10 @@ def test_command_line_output_uses_print_literal_with_real_newline() -> None:
     assert error_line.output[0].endswith("\n")
 
 
-def test_parse_add_url_with_title() -> None:
-    assert parse_command(["--add-url", "https://example.test/a.mp4", "My Video", "mp4"]) == (
-        "add-url", "https://example.test/a.mp4", "My Video", "mp4"
+@pytest.mark.parametrize("output_format", ["mkv", "mp4", "m4a", "vtt"])
+def test_parse_add_url_with_title(output_format: str) -> None:
+    assert parse_command(["--add-url", "https://example.test/a.m3u8", "My Media", output_format]) == (
+        "add-url", "https://example.test/a.m3u8", "My Media", output_format
     )
 
 
