@@ -205,7 +205,7 @@ function rememberCandidate(details) {
     return current;
   });
   if (metadata.size === null && (
-    kind === "Video resource" || kind === "Audio resource" || kind === "Subtitle resource"
+    kind === "Video resource" || kind === "Preview clip" || kind === "Audio resource" || kind === "Subtitle resource"
   )) {
     update.then(() => probeCandidateSize(details.tabId, details.url));
   }
