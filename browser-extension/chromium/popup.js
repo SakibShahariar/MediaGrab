@@ -266,14 +266,19 @@ async function estimateHlsPlaylist(url, bandwidth = 0) {
     const lines = result.text.split(/\r?\n/).map((line) => line.trim());
     let duration = 0;
     const segments = [];
+    let hasByteRanges = false;
     for (const line of lines) {
-      if (line.startsWith("#EXTINF:")) {
+      if (line.startsWith("#EXT-X-BYTERANGE")) hasByteRanges = true;
+      if (line.startsWith("#EXT-X-MAP:")) {
+        const mapUri = line.match(/URI="([^"]+)"/);
+        if (mapUri) segments.push(new URL(mapUri[1], result.url).href);
+      } else if (line.startsWith("#EXTINF:")) {
         const seconds = Number.parseFloat(line.slice(8).split(",", 1)[0]);
         if (Number.isFinite(seconds) && seconds > 0) duration += seconds;
       } else if (line && !line.startsWith("#")) segments.push(new URL(line, result.url).href);
     }
     let size = null;
-    if (segments.length && segments.length <= 64) {
+    if (!hasByteRanges && segments.length && segments.length <= 64) {
       const sizes = await Promise.all(segments.map(async (segment) => {
         try {
           let response = await fetch(segment, {method: "HEAD", credentials: "include", redirect: "follow"});
