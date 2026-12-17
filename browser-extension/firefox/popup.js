@@ -217,7 +217,8 @@ function downloadFilename(url, item, titleText, outputFormat) {
 
 function displayTitle(url, kind, serverFilename = "", language = "") {
   const readableLanguage = kind.includes("Subtitle") && language
-    ? languageLabel(language.split(/[-_]/, 1)[0]) : "";
+    ? (language.length <= 3 || /^[a-z]{2,3}[-_]/i.test(language)
+      ? languageLabel(language.split(/[-_]/, 1)[0]) : language) : "";
   if (typeof serverFilename === "string" && serverFilename.trim()) {
     const safe = serverFilename.replace(/[\x00-\x1f\x7f/\\]/g, "").trim().replace(/^\.+|\.+$/g, "").slice(0, 180);
     if (safe) return readableLanguage && !safe.toLowerCase().includes(readableLanguage.toLowerCase())
@@ -480,8 +481,8 @@ function addCandidate(url, item, tabId) {
   const sizeLabel = Number.isSafeInteger(item.size) && item.size >= 0
     ? (item.estimatedSize ? "~" : "") + formatBytes(item.size)
     : "Size unavailable";
-  const languageText = item.language && item.kind.includes("Subtitle")
-    ? languageLabel(item.language.split(/[-_]/, 1)[0]) : "";
+  const languageText = item.kind.includes("Subtitle")
+    ? (item.language ? languageLabel(item.language.split(/[-_]/, 1)[0]) : (item.label || "")) : "";
   const durationLabel = formatDuration(item.duration || 0);
   display.textContent = [languageText, sizeLabel, durationLabel ? "Duration " + durationLabel : ""].filter(Boolean).join(" · ");
 
@@ -623,9 +624,22 @@ async function scanActiveTab() {
     for (const item of resources) {
       if (!item || typeof item.url !== "string") continue;
       const kind = classify(item.url, item.hint);
-      if (!kind || kind === "Media segment" || found.has(item.url)) continue;
-      found.set(item.url, {kind, priority: priorityFor(kind), observed: false, language: typeof item.language === "string" ? item.language : null,
-        label: typeof item.label === "string" ? item.label : "", duration: pageMeta.duration || null});
+      if (!kind || kind === "Media segment") continue;
+      const language = typeof item.language === "string" ? item.language : null;
+      const label = typeof item.label === "string" ? item.label : "";
+      const existing = found.get(item.url);
+      if (existing) {
+        // A subtitle URL commonly appears in Performance resources before its
+        // <track> element. Enrich that existing candidate instead of dropping
+        // the authoritative language/label metadata from the HTML track.
+        if (item.hint === "subtitle") existing.kind = "Subtitle file";
+        if (language) existing.language = language;
+        if (label) existing.label = label;
+        existing.priority = priorityFor(existing.kind);
+        continue;
+      }
+      found.set(item.url, {kind, priority: priorityFor(kind), observed: false, language, label,
+        duration: pageMeta.duration || null});
     }
     const expanded = new Map();
     for (const [url, item] of found.entries()) {
