@@ -2943,7 +2943,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         duration = format_duration(variant.duration_seconds) if variant.duration_is_complete else None
         duration_label = " · " + duration if duration else ""
         size = format_size(variant.estimated_size_bytes)
-        size_label = " · ~" + size if size else ""
+        size_label = (" · " + size) if size and variant.size_is_exact else (" · ~" + size if size else "")
         codecs = " · " + variant.codecs if variant.codecs else ""
         return resolution + bitrate + duration_label + size_label + codecs
 
