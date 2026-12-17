@@ -9,6 +9,9 @@ const filterInput = document.getElementById("candidate-filter");
 const queueStatus = document.getElementById("queue-status");
 const connectionDot = document.querySelector(".status-dot");
 const recheckButton = document.getElementById("recheck");
+const pinToggleButton = document.getElementById("pin-toggle");
+const isSidebarPage = location.pathname.endsWith("/sidebar.html");
+if (isSidebarPage) document.body.classList.add("sidebar-page");
 const MAX_CANDIDATES = 40;
 let pageMeta = {title: "", thumbnail: "", duration: 0, width: 0, height: 0};
 
@@ -639,6 +642,45 @@ async function scanActiveTab() {
     console.error("MediaGrab scan failed:", error.message);
   } finally {
     if (recheckButton) { recheckButton.disabled = false; recheckButton.textContent = "Recheck"; }
+  }
+}
+
+
+if (pinToggleButton) {
+  if (isSidebarPage) {
+    pinToggleButton.textContent = "Unpin";
+    pinToggleButton.title = "Close the MediaGrab sidebar";
+    pinToggleButton.addEventListener("click", async () => {
+      pinToggleButton.disabled = true;
+      try {
+        if (typeof browser !== "undefined" && browser.sidebarAction && browser.sidebarAction.close) {
+          await browser.sidebarAction.close();
+        } else if (api.sidePanel && api.sidePanel.close) {
+          const current = await api.windows.getCurrent();
+          await api.sidePanel.close({windowId: current.id});
+        }
+      } catch (error) {
+        console.error("MediaGrab sidebar close failed:", error.message);
+        pinToggleButton.disabled = false;
+      }
+    });
+  } else {
+    pinToggleButton.addEventListener("click", async () => {
+      pinToggleButton.disabled = true;
+      try {
+        if (typeof browser !== "undefined" && browser.sidebarAction && browser.sidebarAction.open) {
+          await browser.sidebarAction.open();
+        } else if (api.sidePanel && api.sidePanel.open) {
+          const current = await api.windows.getCurrent();
+          await api.sidePanel.open({windowId: current.id});
+        } else {
+          throw new Error("Persistent sidebar is not supported by this browser.");
+        }
+      } catch (error) {
+        console.error("MediaGrab sidebar open failed:", error.message);
+        pinToggleButton.disabled = false;
+      }
+    });
   }
 }
 
