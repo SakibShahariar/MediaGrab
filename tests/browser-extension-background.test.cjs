@@ -68,7 +68,7 @@ function loadBackground(browserName, fetchImpl = undefined) {
 
   const context = {
     URL, Date, Promise, Number, Array, Object, String, RegExp, Math,
-    setTimeout, clearTimeout,
+    setTimeout, clearTimeout, AbortController,
     ...(fetchImpl ? {fetch: fetchImpl} : {}),
     console: {error: (...args) => errors.push(args)}
   };

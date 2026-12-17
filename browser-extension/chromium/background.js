@@ -168,7 +168,7 @@ function probeCandidateSize(tabId, url) {
       return current;
     });
   }).catch((error) => {
-    console.debug("MediaGrab size probe unavailable:", error.message);
+    console.debug?.("MediaGrab size probe unavailable:", error.message);
   });
 }
 
