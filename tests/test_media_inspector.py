@@ -50,6 +50,10 @@ def manifest_server():
                 body, content_type = b"#EXTM3U\n#EXTINF:90.0,\nseg.ts\n#EXT-X-ENDLIST\n", "application/vnd.apple.mpegurl"
             elif self.path == "/live/index.m3u8":
                 body, content_type = b"#EXTM3U\n#EXTINF:6.0,\nseg.ts\n", "application/vnd.apple.mpegurl"
+            elif self.path == "/nested":
+                body, content_type = b"#EXTM3U\\n#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360\\nchild/master.m3u8\\n", "application/vnd.apple.mpegurl"
+            elif self.path == "/child/master.m3u8":
+                body, content_type = b"#EXTM3U\\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\\"subs\\",NAME=\\"Bengali\\",LANGUAGE=\\"bn\\",URI=\\"bn/index.m3u8\\"\\n#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360\\n../low/index.m3u8\\n", "application/vnd.apple.mpegurl"
             elif self.path.startswith("/hls"):
                 body, content_type = HLS, "application/vnd.apple.mpegurl"
             elif self.path == "/dash":
@@ -103,6 +107,14 @@ def test_inspects_hls_variants_and_alternate_tracks(manifest_server):
     assert "language en" in rendered
     assert "token=secret" not in rendered
 
+
+
+def test_collects_subtitle_languages_from_nested_hls_master(manifest_server):
+    result = inspect_manifest(manifest_server + "/nested")
+    subtitles = [item for item in result.renditions if item.kind == "subtitles"]
+    assert len(subtitles) == 1
+    assert subtitles[0].language == "bn"
+    assert subtitles[0].name == "Bengali"
 
 def test_inspects_dash_representations(manifest_server):
     result = inspect_manifest(manifest_server + "/dash")
