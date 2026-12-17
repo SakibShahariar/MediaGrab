@@ -28,7 +28,11 @@ def test_popup_scan_is_user_triggered_and_redacts_secrets_in_display() -> None:
     assert 'parsed.host + " · "' not in source
     assert "parsed.pathname" in source
     assert 'type = "add-candidate"' in source
-    assert "MAX_CANDIDATES = 40" in source
+    assert "MAX_CANDIDATES = 100" in source
+    assert "const existing = found.get(item.url);" in source
+    assert "if (item.hint === \"subtitle\") existing.kind = \"Subtitle file\";" in source
+    assert "if (language) existing.language = language;" in source
+    assert "if (label) existing.label = label;" in source
     assert "element.currentSrc" in source
     assert 'querySelectorAll("video, audio")' in source
     assert 'querySelectorAll("track[src]")' in source
