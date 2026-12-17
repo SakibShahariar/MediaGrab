@@ -90,7 +90,8 @@ function sendNative(url, type = "add-candidate", extra = {}) {
     version: 1, type, url,
     title: cleanPageTitle(extra.title || pageMeta.title) || undefined,
     format: extra.format || undefined,
-    media_kind: extra.kind === "HLS playlist" ? "hls" : extra.kind === "DASH manifest" ? "dash" : undefined
+    media_kind: extra.kind === "HLS playlist" ? "hls" : extra.kind === "DASH manifest" ? "dash" : undefined,
+    audio_url: extra.audio_url || undefined
   });
 }
 
@@ -330,13 +331,14 @@ async function expandHlsManifest(url, sourceItem, depth = 0) {
       const kind = (attrs.TYPE || "").toLowerCase();
       if ((kind === "audio" || kind === "subtitles") && attrs.URI) renditions.push({
         kind, name: attrs.NAME || "", language: attrs.LANGUAGE || attrs["ASSOC-LANGUAGE"] || "",
-        url: new URL(attrs.URI, result.url).href
+        group: attrs["GROUP-ID"] || "", isDefault: attrs.DEFAULT === "YES", url: new URL(attrs.URI, result.url).href
       });
     } else if (line && !line.startsWith("#") && pending) {
       const resolution = (pending.RESOLUTION || "").split("x");
       variants.push({
         url: new URL(line, result.url).href, height: Number(resolution[1]) || null,
-        bandwidth: Number(pending["AVERAGE-BANDWIDTH"] || pending.BANDWIDTH) || 0
+        bandwidth: Number(pending["AVERAGE-BANDWIDTH"] || pending.BANDWIDTH) || 0,
+        audioGroup: pending.AUDIO || ""
       });
       pending = null;
     }
@@ -356,7 +358,9 @@ async function expandHlsManifest(url, sourceItem, depth = 0) {
       (duration && variant.bandwidth ? Math.round(duration * variant.bandwidth / 8) : null);
     output.push({url: variant.url, kind: "Video file", priority: 2, observed: sourceItem.observed,
       filename: "", size, estimatedSize: details.estimated || (details.size === null && size !== null), duration,
-      height: variant.height, format: "mp4", label: variant.height ? variant.height + "p" : "Video"});
+      height: variant.height, format: "mp4", label: variant.height ? variant.height + "p" : "Video",
+      audioUrl: (renditions.find((track) => track.kind === "audio" && track.group === variant.audioGroup && track.isDefault) ||
+        renditions.find((track) => track.kind === "audio" && track.group === variant.audioGroup) || {}).url || null});
   }
   if (!variants.length) {
     const details = await estimateHlsPlaylist(url, 0);
@@ -463,7 +467,7 @@ function addCandidate(url, item, tabId) {
       button.disabled = true;
       button.textContent = "Sending…";
       try {
-        const response = await sendNative(url, type, {title: titleText, format: outputFormat, kind: item.kind});
+        const response = await sendNative(url, type, {title: titleText, format: outputFormat, kind: item.kind, audio_url: item.audioUrl});
         if (!response || response.ok !== true) throw new Error((response && response.error) || "MediaGrab rejected the URL");
         if (item.observed) removeObservedCandidate(tabId, url).catch((error) => {
           console.error("MediaGrab candidate cleanup failed:", error.message);
