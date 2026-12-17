@@ -362,3 +362,25 @@ def test_stream_factory_passes_proxy_and_ffmpeg_uses_it(
     assert command[command.index("-http_proxy") + 1] == proxy
     audio_input = command.index("https://cdn.example/audio.m3u8")
     assert command[audio_input - 1] == "-i"
+
+
+
+def test_standalone_vtt_output_is_supported(tmp_path: Path):
+    from mediagrab.media_stream import build_ffmpeg_command
+
+    task = MediaStreamTask(
+        "https://cdn.example/subtitles/en.m3u8",
+        tmp_path,
+        ffmpeg_path="/fake/ffmpeg",
+        output_format="vtt",
+    )
+    command = build_ffmpeg_command(
+        "/fake/ffmpeg",
+        "https://cdn.example/subtitles/en.m3u8",
+        "/tmp/subtitles.vtt",
+        output_format="vtt",
+    )
+    maps = [command[i + 1] for i, value in enumerate(command[:-1]) if value == "-map"]
+    assert task.output_format == "vtt"
+    assert maps == ["0:s:0?"]
+    assert command[command.index("-f") + 1] == "webvtt"
