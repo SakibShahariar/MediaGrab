@@ -8,6 +8,7 @@ const list = document.getElementById("candidates");
 const filterInput = document.getElementById("candidate-filter");
 const queueStatus = document.getElementById("queue-status");
 const connectionDot = document.querySelector(".status-dot");
+const recheckButton = document.getElementById("recheck");
 const MAX_CANDIDATES = 40;
 let pageMeta = {title: "", thumbnail: "", duration: 0, width: 0, height: 0};
 
@@ -456,7 +457,9 @@ function addCandidate(url, item, tabId) {
   chip.className = "format-chip";
   chip.textContent = chipText;
   meta.append(chip);
-  const qualityText = isVideoCandidate ? (item.height ? resolutionLabel(item.height) : (item.label || "")) : "";
+  const parsedHeight = Number(item.height) || Number(String(item.label || "").match(/(?:^|\\D)(\\d{2,4})p(?:\\D|$)/i)?.[1]) || null;
+  const qualityText = isVideoCandidate && item.kind !== "HLS playlist" && item.kind !== "DASH manifest"
+    ? (parsedHeight ? resolutionLabel(parsedHeight) : (item.label || "")) : "";
   if (qualityText) {
     const quality = document.createElement("span");
     quality.className = "quality-chip";
@@ -590,6 +593,7 @@ if (api.storage && api.storage.onChanged) {
 }
 
 async function scanActiveTab() {
+  if (recheckButton) { recheckButton.disabled = true; recheckButton.textContent = "Checking…"; }
   list.replaceChildren();
   statusNode.textContent = "Scanning…";
   try {
@@ -622,7 +626,11 @@ async function scanActiveTab() {
         } catch (error) { console.debug("MediaGrab manifest expansion unavailable:", error.message); }
       } else expanded.set(candidateDedupKey(url), {...item, url});
     }
-    const sorted = [...expanded.entries()].sort((a, b) => a[1].priority - b[1].priority);
+    const sorted = [...expanded.entries()].sort((a, b) => {
+      const rank = (item) => item.kind.includes("Video") || item.kind === "Preview clip" ? 0
+        : item.kind.includes("Audio") ? 1 : item.kind.includes("Subtitle") ? 2 : 3;
+      return rank(a[1]) - rank(b[1]) || (Number(b[1].height) || 0) - (Number(a[1].height) || 0);
+    });
     for (const [, item] of sorted.slice(0, MAX_CANDIDATES)) addCandidate(item.url, item, tab.id);
     applyCandidateFilter();
     statusNode.textContent = sorted.length ? "" : "No media found on this page yet.";
@@ -630,10 +638,11 @@ async function scanActiveTab() {
     statusNode.textContent = "Scan unavailable on this page.";
     console.error("MediaGrab scan failed:", error.message);
   } finally {
-    // Refreshes are driven by observed browser requests.
+    if (recheckButton) { recheckButton.disabled = false; recheckButton.textContent = "Recheck"; }
   }
 }
 
+recheckButton?.addEventListener("click", () => scanActiveTab());
 scanActiveTab();
 applyBrowserTheme().catch(() => {});
 refreshQueueStatus().catch(() => {});
