@@ -136,7 +136,9 @@ function formatChip(url, kind) {
 
 function languageLabel(code) {
   const names = {en: "English", es: "Spanish", fr: "French", de: "German", it: "Italian",
-    pt: "Portuguese", ja: "Japanese", ko: "Korean", zh: "Chinese", ru: "Russian", ar: "Arabic", hi: "Hindi"};
+    pt: "Portuguese", ja: "Japanese", ko: "Korean", zh: "Chinese", ru: "Russian", ar: "Arabic",
+    bn: "Bengali", hi: "Hindi", id: "Indonesian", ms: "Malay", th: "Thai", tr: "Turkish",
+    ur: "Urdu", vi: "Vietnamese", fa: "Persian"};
   return names[code.toLowerCase()] || code.toUpperCase();
 }
 
