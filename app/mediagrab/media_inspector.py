@@ -345,27 +345,23 @@ def _expand_hls_renditions(
                 output.append(item)
         if depth >= max_depth:
             continue
-        children = parse_hls_master_playlist(current_url, current_text)
+        children = [
+            child for child in parse_hls_master_playlist(current_url, current_text)
+            if child.url not in seen_playlists
+        ][:max_playlists - inspected]
         for child in children:
-            if child.url in seen_playlists or inspected + len(pending) >= max_playlists:
-                continue
             seen_playlists.add(child.url)
-            pending.append((child.url, "", depth + 1))
-        # Fetch a bounded batch of child playlists concurrently.
-        if pending and pending[-1][1] == "":
-            batch = []
-            while pending and pending[0][1] == "" and len(batch) < 6:
-                batch.append(pending.pop(0))
-            def fetch_track_playlist(entry):
-                url, _text, child_depth = entry
-                fetched = _fetch_hls_playlist(url, timeout=timeout)
-                return (fetched[0], fetched[1], child_depth) if fetched else None
-            with ThreadPoolExecutor(max_workers=min(6, len(batch))) as pool:
-                fetched = list(pool.map(fetch_track_playlist, batch))
-            for item in fetched:
-                if item is not None:
-                    pending.append(item)
-            inspected += len(batch)
+        if not children:
+            continue
+
+        def fetch_track_playlist(child: HLSVariant):
+            fetched = _fetch_hls_playlist(child.url, timeout=timeout)
+            return (fetched[0], fetched[1], depth + 1) if fetched else None
+
+        with ThreadPoolExecutor(max_workers=min(6, len(children))) as pool:
+            fetched_items = list(pool.map(fetch_track_playlist, children))
+        inspected += len(children)
+        pending.extend(item for item in fetched_items if item is not None)
     return output
 
 
