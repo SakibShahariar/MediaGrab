@@ -243,3 +243,17 @@ def test_popup_uses_browser_theme_colors_without_brand_color_fallback() -> None:
         assert "colors.tab_background_text" in js
         assert "api.theme.onUpdated" in js
         assert 'typeof api.theme.getCurrent !== "function"' in js
+
+
+def test_popup_restores_media_thumbnails_and_applies_full_browser_theme_palette() -> None:
+    for browser in ("firefox", "chromium"):
+        js = (EXT / browser / "popup.js").read_text(encoding="utf-8")
+        css = (EXT / browser / "popup.css").read_text(encoding="utf-8")
+        assert 'thumb.className = "thumb"' in js
+        assert 'image.src = pageMeta.thumbnail' in js
+        assert 'image.loading = "lazy"' in js
+        assert 'durationNode.className = "duration"' in js
+        assert '"--browser-popup": colors.popup' in js
+        assert '"--browser-toolbar": colors.toolbar' in js
+        assert '"--browser-field": colors.toolbar_field' in js
+        assert "var(--browser-popup, Canvas)" in css
