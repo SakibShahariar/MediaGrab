@@ -359,7 +359,7 @@ class DownloadRow(Adw.ActionRow):
         state = self.status_label.get_text()
         menu = Gio.Menu()
         if state == "Detected":
-            menu.append("Choose stream quality" if not isinstance(self.task, DownloadTask) else "Download detected media", "download.inspect")
+            menu.append("Download this option", "download.inspect")
             menu.append("Dismiss", "download.dismiss")
         elif state in {"Downloading", "Starting…"} or self in self.window._active_downloads:
             if isinstance(self.task, DownloadTask):
@@ -2758,109 +2758,117 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         threading.Thread(target=worker, daemon=True, name="mediagrab-inspect").start()
 
     def _show_manifest_choices(self, original_url: str, result: ManifestInspection | None, error: str | None, filename: str | None = None) -> bool:
-        """Automatically enqueue every declared video quality and separate track."""
+        """Show every declared manifest stream as a detected item; never enqueue it."""
         if error or result is None:
             self.toast_overlay.add_toast(Adw.Toast.new("Could not inspect manifest: " + (error or "unknown error")))
             return GLib.SOURCE_REMOVE
 
         base_name = Path(filename or media_title_from_url(original_url)).stem or "media"
-        queued = 0
+        detected = 0
         skipped = 0
 
-        def enqueue(url: str, *, label: str, output_format: str | None = None,
-                    stream_index: int | None = None, audio_only: bool = False) -> None:
-            nonlocal queued, skipped
+        def present(url: str, *, label: str, output_format: str | None = None,
+                    stream_index: int | None = None, audio_only: bool = False,
+                    metadata: str = "", expected_size: int | None = None) -> None:
+            nonlocal detected, skipped
             if not url or not is_valid_http_url(url):
                 skipped += 1
                 return
-            if self.add_download_url(
-                url,
-                output_format=output_format,
-                dash_video_stream_index=stream_index,
-                filename=f"{base_name} - {label}",
-                audio_only=audio_only,
-            ):
-                queued += 1
-            else:
+            if any(row.url == url and row.status_label.get_text() == "Detected" for row in self._rows):
                 skipped += 1
+                return
+            try:
+                task = create_download_task(
+                    url, self.download_directory,
+                    output_format=output_format,
+                    dash_video_stream_index=stream_index,
+                    max_bytes_per_second=_rate_limit_bytes_per_second(),
+                    connections=_connections_per_download(),
+                    proxy_url=_proxy_url(),
+                    filename=f"{base_name} - {label}",
+                    audio_only=audio_only,
+                )
+            except ValueError:
+                skipped += 1
+                return
+            row = DownloadRow(self, url, task, filename=f"{base_name} - {label}")
+            row.finish("Detected")
+            detail = label + ((" · " + metadata) if metadata else "")
+            row.set_subtitle(detail)
+            row._progress_text = detail
+            if expected_size is not None and expected_size >= 0:
+                row.expected_size = expected_size
+            self._rows.append(row)
+            self.list_box.append(row)
+            detected += 1
 
         if result.kind is MediaKind.HLS:
-            variants = sorted(
-                result.variants,
-                key=lambda item: (item.height or 0, item.bandwidth or 0),
-                reverse=True,
-            )
-            if variants:
-                for variant in variants:
-                    label = (
-                        f"{variant.height}p" if variant.height
-                        else str(round(variant.bandwidth / 1000)) + "kbps" if variant.bandwidth
-                        else "video"
-                    )
-                    enqueue(variant.url, label=label, output_format="mp4")
-            elif result.has_video_stream:
-                enqueue(original_url, label="video", output_format="mp4")
-
+            variants = sorted(result.variants, key=lambda item: (item.height or 0, item.bandwidth or 0), reverse=True)
+            for variant in variants:
+                label = f"{variant.height}p" if variant.height else (
+                    str(round(variant.bandwidth / 1000)) + "kbps" if variant.bandwidth else "Video"
+                )
+                present(
+                    variant.url, label=label, output_format="mp4",
+                    metadata=self._variant_label(variant).replace("Unknown resolution", "").strip(" ·"),
+                    expected_size=variant.estimated_size_bytes if variant.size_is_exact else None,
+                )
+            if not variants and result.has_video_stream:
+                present(original_url, label="Video", output_format="mp4")
             for item in result.renditions:
                 if not item.url:
                     continue
                 if item.kind == "audio":
-                    language = format_language_name(item.language) or item.name or "audio"
-                    enqueue(item.url, label=f"audio - {language}", output_format="m4a", audio_only=True)
+                    language = format_language_name(item.language) or item.name or "Unknown language"
+                    present(item.url, label=f"Audio - {language}", output_format="m4a",
+                            audio_only=True, metadata=self._rendition_label(item, "Audio"))
                 elif item.kind == "subtitles":
-                    language = format_language_name(item.language) or item.name or "subtitles"
-                    enqueue(item.url, label=f"subtitles - {language}", output_format="vtt")
-
+                    language = format_language_name(item.language) or item.name or "Unknown language"
+                    present(item.url, label=f"Subtitles - {language}", output_format="vtt",
+                            metadata=self._rendition_label(item, "Subtitles"))
             if not variants and not result.renditions:
-                enqueue(original_url, label="stream", output_format="mp4" if result.has_video_stream else None)
+                present(original_url, label="Stream", output_format="mp4" if result.has_video_stream else None)
 
         elif result.kind is MediaKind.DASH:
-            representations = sorted(
-                result.representations,
-                key=lambda item: (item.height or 0, item.bandwidth or 0),
-                reverse=True,
-            )
-            video_reps = [item for item in representations
-                          if item.mime_type and item.mime_type.lower().startswith("video/")]
-            audio_reps = [item for item in representations
-                          if item.mime_type and item.mime_type.lower().startswith("audio/")]
-            subtitle_reps = [item for item in representations
-                             if (item.mime_type or "").lower().startswith(("text/", "application/ttml"))
-                             or any(token in (item.codecs or "").lower() for token in ("stpp", "wvtt"))]
-
+            representations = sorted(result.representations, key=lambda item: (item.height or 0, item.bandwidth or 0), reverse=True)
+            video_reps = [item for item in representations if item.mime_type and item.mime_type.lower().startswith("video/")]
+            audio_reps = [item for item in representations if item.mime_type and item.mime_type.lower().startswith("audio/")]
+            subtitle_reps = [item for item in representations if
+                (item.mime_type or "").lower().startswith(("text/", "application/ttml"))
+                or any(token in (item.codecs or "").lower() for token in ("stpp", "wvtt"))]
             for item in video_reps:
                 label = f"{item.height}p" if item.height else (
-                    str(round(item.bandwidth / 1000)) + "kbps" if item.bandwidth else "video"
+                    str(round(item.bandwidth / 1000)) + "kbps" if item.bandwidth else "Video"
                 )
                 if item.url:
-                    enqueue(item.url, label=label, output_format="mp4")
+                    present(item.url, label=label, output_format="mp4",
+                            metadata=format_dash_representation_label(item))
                 elif item.stream_index is not None and item.mpd_type == "static":
-                    enqueue(original_url, label=label, output_format="mp4", stream_index=item.stream_index)
-
+                    present(original_url, label=label, output_format="mp4", stream_index=item.stream_index,
+                            metadata=format_dash_representation_label(item))
             for item in audio_reps:
+                language = format_language_name(item.language) or "Unknown language"
                 if item.url:
-                    language = format_language_name(item.language) or "audio"
-                    enqueue(item.url, label=f"audio - {language}", output_format="m4a", audio_only=True)
-
+                    present(item.url, label=f"Audio - {language}", output_format="m4a", audio_only=True,
+                            metadata=format_dash_representation_label(item))
             for item in subtitle_reps:
+                language = format_language_name(item.language) or "Unknown language"
                 if item.url:
-                    language = format_language_name(item.language) or "subtitles"
-                    enqueue(item.url, label=f"subtitles - {language}")
-
+                    present(item.url, label=f"Subtitles - {language}",
+                            metadata=format_dash_representation_label(item))
             if not video_reps and not audio_reps and not subtitle_reps:
-                enqueue(original_url, label="stream")
+                present(original_url, label="Stream")
 
-        if queued:
-            self.dismiss_candidate_by_url(original_url)
-            message = f"Automatically added {queued} stream"
-            message += "s" if queued != 1 else ""
-            if skipped:
-                message += f" ({skipped} unavailable or duplicate)"
-            self.toast_overlay.add_toast(Adw.Toast.new(message + " to the queue."))
-            log_event(_LOG, "manifest_streams_auto_queued", kind=result.kind.value, queued=queued, skipped=skipped)
+        if detected:
+            self._update_count()
+            self._persist_queue()
+            self.toast_overlay.add_toast(Adw.Toast.new(
+                f"{detected} stream option{'s' if detected != 1 else ''} detected. Choose which to download."
+            ))
+            log_event(_LOG, "manifest_streams_detected", kind=result.kind.value, detected=detected, skipped=skipped)
         else:
-            self.toast_overlay.add_toast(Adw.Toast.new("No downloadable streams were found in this manifest."))
-            log_event(_LOG, "manifest_streams_auto_queue_empty", kind=result.kind.value, skipped=skipped)
+            self.toast_overlay.add_toast(Adw.Toast.new("No new downloadable stream options were found."))
+            log_event(_LOG, "manifest_stream_detection_empty", kind=result.kind.value, skipped=skipped)
         return GLib.SOURCE_REMOVE
 
     @staticmethod
