@@ -233,3 +233,18 @@ def test_batch_message_is_forwarded_as_json(tmp_path: Path) -> None:
     args = log.read_text().splitlines()
     assert args[0] == "--add-batch"
     assert json.loads(args[1])["items"][0]["title"] == "A"
+
+
+def test_candidate_manifest_kind_selects_typed_cli_action(tmp_path: Path) -> None:
+    log = tmp_path / "args.txt"
+    fake = tmp_path / "fake-mediagrab"
+    fake.write_text(f'#!/bin/sh\\nprintf "%s\\n" "$@" > {log}\\n')
+    fake.chmod(0o700)
+    response = handle_message(
+        {"version": 1, "type": "add-candidate", "url": "https://cdn.example.test/stream?id=1", "media_kind": "hls"},
+        executable=str(fake),
+    )
+    assert response["ok"] is True
+    assert log.read_text().splitlines() == ["--add-candidate-hls", "https://cdn.example.test/stream?id=1"]
+    with pytest.raises(ProtocolError, match="media_kind"):
+        handle_message({"version": 1, "type": "add-candidate", "url": "https://cdn.example.test/x", "media_kind": "video"}, executable=str(fake))
