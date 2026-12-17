@@ -529,7 +529,7 @@ async function scanActiveTab() {
       if (!item || typeof item.url !== "string") continue;
       const kind = classify(item.url, item.hint);
       if (!kind || kind === "Media segment" || found.has(item.url)) continue;
-      found.set(item.url, {kind, priority: priorityFor(kind), observed: false, language: typeof item.language === "string" ? item.language : null});
+      found.set(item.url, {kind, priority: priorityFor(kind), observed: false, language: typeof item.language === "string" ? item.language : null, duration: pageMeta.duration || null});
     }
     const expanded = new Map();
     for (const [url, item] of found.entries()) {
@@ -541,7 +541,7 @@ async function scanActiveTab() {
       } else expanded.set(candidateDedupKey(url), {...item, url});
     }
     const sorted = [...expanded.entries()].sort((a, b) => a[1].priority - b[1].priority);
-    for (const item of sorted.slice(0, MAX_CANDIDATES)) addCandidate(item.url, item, tab.id);
+    for (const [, item] of sorted.slice(0, MAX_CANDIDATES)) addCandidate(item.url, item, tab.id);
     applyCandidateFilter();
     statusNode.textContent = sorted.length ? "" : "No media found on this page yet.";
   } catch (error) {
