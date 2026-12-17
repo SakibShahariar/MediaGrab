@@ -102,7 +102,7 @@ for (const browserName of ["firefox", "chromium"]) {
       statusCode: 200,
       responseHeaders: [
         {name: "Content-Type", value: "application/vnd.apple.mpegurl; charset=utf-8"},
-        {name: "Content-Disposition", value: "attachment; filename*=UTF-8''episode%20one.m3u8"},
+        {name: "Content-Disposition", value: "attachment; filename*=UTF-8'en'episode%20one.m3u8"},
         {name: "Content-Length", value: "4096"}
       ],
       requestHeaders: [{name: "Authorization", value: "must-not-be-copied"}]
