@@ -310,3 +310,15 @@ def test_pin_opens_sidebar_then_closes_temporary_popup() -> None:
         assert open_call in source
         assert "window.close();" in source
         assert source.index(open_call) < source.index("window.close();")
+
+
+def test_hls_fetch_supports_public_cors_and_authenticated_fallback() -> None:
+    for browser in ("chromium", "firefox"):
+        source = (EXT / browser / "popup.js").read_text(encoding="utf-8")
+        assert "async function fetchMediaResource(url, options = {})" in source
+        assert 'credentials: "omit"' in source
+        assert 'response.status !== 401 && response.status !== 403' in source
+        assert 'credentials: "include"' in source
+        assert "const response = await fetchMediaResource(url);" in source
+        assert 'fetchMediaResource(segment, {method: "HEAD"})' in source
+        assert 'fetchMediaResource(segment, {method: "GET", headers: {Range: "bytes=0-0"}})' in source
