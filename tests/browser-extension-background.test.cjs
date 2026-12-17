@@ -128,7 +128,22 @@ for (const browserName of ["firefox", "chromium"]) {
     assert.equal(candidates.filter((item) => item.tabId === 7 && item.url === hls.url).length, 1);
     const captured = candidates.find((item) => item.tabId === 7 && item.url === hls.url);
     assert.equal(captured.filename, "episode one.m3u8");
-    assert.equal(captured.size, 4096);
+    assert.equal(captured.size, null, "manifest bytes are not the final media file size");
+    observe({
+      url: "https://cdn.example.test/media/final.mp4",
+      tabId: 7,
+      type: "media",
+      statusCode: 200,
+      responseHeaders: [
+        {name: "Content-Type", value: "video/mp4"},
+        {name: "Content-Disposition", value: 'attachment; filename="actual-video.mp4"'},
+        {name: "Content-Length", value: "8388608"}
+      ]
+    });
+    await settle();
+    const direct = h.session[STORAGE_KEY].find((item) => item.url.endsWith("/final.mp4"));
+    assert.equal(direct.filename, "actual-video.mp4");
+    assert.equal(direct.size, 8388608);
     assert.ok(candidates.some((item) => item.kind === "DASH manifest"));
     assert.ok(candidates.some((item) => item.tabId === 8 && item.url === hls.url));
     assert.ok(candidates.some((item) => item.url === "https://cdn.example.test/private-window.mp4"));
