@@ -2991,12 +2991,12 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             label += " · group " + group_id
         return label
 
-    def add_candidate_url(self, url: str, *, filename: str | None = None) -> bool:
+    def add_candidate_url(self, url: str, *, filename: str | None = None, media_kind: MediaKind | None = None) -> bool:
         """Route browser-detected streams to quality selection and files to the queue."""
         if not is_valid_http_url(url):
             self.toast_overlay.add_toast(Adw.Toast.new("Enter a valid credential-free HTTP(S) URL."))
             return False
-        media_kind = classify_media(url)
+        media_kind = media_kind or classify_media(url)
         if media_kind in {MediaKind.HLS, MediaKind.DASH}:
             self.inspect_media_url(url, filename=filename)
             return True
@@ -3843,12 +3843,15 @@ class MediaGrabApplication(Adw.Application):
                 ]
             return json.dumps(counts, ensure_ascii=False)
 
-        if action in {"add-url", "add-candidate"}:
+        if action in {"add-url", "add-candidate", "add-candidate-hls", "add-candidate-dash"}:
             if argument is None:
                 raise ValueError("A URL argument is required.")
             accepted = (
-                window.add_candidate_url(argument, filename=title)
-                if action == "add-candidate"
+                window.add_candidate_url(
+                    argument, filename=title,
+                    media_kind={"add-candidate-hls": MediaKind.HLS, "add-candidate-dash": MediaKind.DASH}.get(action),
+                )
+                if action in {"add-candidate", "add-candidate-hls", "add-candidate-dash"}
                 else window.add_download_url(argument, filename=title, output_format=output_format or "mp4")
             )
             if not accepted:
