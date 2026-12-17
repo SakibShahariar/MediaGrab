@@ -2758,208 +2758,109 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         threading.Thread(target=worker, daemon=True, name="mediagrab-inspect").start()
 
     def _show_manifest_choices(self, original_url: str, result: ManifestInspection | None, error: str | None, filename: str | None = None) -> bool:
+        """Automatically enqueue every declared video quality and separate track."""
         if error or result is None:
             self.toast_overlay.add_toast(Adw.Toast.new("Could not inspect manifest: " + (error or "unknown error")))
             return GLib.SOURCE_REMOVE
 
-        choices: list[tuple[str, str]] = [("Use original manifest (FFmpeg chooses streams)", original_url)]
-        choice_heights: list[int | None] = [None]
-        choice_dash_stream_indices: list[int | None] = [None]
+        base_name = Path(filename or media_title_from_url(original_url)).stem or "media"
+        queued = 0
+        skipped = 0
+
+        def enqueue(url: str, *, label: str, output_format: str | None = None,
+                    stream_index: int | None = None, audio_only: bool = False) -> None:
+            nonlocal queued, skipped
+            if not url or not is_valid_http_url(url):
+                skipped += 1
+                return
+            if self.add_download_url(
+                url,
+                output_format=output_format,
+                dash_video_stream_index=stream_index,
+                filename=f"{base_name} - {label}",
+                audio_only=audio_only,
+            ):
+                queued += 1
+            else:
+                skipped += 1
+
         if result.kind is MediaKind.HLS:
-            variants = sorted(result.variants, key=lambda item: (item.height or 0, item.bandwidth or 0))
-            for variant in variants:
-                choices.append((self._variant_label(variant), variant.url))
-                choice_heights.append(variant.height)
-                choice_dash_stream_indices.append(None)
+            variants = sorted(
+                result.variants,
+                key=lambda item: (item.height or 0, item.bandwidth or 0),
+                reverse=True,
+            )
+            if variants:
+                for variant in variants:
+                    label = (
+                        f"{variant.height}p" if variant.height
+                        else str(round(variant.bandwidth / 1000)) + "kbps" if variant.bandwidth
+                        else "video"
+                    )
+                    enqueue(variant.url, label=label, output_format="mp4")
+            elif result.has_video_stream:
+                enqueue(original_url, label="video", output_format="mp4")
+
+            for item in result.renditions:
+                if not item.url:
+                    continue
+                if item.kind == "audio":
+                    language = format_language_name(item.language) or item.name or "audio"
+                    enqueue(item.url, label=f"audio - {language}", output_format="m4a", audio_only=True)
+                elif item.kind == "subtitles":
+                    language = format_language_name(item.language) or item.name or "subtitles"
+                    enqueue(item.url, label=f"subtitles - {language}")
+
+            if not variants and not result.renditions:
+                enqueue(original_url, label="stream", output_format="mp4" if result.has_video_stream else None)
+
         elif result.kind is MediaKind.DASH:
-            # Direct BaseURL representations can be queued directly. For
-            # segment-addressed representations, keep the original MPD URL
-            # and ask FFmpeg to map the matching manifest-order stream.
-            # Multi-period and dynamic MPDs do not get explicit choices.
-            for representation in sorted(
+            representations = sorted(
                 result.representations,
                 key=lambda item: (item.height or 0, item.bandwidth or 0),
-            ):
-                if representation.url:
-                    choices.append((
-                        format_dash_representation_label(representation),
-                        representation.url,
-                    ))
-                    choice_heights.append(representation.height)
-                    choice_dash_stream_indices.append(None)
-                elif (
-                    representation.stream_index is not None
-                    and representation.mime_type
-                    and representation.mime_type.startswith("video/")
-                    and representation.mpd_type == "static"
-                ):
-                    choices.append((
-                        format_dash_representation_label(representation),
-                        original_url,
-                    ))
-                    choice_heights.append(representation.height)
-                    choice_dash_stream_indices.append(representation.stream_index)
-
-        audio_choices = [item for item in result.renditions if item.kind == "audio" and item.url]
-        subtitle_choices = [item for item in result.renditions if item.kind == "subtitles" and item.url]
-        if result.kind is MediaKind.DASH:
-            audio_choices.extend(
-                item for item in result.representations
-                if item.url and item.mime_type and item.mime_type.lower().startswith("audio/")
+                reverse=True,
             )
-            subtitle_choices.extend(
-                item for item in result.representations
-                if item.url and (
-                    (item.mime_type or "").lower().startswith("text/")
-                    or "ttml" in (item.mime_type or "").lower()
-                    or "vtt" in (item.mime_type or "").lower()
-                    or "stpp" in (item.codecs or "").lower()
-                    or "wvtt" in (item.codecs or "").lower()
+            video_reps = [item for item in representations
+                          if item.mime_type and item.mime_type.lower().startswith("video/")]
+            audio_reps = [item for item in representations
+                          if item.mime_type and item.mime_type.lower().startswith("audio/")]
+            subtitle_reps = [item for item in representations
+                             if (item.mime_type or "").lower().startswith(("text/", "application/ttml"))
+                             or any(token in (item.codecs or "").lower() for token in ("stpp", "wvtt"))]
+
+            for item in video_reps:
+                label = f"{item.height}p" if item.height else (
+                    str(round(item.bandwidth / 1000)) + "kbps" if item.bandwidth else "video"
                 )
-            )
-        has_video_stream = result.has_video_stream is True or any(
-            representation.mime_type
-            and representation.mime_type.startswith("video/")
-            for representation in result.representations
-        )
+                if item.url:
+                    enqueue(item.url, label=label, output_format="mp4")
+                elif item.stream_index is not None and item.mpd_type == "static":
+                    enqueue(original_url, label=label, output_format="mp4", stream_index=item.stream_index)
 
-        selection = Adw.PreferencesGroup(
-            title="Stream selection",
-            description="Choose a stream to add to the download queue.",
-        )
-        if len(choices) > 1:
-            dropdown: Adw.ComboRow | None = Adw.ComboRow(
-                title="Download quality",
-                model=Gtk.StringList.new([label for label, _url in choices]),
-            )
-            set_accessible_label(dropdown, "Download quality")
-            dropdown.set_selected(preferred_quality_index(choice_heights, load_preferred_video_height()))
-            selection.add(dropdown)
+            for item in audio_reps:
+                if item.url:
+                    language = format_language_name(item.language) or "audio"
+                    enqueue(item.url, label=f"audio - {language}", output_format="m4a", audio_only=True)
+
+            for item in subtitle_reps:
+                if item.url:
+                    language = format_language_name(item.language) or "subtitles"
+                    enqueue(item.url, label=f"subtitles - {language}")
+
+            if not video_reps and not audio_reps and not subtitle_reps:
+                enqueue(original_url, label="stream")
+
+        if queued:
+            self.dismiss_candidate_by_url(original_url)
+            message = f"Automatically added {queued} stream"
+            message += "s" if queued != 1 else ""
+            if skipped:
+                message += f" ({skipped} unavailable or duplicate)"
+            self.toast_overlay.add_toast(Adw.Toast.new(message + " to the queue."))
+            log_event(_LOG, "manifest_streams_auto_queued", kind=result.kind.value, queued=queued, skipped=skipped)
         else:
-            dropdown = None
-            selection.add(Adw.ActionRow(
-                title="No separate quality variants were declared",
-                subtitle="The original manifest will be queued.",
-            ))
-
-        audio_only_row = Adw.SwitchRow(
-            title="Audio only (M4A)",
-            subtitle="Save the selected audio track without video",
-        )
-        set_accessible_label(audio_only_row, "Audio only output")
-        if audio_choices:
-            selection.add(audio_only_row)
-        selection.add(Adw.ActionRow(
-            title="Output format",
-            subtitle=(
-                "Video downloads are saved as MP4. Audio-only downloads use M4A."
-                if has_video_stream else
-                "Subtitle-only HLS downloads are saved as VTT; no MP4 container is applied."
-                if result.has_subtitle_stream else
-                "No video stream detected; the original media format is preserved."
-            ),
-        ))
-
-        audio_dropdown: Adw.ComboRow | None = None
-        subtitle_dropdown: Adw.ComboRow | None = None
-        if audio_choices:
-            audio_labels = ["Use variant/default audio"] + [self._rendition_label(item, "Audio track") for item in audio_choices]
-            audio_dropdown = Adw.ComboRow(
-                title="Alternate audio",
-                model=Gtk.StringList.new(audio_labels),
-            )
-            set_accessible_label(audio_dropdown, "Alternate audio track")
-            selection.add(audio_dropdown)
-        if subtitle_choices:
-            subtitle_labels = ["No extra subtitles"] + [self._rendition_label(item, "Subtitle track") for item in subtitle_choices]
-            subtitle_dropdown = Adw.ComboRow(
-                title="Subtitles",
-                model=Gtk.StringList.new(subtitle_labels),
-            )
-            set_accessible_label(subtitle_dropdown, "Subtitle track")
-            selection.add(subtitle_dropdown)
-
-        details = ["Type: " + result.kind.value.upper()]
-        if result.kind is MediaKind.HLS:
-            audio_count = sum(item.kind == "audio" for item in result.renditions)
-            subtitle_count = sum(item.kind == "subtitles" for item in result.renditions)
-            details.append("Declared alternate tracks: " + str(audio_count) + " audio, " + str(subtitle_count) + " subtitle")
-        elif result.representations:
-            details.append("DASH representations declared: " + str(len(result.representations)))
-        metadata = Adw.PreferencesGroup(
-            title="Manifest metadata",
-            description="Declared information is not a guarantee of availability.",
-        )
-        for detail in details:
-            title, _, value = detail.partition(": ")
-            metadata.add(Adw.ActionRow(title=title, subtitle=value))
-        metadata.add(Adw.ActionRow(
-            title="Track compatibility",
-            subtitle="Alternate HLS tracks may require the original manifest.",
-        ))
-
-        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        content.set_margin_top(12)
-        content.set_margin_bottom(12)
-        content.set_margin_start(12)
-        content.set_margin_end(12)
-        content.append(selection)
-        content.append(metadata)
-
-        def response_cb(response: str, _dialog: Adw.Dialog) -> None:
-            if response == "download":
-                index = dropdown.get_selected() if dropdown is not None else 0
-                index = min(index, len(choices) - 1)
-                chosen_video = choices[index][1]
-                dash_video_stream_index = choice_dash_stream_indices[index]
-                selected_variant = next((item for item in result.variants if item.url == chosen_video), None)
-                audio_url = None
-                subtitle_url = None
-                if audio_dropdown is not None:
-                    audio_index = audio_dropdown.get_selected()
-                    if audio_index > 0:
-                        selected_audio = audio_choices[audio_index - 1]
-                        if selected_variant is not None and selected_variant.audio_group and getattr(selected_audio, "group_id", None) != selected_variant.audio_group:
-                            self.toast_overlay.add_toast(Adw.Toast.new("That audio track does not belong to the selected video variant."))
-                            return
-                        audio_url = selected_audio.url
-                if subtitle_dropdown is not None:
-                    subtitle_index = subtitle_dropdown.get_selected()
-                    if subtitle_index > 0:
-                        selected_subtitle = subtitle_choices[subtitle_index - 1]
-                        if selected_variant is not None and selected_variant.subtitle_group and getattr(selected_subtitle, "group_id", None) != selected_variant.subtitle_group:
-                            self.toast_overlay.add_toast(Adw.Toast.new("Those subtitles do not belong to the selected video variant."))
-                            return
-                        subtitle_url = selected_subtitle.url
-                output_format = "mp4" if has_video_stream else "vtt" if result.has_subtitle_stream else None
-                audio_only = audio_only_row.get_active() and audio_url is not None
-                if self.add_download_url(
-                    chosen_video, audio_url=audio_url, subtitle_url=subtitle_url,
-                    output_format=output_format,
-                    dash_video_stream_index=dash_video_stream_index,
-                    filename=filename or media_title_from_url(original_url),
-                    audio_only=audio_only,
-                ):
-                    selected_height = choice_heights[index]
-                    if selected_height is not None:
-                        try:
-                            save_preferred_video_height(selected_height)
-                        except (OSError, ValueError) as exc:
-                            _LOG.warning("Could not save preferred video quality: %s", exc)
-                            self.toast_overlay.add_toast(Adw.Toast.new("Download added, but the quality preference could not be saved."))
-                    self.dismiss_candidate_by_url(original_url)
-
-        self._present_form_dialog(
-            "Media choices",
-            [
-                ("cancel", "Cancel", None),
-                ("download", "Add to queue", "suggested"),
-            ],
-            content,
-            response_cb,
-            width=760,
-            height=620,
-        )
+            self.toast_overlay.add_toast(Adw.Toast.new("No downloadable streams were found in this manifest."))
+            log_event(_LOG, "manifest_streams_auto_queue_empty", kind=result.kind.value, skipped=skipped)
         return GLib.SOURCE_REMOVE
 
     @staticmethod
