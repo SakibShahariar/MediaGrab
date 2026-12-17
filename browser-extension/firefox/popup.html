@@ -3,18 +3,11 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>MediaGrab</title><link rel="stylesheet" href="popup.css"></head>
 <body><main>
   <header class="topbar">
-    <div class="brand"><span class="mark" aria-hidden="true">M</span><div class="brand-copy"><h1>MediaGrab</h1><p>Media capture</p></div></div>
-    <div class="desktop-status" title="Desktop application connection"><span class="status-dot" aria-hidden="true"></span><span id="queue-status" aria-live="polite">Checking desktop…</span></div>
+    <div class="brand"><span class="mark" aria-hidden="true">M</span><h1>MediaGrab</h1></div>
+    <div class="desktop-status" title="Desktop application connection"><span class="status-dot" aria-hidden="true"></span><span id="queue-status" aria-live="polite">Idle</span></div>
   </header>
-  <section class="capture-panel" aria-label="Automatic media detection">
-    <div class="capture-heading"><span class="capture-icon" aria-hidden="true">◉</span><div><h2>Live capture</h2><p>Media responses are detected as you browse.</p></div><span class="live-indicator">LIVE</span></div>
-    <div id="queue-progress" aria-live="polite"></div>
-  </section>
-  <div class="toolbar">
-    <button id="scan" class="secondary" type="button"><span aria-hidden="true">↻</span> Refresh detection</button>
-  </div>
-  <p id="status" role="status" aria-live="polite">Looking for media on this tab…</p>
-  <label class="search-wrap"><span aria-hidden="true">⌕</span><input id="candidate-filter" type="search" placeholder="Filter detected media" aria-label="Filter detected media"></label>
+  <label class="search-wrap"><span aria-hidden="true">⌕</span><input id="candidate-filter" type="search" placeholder="Filter media" aria-label="Filter media"></label>
+  <p id="status" role="status" aria-live="polite"></p>
   <ul id="candidates" aria-label="Detected media"></ul>
   <details id="rules-panel">
     <summary><span>Capture rules</span><span class="advanced-label">Advanced</span></summary>
