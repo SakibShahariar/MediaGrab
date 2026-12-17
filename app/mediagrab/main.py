@@ -227,6 +227,7 @@ class DownloadRow(Adw.ActionRow):
         self._elapsed_source_id = 0
         self.elapsed_seconds = 0.0
         self.transferred_bytes = 0
+        self.expected_size: int | None = None
         self.category = category or categorize_url(url, is_stream_task=not isinstance(task, DownloadTask))
         self.file_type = file_type_label(url)
         super().__init__(title=title, subtitle=f"{self.file_type} · Size unknown")
@@ -505,12 +506,22 @@ class DownloadRow(Adw.ActionRow):
     def _on_pause(self, _button: Gtk.Button) -> None:
         self.window.pause_download(self)
 
+    def set_expected_size(self, size: int) -> None:
+        """Display a verified HTTP total while the task is queued."""
+        if size < 0:
+            return
+        self.expected_size = size
+        if not self.is_active:
+            self._progress_text = f"{self.file_type} · {format_size(size)}"
+            self.set_subtitle(self._progress_text)
+
     def update_progress(self, progress: DownloadProgress) -> None:
         self.transferred_bytes = max(self.transferred_bytes, progress.received)
-        if progress.total and progress.total > 0:
-            self.progress.set_fraction(min(progress.received / progress.total, 1.0))
-            size_text = f"{format_size(progress.received)} / {format_size(progress.total)}"
-            remaining = progress.total - progress.received
+        total = progress.total if progress.total and progress.total > 0 else self.expected_size
+        if total and total > 0:
+            self.progress.set_fraction(min(progress.received / total, 1.0))
+            size_text = f"{format_size(progress.received)} / {format_size(total)}"
+            remaining = total - progress.received
             eta = format_eta(remaining / progress.bytes_per_second) if progress.bytes_per_second > 0 and remaining > 0 else None
             if eta:
                 size_text = f"{size_text} · {eta}"
@@ -3333,6 +3344,12 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self.list_box.append(row)
         self._update_count()
         self._persist_queue()
+        if isinstance(task, DownloadTask):
+            def probe() -> None:
+                size = task.probe_size()
+                if size is not None:
+                    GLib.idle_add(row.set_expected_size, size)
+            threading.Thread(target=probe, daemon=True, name="mediagrab-size-probe").start()
         self._enqueue_download(row)
         self.toast_overlay.add_toast(Adw.Toast.new("Added to download queue."))
 
