@@ -272,3 +272,24 @@ def test_popup_recheck_button_and_video_first_quality_sorting() -> None:
         assert 'Number(b[1].height) - (Number(a[1].height)' in js
         assert "topbar-actions" in css
         assert "const parsedHeight = Number(item.height)" in js
+
+
+def test_persistent_sidebar_is_available_in_both_browsers() -> None:
+    chromium = json.loads((EXT / "chromium" / "manifest.json").read_text(encoding="utf-8"))
+    firefox = json.loads((EXT / "firefox" / "manifest.json").read_text(encoding="utf-8"))
+    assert "sidePanel" in chromium["permissions"]
+    assert chromium["side_panel"]["default_path"] == "sidebar.html"
+    assert int(chromium["minimum_chrome_version"]) >= 141
+    assert firefox["sidebar_action"]["default_panel"] == "sidebar.html"
+    for browser in ("chromium", "firefox"):
+        directory = EXT / browser
+        assert (directory / "sidebar.html").is_file()
+        html = (directory / "popup.html").read_text(encoding="utf-8")
+        sidebar = (directory / "sidebar.html").read_text(encoding="utf-8")
+        js = (directory / "popup.js").read_text(encoding="utf-8")
+        assert 'id="pin-toggle"' in html
+        assert 'class="sidebar-page"' in sidebar
+        assert 'pinToggleButton.textContent = "Unpin"' in js
+        assert "browser.sidebarAction.open()" in js
+        assert "api.sidePanel.open({windowId: current.id})" in js
+        assert "api.sidePanel.close({windowId: current.id})" in js
