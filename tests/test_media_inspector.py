@@ -189,3 +189,26 @@ def test_live_hls_playlist_duration_is_not_reported_as_total(manifest_server):
     )
     assert duration is None
     assert complete is False
+
+
+def test_inspects_dash_audio_and_subtitle_language_metadata(manifest_server, monkeypatch):
+    from mediagrab.media_inspector import inspect_manifest, format_dash_representation_label
+
+    mpd = b"""<MPD><Period>
+      <AdaptationSet mimeType="audio/mp4" lang="en"><Representation id="audio"><BaseURL>audio.m4a</BaseURL></Representation></AdaptationSet>
+      <AdaptationSet mimeType="text/vtt" lang="bn"><Representation id="subs"><BaseURL>captions/bn.vtt</BaseURL></Representation></AdaptationSet>
+    </Period></MPD>"""
+    from mediagrab import media_inspector
+    original = media_inspector.urlopen
+    class Response:
+        headers = {"Content-Type": "application/dash+xml"}
+        status = 200
+        def __enter__(self): return self
+        def __exit__(self, *_args): return False
+        def geturl(self): return manifest_server + "/dash"
+        def read(self, _limit): return mpd
+    monkeypatch.setattr(media_inspector, "urlopen", lambda *_args, **_kwargs: Response())
+    result = inspect_manifest(manifest_server + "/dash")
+    assert [item.language for item in result.representations] == ["en", "bn"]
+    assert "English (en)" in format_dash_representation_label(result.representations[0])
+    assert result.has_subtitle_stream is True
