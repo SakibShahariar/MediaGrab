@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace as dataclass_replace
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 from mediagrab.capture import (
     DASHRepresentation,
@@ -185,6 +185,63 @@ def _hls_media_playlist_has_subtitles(playlist: str) -> bool:
     )
 
 
+def _hls_segment_size(url: str, *, timeout: float) -> int | None:
+    """Probe one HLS object without downloading its body."""
+    parsed = urlparse(url)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password:
+        return None
+    for method, headers in (
+        ("HEAD", {"User-Agent": "MediaGrab/0.1", "Accept-Encoding": "identity"}),
+        ("GET", {"User-Agent": "MediaGrab/0.1", "Accept-Encoding": "identity", "Range": "bytes=0-0"}),
+    ):
+        request = Request(url, headers=headers, method=method)
+        try:
+            with urlopen(request, timeout=timeout) as response:
+                final = urlparse(response.geturl())
+                if final.scheme not in {"http", "https"} or not final.hostname or final.username or final.password:
+                    return None
+                if method == "HEAD":
+                    raw = response.headers.get("Content-Length", "")
+                    return int(raw) if raw.isdigit() else None
+                if getattr(response, "status", 200) != 206:
+                    return None
+                value = response.headers.get("Content-Range", "")
+                match = re.fullmatch(r"bytes\\s+0-0/(\\d+)", value, re.IGNORECASE)
+                return int(match.group(1)) if match else None
+        except (HTTPError, URLError, TimeoutError, OSError, ValueError):
+            continue
+    return None
+
+
+def _hls_exact_size(playlist_url: str, playlist: str, *, timeout: float) -> int | None:
+    """Sum segment and initialization-object lengths only when every object is known.
+
+    This intentionally declines huge playlists and byte-range playlists rather
+    than reporting a partial or misleading total.
+    """
+    lines = [line.strip() for line in playlist.splitlines()]
+    if "#EXT-X-BYTERANGE" in playlist:
+        return None
+    urls: list[str] = []
+    for line in lines:
+        if line.startswith("#EXT-X-MAP:"):
+            match = re.search(r'URI="([^"]+)"', line)
+            if match:
+                urls.append(urljoin(playlist_url, match.group(1)))
+        elif line and not line.startswith("#"):
+            urls.append(urljoin(playlist_url, line))
+    if not urls or len(urls) > 128:
+        return None
+    with ThreadPoolExecutor(max_workers=min(8, len(urls))) as pool:
+        sizes = list(pool.map(
+            lambda item: _hls_segment_size(item, timeout=min(timeout, 1.5)),
+            urls,
+        ))
+    if any(size is None for size in sizes):
+        return None
+    return sum(size for size in sizes if size is not None)
+
+
 def _expand_hls_variants(
     base_url: str,
     variants: list[HLSVariant],
@@ -237,16 +294,21 @@ def _expand_hls_variants(
                 output.append(variant)
                 continue
             duration, complete = _hls_duration(playlist)
+            exact_size = (
+                _hls_exact_size(final_url, playlist, timeout=timeout)
+                if complete else None
+            )
             estimate = (
                 round(variant.bandwidth * duration / 8)
-                if variant.bandwidth and duration is not None and complete
-                else None
+                if exact_size is None and variant.bandwidth and duration is not None and complete
+                else exact_size
             )
             output.append(dataclass_replace(
                 variant,
                 duration_seconds=duration,
                 estimated_size_bytes=estimate,
                 duration_is_complete=complete,
+                size_is_exact=exact_size is not None,
             ))
     return output
 
