@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>MediaGrab</title><link rel="stylesheet" href="popup.css"></head>
+<body class="sidebar-page"><main>
+  <header class="topbar">
+    <div class="brand"><span class="mark" aria-hidden="true">M</span><h1>MediaGrab</h1></div>
+    <div class="topbar-actions"><button id="pin-toggle" type="button" title="Keep MediaGrab open in the browser sidebar">Pin</button><button id="recheck" type="button" title="Scan this page again">Recheck</button><div class="desktop-status" title="Desktop application connection"><span class="status-dot" aria-hidden="true"></span><span id="queue-status" aria-live="polite">Idle</span></div></div>
+  </header>
+  <label class="search-wrap"><span aria-hidden="true">⌕</span><input id="candidate-filter" type="search" placeholder="Filter media" aria-label="Filter media"></label>
+  <p id="status" role="status" aria-live="polite"></p>
+  <ul id="candidates" aria-label="Detected media"></ul>
+</main><script src="popup.js"></script></body></html>
