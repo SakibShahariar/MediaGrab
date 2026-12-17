@@ -68,7 +68,11 @@ function responseMetadata(details) {
     else if (plain) filename = (plain[1] || plain[2] || "").trim();
   } catch { filename = ""; }
   filename = filename.replace(/[\x00-\x1f\x7f/\\]/g, "").trim().replace(/^\.+|\.+$/g, "").slice(0, 180);
-  const rawLength = get("content-length");
+  let rawLength = get("content-length");
+  if (details.statusCode === 206) {
+    const range = get("content-range").match(/^bytes\s+\d+-\d+\/(\d+)$/i);
+    rawLength = range ? range[1] : "";
+  }
   const size = /^\d+$/.test(rawLength) ? Number(rawLength) : null;
   return {filename: filename || null, size: Number.isSafeInteger(size) && size >= 0 ? size : null};
 }
@@ -115,6 +119,10 @@ function rememberCandidate(details) {
   const kind = classifyResponse(details);
   if (!kind) return;
   const metadata = responseMetadata(details);
+  // A manifest or segment is only one component of a stream, not the final file.
+  if (kind === "HLS playlist" || kind === "DASH manifest" || kind === "Media segment") {
+    metadata.size = null;
+  }
   return mutateCandidates((current, now) => {
     const existing = current.find((item) => item.tabId === details.tabId && item.url === details.url);
     if (existing) {
