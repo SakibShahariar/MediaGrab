@@ -672,7 +672,7 @@ def test_download_row_context_menu_uses_standard_keyboard_shortcuts() -> None:
 
 def test_manifest_handoff_presents_detected_streams_without_queueing():
     source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
-    block = source[source.index("    def _show_manifest_choices("):source.index("    @staticmethod\\n    def _variant_label")]
+    block = source[source.index("    def _show_manifest_choices("):source.index("    @staticmethod\n    def _variant_label")]
     assert "def present(" in block
     assert "DownloadTask" not in block
     assert "self.add_download_url(" not in block
