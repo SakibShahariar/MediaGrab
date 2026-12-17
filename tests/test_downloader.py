@@ -24,6 +24,14 @@ PAYLOAD = b"MediaGrab test payload\\n" * 4096
 
 
 class Handler(BaseHTTPRequestHandler):
+    def do_HEAD(self) -> None:  # noqa: N802
+        if self.path.startswith("/payload"):
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(PAYLOAD)))
+            self.end_headers()
+        else:
+            self.send_error(404, "Not found")
+
     def do_GET(self) -> None:  # noqa: N802
         if self.path.startswith("/redirect"):
             self.send_response(302)
@@ -87,6 +95,13 @@ def test_filename_from_url() -> None:
 def test_rejects_non_http_urls(tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         DownloadTask("file:///etc/passwd", tmp_path)
+
+
+
+def test_probe_size_uses_head_without_downloading_body(tmp_path: Path, server: str) -> None:
+    task = DownloadTask(f"{server}/payload.bin", tmp_path)
+    assert task.probe_size() == len(PAYLOAD)
+    assert task.state == "queued"
 
 
 def test_download_writes_file_and_reports_completion(tmp_path: Path, server: str) -> None:
