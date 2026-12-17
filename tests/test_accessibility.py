@@ -704,3 +704,11 @@ def test_detected_manifest_options_have_individual_download_actions():
 
 
 
+
+
+def test_download_rows_show_average_speed_while_active_and_after_completion() -> None:
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert "self.average_speed_bps = (" in source
+    assert 'f"Avg {format_bytes(self.average_speed_bps)}"' in source
+    assert 'f"Average {format_bytes(self.average_speed_bps)}"' in source
+    assert "measured_bytes / self.elapsed_seconds" in source
