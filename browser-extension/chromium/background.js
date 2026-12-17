@@ -125,8 +125,10 @@ async function probeResourceSize(url) {
     {method: "HEAD", credentials: "include", redirect: "follow"},
     {method: "GET", credentials: "include", redirect: "follow", headers: {Range: "bytes=0-0"}}
   ]) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 3000);
     try {
-      const response = await fetch(url, options);
+      const response = await fetch(url, {...options, signal: controller.signal});
       const finalUrl = new URL(response.url || url);
       if (!/^https?:$/.test(finalUrl.protocol) || finalUrl.username || finalUrl.password) {
         response.body?.cancel();
@@ -147,6 +149,8 @@ async function probeResourceSize(url) {
       }
     } catch {
       // Some servers reject HEAD or Range; try the next bounded probe.
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
   return null;
