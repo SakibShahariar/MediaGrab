@@ -3078,7 +3078,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             suffix = Path(original_name).suffix
             filename = (
                 requested_name + suffix
-                if suffix and not requested_name.lower().endswith(suffix.lower())
+                if suffix and not Path(requested_name).suffix
                 else requested_name
             )
         # Resolve the actual output path before consulting history. If the
