@@ -149,6 +149,11 @@ def handle_message(message: object, *, executable: str = "mediagrab") -> dict[st
     url = validate_message(message)
     message_type = message.get("type") if isinstance(message, dict) else None
     argument = "--add-candidate" if message_type == "add-candidate" else "--add-url"
+    media_kind = message.get("media_kind") if isinstance(message, dict) else None
+    if message_type == "add-candidate" and media_kind is not None:
+        if media_kind not in {"hls", "dash"}:
+            raise ProtocolError("media_kind must be hls or dash")
+        argument = "--add-candidate-" + media_kind
     title = message.get("title") if isinstance(message, dict) else None
     command = [executable, argument, url]
     output_format = message.get("format")
