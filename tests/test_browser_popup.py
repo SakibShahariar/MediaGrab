@@ -75,7 +75,9 @@ def test_popup_has_compact_layout_and_automatic_detection() -> None:
     assert "getObservedCandidates(tab.id)" in source
     assert "applyBrowserTheme()" in source
     assert 'makeAction("add-url", "Download now", "Added", "download")' in source
-    assert 'makeAction("add-candidate", "Review in app", "Added", "review")' in source
+    assert 'makeAction("add-candidate", "Send to MediaGrab", "Added", "review")' in source
+    assert '"Inspect qualities"' not in source
+    assert '"Choose quality"' in source
     assert 'loadRules().then((rules) =>' in source
     assert 'scanButton.click();' in source
     assert 'downloadAllButton.hidden = visibleCount === 0;' in source
