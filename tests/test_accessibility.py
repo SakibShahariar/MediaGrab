@@ -694,8 +694,9 @@ def test_manifest_handoff_presents_detected_streams_without_queueing():
 def test_detected_manifest_options_have_individual_download_actions():
     source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
     row = source[source.index("class DownloadRow("):source.index("class MediaGrabWindow(")]
-    assert 'menu.append("Download this option", "download.inspect")' in row
+    assert 'menu.append("Download", "download.retry")' in row
     assert "self.window.retry_download(self)" in row
+    assert "self.window.inspect_media_url(self.url, filename=self.filename)" not in row
 
 
 
