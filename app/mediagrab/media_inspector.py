@@ -37,6 +37,7 @@ class ManifestInspection:
     renditions: tuple[HLSRendition, ...] = ()
     representations: tuple[DASHRepresentation, ...] = ()
     has_video_stream: bool | None = None
+    has_subtitle_stream: bool = False
 
 
 def inspect_manifest(url: str, *, timeout: float = DEFAULT_TIMEOUT) -> ManifestInspection:
@@ -83,9 +84,11 @@ def inspect_manifest(url: str, *, timeout: float = DEFAULT_TIMEOUT) -> ManifestI
         )
         renditions = tuple(parse_hls_renditions(final_url, text))
         has_video = bool(variants) or _hls_media_playlist_has_video(text)
+        has_subtitles = any(item.kind == "subtitles" for item in renditions) or _hls_media_playlist_has_subtitles(text)
         return ManifestInspection(
             final_url, kind, content_type, tuple(variants), renditions,
             has_video_stream=has_video,
+            has_subtitle_stream=has_subtitles,
         )
     if kind is MediaKind.DASH:
         reps = tuple(parse_dash_representations(final_url, text))
@@ -96,6 +99,10 @@ def inspect_manifest(url: str, *, timeout: float = DEFAULT_TIMEOUT) -> ManifestI
         return ManifestInspection(
             final_url, kind, content_type, representations=reps,
             has_video_stream=has_video,
+            has_subtitle_stream=any(
+                item.mime_type and "ttml" in item.mime_type.lower()
+                for item in reps
+            ),
         )
     raise ValueError("URL did not return a recognizable HLS or DASH manifest")
 
@@ -167,6 +174,17 @@ def _hls_media_playlist_has_video(playlist: str) -> bool:
     return False
 
 
+def _hls_media_playlist_has_subtitles(playlist: str) -> bool:
+    """Identify a standalone HLS subtitle playlist from its segment suffixes."""
+    lines = [line.strip() for line in playlist.splitlines()]
+    subtitle_extensions = (".vtt", ".webvtt", ".ttml", ".dfxp", ".srt")
+    return any(
+        not line.startswith("#")
+        and urlparse(line).path.lower().endswith(subtitle_extensions)
+        for line in lines if line
+    )
+
+
 def _expand_hls_variants(
     base_url: str,
     variants: list[HLSVariant],
@@ -188,14 +206,12 @@ def _expand_hls_variants(
     inspected = 0
     while pending and inspected < max_variants:
         batch = []
-        for variant, depth in pending:
-            if variant.url in seen or inspected + len(batch) >= max_variants:
+        while pending and len(batch) < 6 and inspected + len(batch) < max_variants:
+            variant, depth = pending.pop(0)
+            if variant.url in seen:
                 continue
             seen.add(variant.url)
             batch.append((variant, depth))
-            if len(batch) >= 6:
-                break
-        pending = pending[len(batch):] if batch else []
         if not batch:
             break
 
