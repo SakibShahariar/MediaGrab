@@ -2870,7 +2870,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             self._update_count()
             self._persist_queue()
             self.toast_overlay.add_toast(Adw.Toast.new(
-                f"{detected} stream option{'s' if detected != 1 else ''} detected. Choose which to download."
+                f"{detected} media item{'s' if detected != 1 else ''} detected."
             ))
             log_event(_LOG, "manifest_streams_detected", kind=result.kind.value, detected=detected, skipped=skipped)
         else:
