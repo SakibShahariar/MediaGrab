@@ -158,18 +158,17 @@ def handle_message(message: object, *, executable: str = "mediagrab") -> dict[st
     output_format = message.get("format")
     if output_format is not None and output_format not in {"mkv", "mp4", "m4a", "vtt"}:
         raise ProtocolError("format must be mkv, mp4, m4a or vtt")
-    if audio_url := (message.get("audio_url") if isinstance(message, dict) else None):
+    audio_url = message.get("audio_url") if isinstance(message, dict) else None
+    if audio_url is not None:
+        if message_type != "add-url":
+            raise ProtocolError("audio_url is supported only for add-url messages")
+        audio_url = validate_message({"version": PROTOCOL_VERSION, "type": "add-url", "url": audio_url})
         if title is not None and (
             not isinstance(title, str) or len(title) > 200
             or any(ord(char) < 32 for char in title)
             or "/" in title or "\\" in title
         ):
             raise ProtocolError("title must be a safe string of at most 200 characters")
-    audio_url = message.get("audio_url") if isinstance(message, dict) else None
-    if audio_url is not None:
-        if message_type != "add-url":
-            raise ProtocolError("audio_url is supported only for add-url messages")
-        audio_url = validate_message({"version": PROTOCOL_VERSION, "type": "add-url", "url": audio_url})
         payload = {"url": url, "audio_url": audio_url}
         if isinstance(title, str) and title.strip():
             payload["title"] = title.strip()
@@ -178,7 +177,6 @@ def handle_message(message: object, *, executable: str = "mediagrab") -> dict[st
         command = [executable, "--add-stream", json.dumps(payload, separators=(",", ":"), ensure_ascii=False)]
     else:
         command = [executable, argument, url]
-    if audio_url is None:
         if title is not None:
             if (
                 not isinstance(title, str) or len(title) > 200
@@ -192,7 +190,7 @@ def handle_message(message: object, *, executable: str = "mediagrab") -> dict[st
             if len(command) == 3:
                 command.append("")
             command.append(output_format)
-        try:
+    try:
         result = subprocess.run(
             command,
             check=False,
