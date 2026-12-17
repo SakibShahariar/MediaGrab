@@ -859,6 +859,14 @@ def test_supplied_filename_is_sanitized_and_used(tmp_path: Path, server: str) ->
     assert path.name == "My Video:v2.bin"
 
 
+def test_supplied_filename_extension_overrides_url_extension(tmp_path: Path, server: str) -> None:
+    path = DownloadTask(
+        f"{server}/payload.bin", tmp_path,
+        filename="actual-video.mkv",
+    ).run()
+    assert path.name == "actual-video.mkv"
+
+
 def test_multi_connection_download_assembles_valid_file(server: str, tmp_path: Path) -> None:
     path = DownloadTask(
         f"{server}/payload.bin", tmp_path, connections=4
