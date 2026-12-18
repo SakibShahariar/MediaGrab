@@ -868,3 +868,12 @@ def test_queue_restore_preserves_outcomes_without_duplicate_interrupted_history(
     assert 'if restored_state == "Interrupted" and not row.interrupted_recorded:' in restore
     assert 'elif persisted_state == "Scheduled" and row.start_at:' in restore
     assert 'elif persisted_state in {"Paused", "Failed", "Cancelled"}:' in restore
+
+
+def test_recurring_rows_drop_previous_output_before_next_scheduled_run() -> None:
+    source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
+    finished = source.split("    def _download_finished(", 1)[1].split("class MediaGrabApplication(", 1)[0]
+    repeat = finished.split('row.repeat in {"daily", "weekly"}', 1)[1].split("if row.remove_after_cancel:", 1)[0]
+    assert "row.output_path = None" in repeat
+    assert "row.metadata = {}" in repeat
+    assert repeat.index("row.output_path = None") < repeat.index('row.finish("Scheduled")')
