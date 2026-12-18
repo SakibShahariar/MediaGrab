@@ -639,9 +639,16 @@ class DownloadTask:
         next_job = {"index": 0}
         job_lock = threading.Lock()
 
+        stop_assigning = threading.Event()
+
         def worker() -> None:
             while True:
                 with job_lock:
+                    # A failed range must stop the shared work queue. Other
+                    # workers may finish their current request, but must not
+                    # start another chunk after the failure is observed.
+                    if stop_assigning.is_set() or errors or self._cancel.is_set() or self._pause.is_set():
+                        return
                     index = next_job["index"]
                     if index >= len(jobs):
                         return
@@ -651,6 +658,8 @@ class DownloadTask:
                     start, end, path, rate, progress, progress_lock, errors,
                     on_progress, total, last_progress, speedometer, etag, last_modified,
                 )
+                if errors:
+                    stop_assigning.set()
 
         workers = [
             threading.Thread(target=worker, daemon=True)
