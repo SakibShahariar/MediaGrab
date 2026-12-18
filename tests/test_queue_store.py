@@ -342,3 +342,22 @@ def test_invalid_persisted_schedule_timestamps_are_dropped(tmp_path: Path) -> No
         {"url": "https://example.test/bad.bin", "state": "Scheduled"},
         {"url": "https://example.test/empty.bin"},
     ]
+
+def test_persisted_queue_states_round_trip_and_unknown_states_are_dropped(tmp_path: Path) -> None:
+    path = tmp_path / "queue.json"
+    supported = ("Scheduled", "Paused", "Failed", "Cancelled", "Interrupted")
+    entries = [
+        {"url": f"https://example.test/{state.lower()}.bin", "state": state}
+        for state in supported
+    ]
+    entries.append({"url": "https://example.test/unknown.bin", "state": "Running"})
+
+    save_queue(entries, path)
+    restored = load_queue(path)
+    by_url = {entry["url"]: entry for entry in restored}
+
+    for state in supported:
+        url = f"https://example.test/{state.lower()}.bin"
+        assert by_url[url]["state"] == state
+    assert "state" not in by_url["https://example.test/unknown.bin"]
+
