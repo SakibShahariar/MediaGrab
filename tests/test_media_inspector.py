@@ -266,7 +266,7 @@ def test_hls_exact_size_handles_initialization_map(monkeypatch):
         return 100 if url.endswith("init.mp4") else 250
 
     monkeypatch.setattr("mediagrab.media_inspector._hls_segment_size", fake_probe)
-    playlist = '#EXTM3U\\n#EXT-X-MAP:URI="init.mp4"\\n#EXTINF:4.0,\\nsegment.m4s\\n'
+    playlist = '#EXTM3U\n#EXT-X-MAP:URI="init.mp4"\n#EXTINF:4.0,\nsegment.m4s\n'
     assert _hls_exact_size("https://cdn.example.test/video/index.m3u8", playlist, timeout=2) == 350
     assert probed == [
         "https://cdn.example.test/video/init.mp4",
