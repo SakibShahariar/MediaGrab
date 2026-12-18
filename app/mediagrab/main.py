@@ -2226,9 +2226,18 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             row.repeat = entry.get("repeat")
             is_candidate = entry.get("candidate") is True
             row.interrupted_recorded = entry.get("interrupted_recorded") is True
-            restored_state = "Detected" if is_candidate else ("Scheduled" if row.start_at else "Interrupted")
+            persisted_state = entry.get("state")
+            if is_candidate:
+                restored_state = "Detected"
+            elif persisted_state in {"Scheduled", "Paused", "Failed", "Cancelled"}:
+                restored_state = persisted_state
+            elif row.start_at and persisted_state is None:
+                # Backward compatibility for queue files written before explicit states.
+                restored_state = "Scheduled"
+            else:
+                restored_state = "Interrupted"
             row.finish(restored_state)
-            if not is_candidate and not row.start_at and not row.interrupted_recorded:
+            if restored_state == "Interrupted" and not row.interrupted_recorded:
                 try:
                     append_history(make_interrupted_history_entry(
                         entry, default_destination=str(self.download_directory)
@@ -2448,6 +2457,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             }
             if state == "Detected":
                 entry["candidate"] = True
+            if state in {"Scheduled", "Paused", "Failed", "Cancelled"}:
+                entry["state"] = state
             if state == "Interrupted" and row.interrupted_recorded:
                 entry["interrupted_recorded"] = True
             if row.replacement_target and row.replacement_signature:
