@@ -26,7 +26,13 @@ async function capturePageThumbnail() {
   }
   capturedThumbnailUrl = pageMeta.thumbnail;
   capturedThumbnailPromise = (async () => {
-    const response = await fetch(pageMeta.thumbnail, {
+    const posterUrl = new URL(pageMeta.thumbnail);
+    const posterHost = posterUrl.hostname.toLowerCase();
+    if (posterUrl.protocol !== "https:" || posterUrl.username || posterUrl.password ||
+        posterHost === "localhost" || posterHost.endsWith(".localhost") ||
+        posterHost.endsWith(".local") || posterHost.endsWith(".internal") ||
+        /^\\d/.test(posterHost) || posterHost.startsWith("[")) return null;
+    const response = await fetch(posterUrl.href, {
       credentials: "omit",
       referrerPolicy: "no-referrer",
       signal: AbortSignal.timeout(5000)
