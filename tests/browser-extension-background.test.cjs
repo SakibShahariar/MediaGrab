@@ -103,16 +103,22 @@ for (const browserName of ["firefox", "chromium"]) {
     };
     const h = loadBackground(browserName, fetchImpl);
     const observe = h.webRequestRegistration.listener;
-    observe({
+    const videoResponse = {
       url: "https://cdn.example.test/video.mp4",
       tabId: 4,
       type: "media",
       statusCode: 200,
       responseHeaders: [{name: "Content-Type", value: "video/mp4"}]
-    });
+    };
+    observe(videoResponse);
+    observe(videoResponse);
     await settle();
     await settle();
-    assert.equal(requests.length, 1);
+    assert.equal(requests.length, 1, "duplicate response events share one in-flight size probe");
+    observe(videoResponse);
+    await settle();
+    await settle();
+    assert.equal(requests.length, 1, "a successful size probe is not repeated for a known-size candidate");
     assert.equal(requests[0].options.method, "HEAD");
     assert.equal(requests[0].options.credentials, "omit");
     assert.equal(requests[0].options.redirect, "error");
