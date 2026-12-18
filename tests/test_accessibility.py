@@ -194,7 +194,8 @@ def test_per_download_destination_is_wired() -> None:
     from pathlib import Path
     source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
     assert 'title="Save to folder"' in source
-    assert 'destination=destination_entry.get_text().strip() or None' in source
+    assert 'destination = destination_entry.get_text().strip() or None if destination_entry else None' in source
+    assert 'destination=destination' in source
     assert '"destination": row.destination_override' in source
     assert 'row.destination_override or self.download_directory' in source
 
