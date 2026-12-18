@@ -159,6 +159,7 @@ class MediaStreamTask:
         self.ffmpeg_path = ffmpeg_path or shutil.which("ffmpeg")
         self._cancel = threading.Event()
         self._lock = threading.Lock()
+        self._started = False
         self._process_lock = threading.Lock()
         self._process: subprocess.Popen[str] | None = None
         self._state = "queued"
@@ -209,11 +210,15 @@ class MediaStreamTask:
             self._terminate_process(process)
 
     def run(self, on_progress: ProgressCallback | None = None) -> Path:
-        if self.state != "queued":
-            raise DownloadError(f"Task cannot start from state {self.state!r}")
-        if self._cancel.is_set():
-            self._set_state("cancelled")
-            raise DownloadError("Download cancelled before start")
+        # Claim this task atomically. Checking state and changing it later
+        # leaves a window in which concurrent callers can both launch FFmpeg.
+        with self._lock:
+            if self._state != "queued" or self._started:
+                raise DownloadError(f"Task cannot start from state {self._state!r}")
+            self._started = True
+            if self._cancel.is_set():
+                self._state = "cancelled"
+                raise DownloadError("Download cancelled before start")
 
         self.destination.mkdir(parents=True, exist_ok=True)
         original = filename_from_url(self.url)
