@@ -1038,3 +1038,18 @@ def test_narrow_queue_rows_keep_file_type_in_secondary_text() -> None:
     assert "self.status_label.set_width_chars(5 if narrow else 10)" in narrow
     assert "self.progress.set_size_request(48 if narrow else 88, -1)" in narrow
     assert 'self._progress_text = f"{self.file_type} · Size unknown"' in row
+
+
+def test_browser_poster_metadata_is_attached_to_detected_and_queued_rows() -> None:
+    source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
+    assert "def _browser_candidate_metadata(url: str)" in source
+    assert 'f"browser-{digest}.jpg"' in source
+    assert 'f"browser-{digest}.json"' in source
+    assert 'row.metadata.update(_browser_candidate_metadata(original_url))' in source
+    assert 'row.metadata.update(_browser_candidate_metadata(url))' in source
+    assert "def set_thumbnail(self)" in source
+    assert "self.leading_icon.set_from_file(thumbnail)" in source
+    detected = source.split("class DetectedMediaRow(", 1)[1].split("class MediaGrabWindow(", 1)[0]
+    assert 'if media_kind == "video":' in detected
+    assert 'details.append(f"{width}×{height}")' in detected
+    assert 'details.append(f"Duration {duration_label}")' in detected
