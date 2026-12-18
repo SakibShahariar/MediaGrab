@@ -2240,7 +2240,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 restored_state = "Detected"
             elif persisted_state == "Scheduled" and row.start_at:
                 restored_state = "Scheduled"
-            elif persisted_state in {"Paused", "Failed", "Cancelled"}:
+            elif persisted_state in {"Paused", "Failed", "Cancelled", "Interrupted"}:
                 restored_state = persisted_state
             elif row.start_at and persisted_state is None:
                 # Backward compatibility for queue files written before explicit states.
@@ -2492,6 +2492,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 entry["candidate"] = True
             if state in {"Scheduled", "Paused", "Failed", "Cancelled"}:
                 entry["state"] = state
+            elif state != "Detected":
+                # Any in-flight or queued attempt becomes Interrupted on restart.
+                entry["state"] = "Interrupted"
             if state == "Interrupted" and row.interrupted_recorded:
                 entry["interrupted_recorded"] = True
             if row.replacement_target and row.replacement_signature:
