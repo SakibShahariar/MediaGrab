@@ -159,6 +159,8 @@ class MediaStreamTask:
         self.ffmpeg_path = ffmpeg_path or shutil.which("ffmpeg")
         self._cancel = threading.Event()
         self._lock = threading.Lock()
+        self._process_lock = threading.Lock()
+        self._process: subprocess.Popen[str] | None = None
         self._state = "queued"
         if not self.ffmpeg_path:
             raise ValueError("FFmpeg is required for HLS/DASH downloads; install it with: sudo dnf install ffmpeg")
@@ -172,8 +174,21 @@ class MediaStreamTask:
         with self._lock:
             self._state = value
 
+    @staticmethod
+    def _terminate_process(process: subprocess.Popen[str]) -> None:
+        try:
+            if process.poll() is None:
+                process.terminate()
+        except OSError:
+            # The process may have exited between poll() and terminate().
+            pass
+
     def cancel(self) -> None:
         self._cancel.set()
+        with self._process_lock:
+            process = self._process
+        if process is not None:
+            self._terminate_process(process)
 
     def run(self, on_progress: ProgressCallback | None = None) -> Path:
         if self.state != "queued":
@@ -217,6 +232,10 @@ class MediaStreamTask:
                 errors="replace", bufsize=1,
                 env={**os.environ, **({"http_proxy": self.proxy_url, "https_proxy": self.proxy_url} if self.proxy_url else {})},
             )
+            with self._process_lock:
+                self._process = process
+            if self._cancel.is_set():
+                self._terminate_process(process)
             assert process.stdout is not None
             for line in process.stdout:
                 if self._cancel.is_set():
@@ -284,3 +303,6 @@ class MediaStreamTask:
                     temporary.unlink(missing_ok=True)
                 except OSError:
                     pass
+            with self._process_lock:
+                if self._process is process:
+                    self._process = None
