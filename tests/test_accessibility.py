@@ -624,7 +624,7 @@ def test_download_rows_constrain_long_filenames_and_overflow() -> None:
     assert "self.set_title_lines(1)" in row
     assert "self.set_hexpand(True)" in row
     assert "self.set_halign(Gtk.Align.FILL)" in row
-    assert "self.progress.set_size_request(56 if narrow else 88, -1)" in row
+    assert "self.progress.set_size_request(48 if narrow else 88, -1)" in row
     assert "scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)" in source
 
 
