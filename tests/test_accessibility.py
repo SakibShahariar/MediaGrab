@@ -948,3 +948,10 @@ def test_removal_requested_during_recurring_transfer_skips_next_occurrence() -> 
     repeat = finished.split('row.repeat in {"daily", "weekly"}', 1)[1].split("if row.remove_after_cancel:", 1)[0]
     assert "and not row.remove_after_cancel" in repeat
     assert repeat.index("and not row.remove_after_cancel") < repeat.index("row.output_path = None")
+
+
+def test_enqueue_refreshes_filters_before_network_gate_can_return() -> None:
+    source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
+    enqueue = source.split("    def _enqueue_download(", 1)[1].split("    def _apply_window_mode(", 1)[0]
+    assert enqueue.index('row.status_label.set_text("Queued")') < enqueue.index("self._update_summary()")
+    assert enqueue.index("self._update_summary()") < enqueue.index("self._start_next_downloads()")
