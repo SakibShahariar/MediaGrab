@@ -168,8 +168,13 @@ async function probeResourceSize(url) {
   return null;
 }
 
+const pendingSizeProbes = new Set();
+
 function probeCandidateSize(tabId, url) {
   if (typeof fetch !== "function") return;
+  const probeKey = String(tabId) + "\\u0000" + url;
+  if (pendingSizeProbes.has(probeKey)) return;
+  pendingSizeProbes.add(probeKey);
   probeResourceSize(url).then((size) => {
     if (size === null || !Number.isSafeInteger(size)) return;
     return mutateCandidates((current) => {
@@ -181,6 +186,8 @@ function probeCandidateSize(tabId, url) {
     });
   }).catch((error) => {
     console.debug?.("MediaGrab size probe unavailable:", error.message);
+  }).finally(() => {
+    pendingSizeProbes.delete(probeKey);
   });
 }
 
