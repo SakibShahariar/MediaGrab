@@ -95,7 +95,7 @@ _FILTER_PREFERENCES = {
     "category": "All categories",
 }
 _ALLOWED_FILTER_VALUES = {
-    "status": {"All statuses", "Completed", "Failed", "Cancelled", "Paused"},
+    "status": {"All statuses", "Completed", "Failed", "Cancelled", "Paused", "Interrupted"},
     "file_type": {"All files", "Video", "Audio", "HLS/DASH", "Subtitles", "Other"},
     "date_range": {"Any time", "Last 24 hours", "Last 7 days", "Last 30 days"},
     "size_filter": {"Any size", "Unknown size", "Under 100 MB", "100 MB–1 GB", "Over 1 GB"},
