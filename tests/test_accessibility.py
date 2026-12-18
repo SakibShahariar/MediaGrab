@@ -1031,14 +1031,23 @@ def test_footer_shows_only_active_speed_and_active_batch_progress() -> None:
     assert "self._footer_box.set_visible(" in source
 
 
-def test_narrow_queue_rows_keep_file_type_in_secondary_text() -> None:
+def test_queue_rows_keep_subtitles_focused_on_transfer_information() -> None:
     source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
     row = source.split("class DownloadRow(", 1)[1].split("class DetectedMediaRow(", 1)[0]
     narrow = row.split("def set_narrow_layout(", 1)[1].split("def start_timing(", 1)[0]
     assert "self.type_chip.set_visible(not narrow)" in narrow
     assert "self.status_label.set_width_chars(5 if narrow else 10)" in narrow
     assert "self.progress.set_size_request(48 if narrow else 88, -1)" in narrow
-    assert 'self._progress_text = f"{self.file_type} · Size unknown"' in row
+    assert 'self._progress_text = "Size unknown"' in row
+    assert "self._progress_text = size_text" in row
+    assert "self.file_type" not in row.split("def finish(", 1)[1].split("class DetectedMediaRow(", 1)[0]
+
+
+def test_ffmpeg_stream_rows_hide_the_input_manifest_type_chip() -> None:
+    source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    row = source.split("class DownloadRow(", 1)[1].split("class DetectedMediaRow(", 1)[0]
+    assert "self.is_stream_task = isinstance(task, MediaStreamTask)" in row
+    assert "self.type_chip.set_visible(not self.is_stream_task)" in row
 
 
 def test_browser_poster_metadata_is_attached_to_detected_and_queued_rows() -> None:
