@@ -426,7 +426,10 @@ class DownloadRow(Adw.ActionRow):
         self.window.cancel_download(self)
 
     def _context_remove(self, *_args: object) -> None:
-        self.window.show_remove_options(self)
+        if self.status_label.get_text() == "Completed":
+            self.window.remove_from_history(self)
+        else:
+            self.window.show_remove_options(self)
 
     def _context_delete(self, *_args: object) -> None:
         self.window.show_remove_options(self)
@@ -2353,6 +2356,26 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             self._pending_downloads.remove(row)
         self._remove_queue_row(row, delete_files=delete_files)
 
+    def remove_from_history(self, row: DownloadRow) -> None:
+        """Remove a completed item's history record and queue row without deleting its file."""
+        if row not in self._rows or row.status_label.get_text() != "Completed":
+            return
+        target = row.output_path
+        if target is None:
+            target = Path(row.destination_override or self.download_directory) / row.filename
+        target_key = target.absolute()
+        try:
+            save_history([
+                entry for entry in load_history()
+                if (Path(str(entry["destination"])) / str(entry["filename"])).absolute() != target_key
+            ])
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            self.toast_overlay.add_toast(Adw.Toast.new(f"Could not remove history record: {exc}"))
+            return
+        self._remove_queue_row(
+            row, toast_message="Removed from history. The downloaded file was kept."
+        )
+
     def _delete_row_files(self, row: DownloadRow) -> str:
         if row.output_path is not None:
             target = row.output_path
@@ -2391,7 +2414,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     removed += 1
         return "Partial download data deleted." if removed else "No partial data remained."
 
-    def _remove_queue_row(self, row: DownloadRow, *, delete_files: bool = False) -> None:
+    def _remove_queue_row(
+        self, row: DownloadRow, *, delete_files: bool = False, toast_message: str | None = None
+    ) -> None:
         if row not in self._rows:
             return
         file_message = None
@@ -2407,7 +2432,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self._update_count()
         self._update_batch_label()
         self._persist_queue()
-        message = file_message or "Item removed from the queue. Local files were kept."
+        message = toast_message or file_message or "Item removed from the queue. Local files were kept."
         self.toast_overlay.add_toast(Adw.Toast.new(message))
 
     def _on_clear_completed(self, _button: Gtk.Button) -> None:
