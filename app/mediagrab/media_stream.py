@@ -11,7 +11,7 @@ from typing import Callable
 from urllib.parse import urlparse
 
 from mediagrab.checksum import ChecksumMismatchError, parse_expected_checksum, verify_file
-from mediagrab.downloader import DownloadError, DownloadProgress, filename_from_url, safe_output_filename, unique_output_path
+from mediagrab.downloader import DownloadError, DownloadProgress, filename_from_url, output_path_reservation, safe_output_filename
 
 ProgressCallback = Callable[[DownloadProgress], None]
 _OUTPUT_FORMATS = {"mkv": "matroska", "mp4": "mp4", "m4a": "mp4", "vtt": "webvtt"}
@@ -209,6 +209,15 @@ class MediaStreamTask:
         if process is not None:
             self._terminate_process(process)
 
+    def _target_filename(self) -> str:
+        original = filename_from_url(self.url)
+        stem = Path(original).stem or "media"
+        if self.filename:
+            stem = Path(self.filename).stem or "media"
+        extension = "m4a" if self.audio_only else self.output_format
+        return f"{stem}.{extension}"
+
+    @output_path_reservation(lambda task: task._target_filename())
     def run(self, on_progress: ProgressCallback | None = None) -> Path:
         # Claim this task atomically. Checking state and changing it later
         # leaves a window in which concurrent callers can both launch FFmpeg.
@@ -221,12 +230,7 @@ class MediaStreamTask:
                 raise DownloadError("Download cancelled before start")
 
         self.destination.mkdir(parents=True, exist_ok=True)
-        original = filename_from_url(self.url)
-        stem = Path(original).stem or "media"
-        if self.filename:
-            stem = Path(self.filename).stem or "media"
-        extension = "m4a" if self.audio_only else self.output_format
-        target = unique_output_path(self.destination, f"{stem}.{extension}")
+        target = self._reserved_output_path
         temporary = self.destination / f".{target.stem}.mediagrab-part.{self.output_format}"
         if temporary.exists():
             try:
