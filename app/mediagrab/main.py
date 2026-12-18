@@ -3424,6 +3424,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             return
         self._pending_downloads.append(row)
         row.status_label.set_text("Queued")
+        self._update_summary()
         self._start_next_downloads()
 
     def _apply_window_mode(self) -> None:
