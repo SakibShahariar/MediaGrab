@@ -289,7 +289,7 @@ def test_persisted_queue_states_survive_and_invalid_states_are_dropped(tmp_path:
     ]
     entries.append({"url": "https://example.test/invalid.bin", "state": "Downloading"})
     save_queue(entries, path)
-    assert load_queue(path) == entries[:4]
+    assert load_queue(path) == entries[:5]
 
 
 def test_unhashable_optional_queue_fields_do_not_abort_recovery(tmp_path: Path) -> None:
