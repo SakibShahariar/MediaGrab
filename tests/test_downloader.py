@@ -2130,3 +2130,20 @@ def test_concurrent_run_starts_only_one_direct_transfer(
     assert calls == [1]
     assert (tmp_path / "file.bin").read_bytes() == b"x"
     assert task.state == "completed"
+
+
+def test_segmented_setup_io_error_marks_task_failed(tmp_path: Path, monkeypatch) -> None:
+    task = DownloadTask(
+        "https://cdn.example/payload.bin", tmp_path, connections=2
+    )
+
+    def fail_segmented(*_args, **_kwargs):
+        raise OSError("disk became unavailable")
+
+    monkeypatch.setattr(task, "_segmented_download", fail_segmented)
+
+    with pytest.raises(DownloadError, match="File or network I/O error: disk became unavailable"):
+        task.run()
+
+    assert task.state == "failed"
+
