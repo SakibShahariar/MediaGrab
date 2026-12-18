@@ -1029,6 +1029,9 @@ def test_footer_shows_only_active_speed_and_active_batch_progress() -> None:
     assert 'self.batch_label.set_visible(True)' in source
     assert 'self.batch_label.set_visible(False)' in source
     assert "self.speed_graph.set_visible(" in source
+    assert "footer.set_visible(False)" in source
+    assert "def _refresh_footer_visibility(self)" in source
+    assert "self._footer_box.set_visible(" in source
 
 
 def test_narrow_queue_rows_keep_file_type_in_secondary_text() -> None:
