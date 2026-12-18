@@ -333,7 +333,10 @@ class DownloadRow(Adw.ActionRow):
         self.insert_action_group("download", self._context_actions)
         self._context_menu = Gtk.PopoverMenu.new_from_model(None)
         self._context_menu.set_has_arrow(True)
-        self._context_menu.set_parent(self)
+        # Anchor the popover to the actual overflow control. Parenting it to
+        # the full ActionRow and calculating a synthetic row-wide coordinate
+        # can detach it from the trigger in GTK's constrained popover layout.
+        self._context_menu.set_parent(self.more_button)
         self._context_menu.set_position(Gtk.PositionType.BOTTOM)
         self._context_click = Gtk.GestureClick()
         self._context_click.set_button(3)
@@ -349,10 +352,10 @@ class DownloadRow(Adw.ActionRow):
 
     def _on_more_clicked(self, _button: Gtk.Button) -> None:
         """Expose the row's context actions through a discoverable button."""
-        self._show_context_menu(max(0, self.get_width() - 24), self.get_height() / 2)
+        self._show_context_menu()
 
     def _on_context_pressed(self, _gesture: Gtk.GestureClick, _presses: int, x: float, y: float) -> None:
-        self._show_context_menu(x, y)
+        self._show_context_menu()
 
     def _on_context_long_press(self, _gesture: Gtk.GestureLongPress, x: float, y: float) -> None:
         self._show_context_menu(x, y)
@@ -361,11 +364,11 @@ class DownloadRow(Adw.ActionRow):
         is_menu_key = keyval == Gdk.KEY_Menu
         is_shift_f10 = keyval == Gdk.KEY_F10 and bool(state & Gdk.ModifierType.SHIFT_MASK)
         if is_menu_key or is_shift_f10:
-            self._show_context_menu(self.get_width() / 2, self.get_height() / 2)
+            self._show_context_menu()
             return True
         return False
 
-    def _show_context_menu(self, x: float, y: float) -> None:
+    def _show_context_menu(self) -> None:
         state = self.status_label.get_text()
         menu = Gio.Menu()
         if state == "Detected":
@@ -399,25 +402,9 @@ class DownloadRow(Adw.ActionRow):
             menu.append("Remove from queue…", "download.remove")
         self._context_menu.set_menu_model(menu)
 
-        # Anchor inside the row's visible bounds. A fixed BOTTOM position makes
-        # menus open off-screen for rows near the bottom of a long queue; choose
-        # the side with more room and keep the horizontal anchor away from edges.
-        root = self.get_root()
-        position = Gtk.PositionType.BOTTOM
-        if isinstance(root, Gtk.Window):
-            translated = self.translate_coordinates(root, 0, 0)
-            if translated and translated[0]:
-                row_top = translated[1]
-                room_below = root.get_height() - (row_top + self.get_height())
-                room_above = row_top
-                if room_below < 180 and room_above > room_below:
-                    position = Gtk.PositionType.TOP
-        self._context_menu.set_position(position)
-        anchor_x = min(max(8, int(x)), max(8, self.get_width() - 220))
-        anchor_y = min(max(4, int(y)), max(4, self.get_height() - 4))
-        self._context_menu.set_pointing_to(
-            Gdk.Rectangle(x=anchor_x, y=anchor_y, width=1, height=1)
-        )
+        # Gtk.Popover now uses the overflow button as its anchor, so GTK
+        # can constrain it to the window and flip it vertically as needed.
+        self._context_menu.set_position(Gtk.PositionType.BOTTOM)
         self._context_menu.popup()
 
     def _context_pause(self, *_args: object) -> None:
