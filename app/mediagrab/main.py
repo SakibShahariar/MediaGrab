@@ -764,7 +764,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self._apply_window_mode()
 
         header = Adw.HeaderBar()
-        header.set_title_widget(Adw.WindowTitle(title="Downloads"))
+        header.set_title_widget(Adw.WindowTitle(title=_("Downloads")))
 
         sidebar_toggle = self._create_sidebar_toggle("content")
         header.pack_start(sidebar_toggle)
