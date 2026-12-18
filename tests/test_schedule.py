@@ -34,3 +34,28 @@ def test_next_occurrence_skips_multiple_missed_intervals() -> None:
 
     assert next_daily is not None and current < next_daily <= current + timedelta(days=1)
     assert next_weekly is not None and current < next_weekly <= current + timedelta(weeks=1)
+
+
+@pytest.mark.parametrize(
+    ("persisted_state", "candidate", "start_at", "expected"),
+    [
+        ("Paused", False, None, "Paused"),
+        ("Failed", False, None, "Failed"),
+        ("Cancelled", False, None, "Cancelled"),
+        ("Interrupted", False, None, "Interrupted"),
+        ("Scheduled", False, "2099-12-01 09:30", "Scheduled"),
+        ("Interrupted", False, "2099-12-01 09:30", "Scheduled"),
+        ("Interrupted", False, "2000-01-01 09:30", "Interrupted"),
+        (None, False, "2099-12-01 09:30", "Scheduled"),
+        (None, False, None, "Interrupted"),
+        ("Failed", True, None, "Detected"),
+    ],
+)
+def test_restored_queue_state(
+    persisted_state: str | None, candidate: bool, start_at: str | None, expected: str
+) -> None:
+    from mediagrab.schedule import restored_queue_state
+
+    assert restored_queue_state(
+        persisted_state, candidate=candidate, start_at=start_at
+    ) == expected
