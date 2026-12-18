@@ -14,6 +14,7 @@ import pytest
 from mediagrab.native_host import (
     MAX_MESSAGE_BYTES,
     ProtocolError,
+    _store_browser_thumbnail,
     handle_message,
     read_message,
     validate_message,
@@ -269,3 +270,42 @@ def test_candidate_manifest_kind_selects_typed_cli_action(tmp_path: Path) -> Non
     assert log.read_text().splitlines() == ["--add-candidate-hls", "https://cdn.example.test/stream?id=1"]
     with pytest.raises(ProtocolError, match="media_kind"):
         handle_message({"version": 1, "type": "add-candidate", "url": "https://cdn.example.test/x", "media_kind": "video"}, executable=str(fake))
+
+
+def test_browser_poster_is_bounded_and_cached_by_source_url(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    url = "https://media.example.test/watch?id=42"
+    image = b"\\xff\\xd8\\xff" + b"poster-bytes"
+    import base64
+    from hashlib import sha256
+
+    message = {
+        "version": 1,
+        "type": "add-candidate",
+        "url": url,
+        "thumbnail_data": "data:image/jpeg;base64," + base64.b64encode(image).decode("ascii"),
+        "duration_seconds": 125.5,
+        "width": 1920,
+        "height": 1080,
+    }
+    _store_browser_thumbnail(url, message)
+    digest = sha256(url.encode("utf-8")).hexdigest()
+    directory = tmp_path / "mediagrab" / "thumbnails"
+    assert (directory / f"browser-{digest}.jpg").read_bytes() == image
+    metadata = json.loads((directory / f"browser-{digest}.json").read_text())
+    assert metadata == {"duration_seconds": 125.5, "width": 1920, "height": 1080}
+
+
+def test_browser_poster_rejects_oversized_or_non_jpeg_data(tmp_path: Path, monkeypatch) -> None:
+    import base64
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    url = "https://media.example.test/watch"
+    for image in (b"not-a-jpeg", b"\\xff\\xd8\\xff" + b"x" * (96 * 1024 + 1)):
+        message = {
+            "version": 1,
+            "type": "add-url",
+            "url": url,
+            "thumbnail_data": "data:image/jpeg;base64," + base64.b64encode(image).decode("ascii"),
+        }
+        with pytest.raises(ProtocolError, match="thumbnail_data"):
+            _store_browser_thumbnail(url, message)
