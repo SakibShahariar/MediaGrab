@@ -13,6 +13,7 @@ from mediagrab.checksum import parse_expected_checksum
 OPTIONAL_URL_FIELDS = ("audio_url", "subtitle_url")
 OUTPUT_FORMATS = {"mkv", "mp4"}
 DASH_VIDEO_STREAM_INDEX_FIELD = "dash_video_stream_index"
+PERSISTED_QUEUE_STATES = {"Scheduled", "Paused", "Failed", "Cancelled"}
 
 
 def _valid_output_format(value: Any) -> bool:
@@ -71,6 +72,8 @@ def _copy_extended_fields(item: dict[str, Any], entry: QueueEntry) -> None:
     filename = item.get("filename")
     if isinstance(filename, str) and filename and not any(char in filename for char in "/\\\x00") and len(filename) <= 180:
         entry["filename"] = filename
+    if item.get("state") in PERSISTED_QUEUE_STATES:
+        entry["state"] = item["state"]
     category = item.get("category")
     if isinstance(category, str) and 1 <= len(category) <= 40:
         entry["category"] = category
