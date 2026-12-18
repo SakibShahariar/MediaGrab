@@ -181,7 +181,25 @@ class MediaStreamTask:
                 process.terminate()
         except OSError:
             # The process may have exited between poll() and terminate().
-            pass
+            return
+
+        def force_kill_if_needed() -> None:
+            try:
+                process.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                try:
+                    process.kill()
+                except OSError:
+                    pass
+            except OSError:
+                pass
+
+        # Escalate outside the GTK thread if FFmpeg ignores SIGTERM.
+        threading.Thread(
+            target=force_kill_if_needed,
+            daemon=True,
+            name="mediagrab-ffmpeg-stop",
+        ).start()
 
     def cancel(self) -> None:
         self._cancel.set()
