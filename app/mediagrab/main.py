@@ -56,7 +56,7 @@ from mediagrab.settings_store import (
     ACCENTS, DENSITIES, export_settings, import_settings, load_settings,
     restore_settings_backup, save_settings,
 )
-from mediagrab.schedule import is_due, next_occurrence, parse_schedule, restored_queue_state
+from mediagrab.schedule import is_due, next_occurrence, parse_schedule, restored_queue_state, should_record_interrupted_history
 from mediagrab.diagnostics import configure_logging, get_logger, log_event, read_diagnostics
 from mediagrab.url_utils import is_valid_http_url, parse_mirrors, redact_url
 from mediagrab.cli import HELP_TEXT, parse_command
@@ -2303,7 +2303,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 persisted_state, candidate=is_candidate, start_at=row.start_at
             )
             row.finish(restored_state)
-            if restored_state == "Interrupted" and not row.interrupted_recorded:
+            if should_record_interrupted_history(restored_state, row.interrupted_recorded):
                 try:
                     append_history(make_interrupted_history_entry(
                         entry, default_destination=str(self.download_directory)
