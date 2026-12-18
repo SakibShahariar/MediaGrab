@@ -2242,8 +2242,11 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 restored_state = "Scheduled"
             elif persisted_state in {"Paused", "Failed", "Cancelled", "Interrupted"}:
                 restored_state = persisted_state
-            elif row.start_at and persisted_state is None:
-                # Backward compatibility for queue files written before explicit states.
+            elif row.start_at and (
+                persisted_state is None
+                or (persisted_state == "Interrupted" and not is_due(row.start_at))
+            ):
+                # Preserve legacy schedules and future schedules deferred while offline.
                 restored_state = "Scheduled"
             else:
                 restored_state = "Interrupted"
@@ -3506,6 +3509,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             if row.start_at and not is_due(row.start_at):
                 row.status_label.set_text("Scheduled")
                 row.finish("Scheduled")
+                self._persist_queue()
                 continue
             self._active_downloads.add(row)
             row.is_active = True
