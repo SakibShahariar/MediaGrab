@@ -2848,7 +2848,15 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             if not url or not is_valid_http_url(url):
                 skipped += 1
                 return
-            if any(row.url == url and row.status_label.get_text() == "Detected" for row in self._rows):
+            if any(
+                row.url == url
+                and row.status_label.get_text() == "Detected"
+                and row.dash_video_stream_index == stream_index
+                and row.audio_url == audio_url
+                and row.audio_only == audio_only
+                and row.output_format == output_format
+                for row in self._rows
+            ):
                 skipped += 1
                 return
             try:
