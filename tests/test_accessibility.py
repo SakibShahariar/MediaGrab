@@ -1035,7 +1035,7 @@ def test_queue_rows_keep_subtitles_focused_on_transfer_information() -> None:
     source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
     row = source.split("class DownloadRow(", 1)[1].split("class DetectedMediaRow(", 1)[0]
     narrow = row.split("def set_narrow_layout(", 1)[1].split("def start_timing(", 1)[0]
-    assert "self.type_chip.set_visible(not narrow)" in narrow
+    assert "self.type_chip.set_visible(not narrow and not self.is_stream_task)" in narrow
     assert "self.status_label.set_width_chars(5 if narrow else 10)" in narrow
     assert "self.progress.set_size_request(48 if narrow else 88, -1)" in narrow
     assert 'self._progress_text = "Size unknown"' in row
