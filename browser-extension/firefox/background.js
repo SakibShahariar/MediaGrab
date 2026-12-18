@@ -175,7 +175,12 @@ function probeCandidateSize(tabId, url) {
   const probeKey = JSON.stringify([tabId, url]);
   if (pendingSizeProbes.has(probeKey)) return;
   pendingSizeProbes.add(probeKey);
-  probeResourceSize(url).then((size) => {
+  api.storage.session.get(STORAGE_KEY).then((stored) => {
+    const candidates = Array.isArray(stored[STORAGE_KEY]) ? stored[STORAGE_KEY] : [];
+    const candidate = candidates.find((item) => item.tabId === tabId && item.url === url);
+    if (!candidate || candidate.size !== null) return null;
+    return probeResourceSize(url);
+  }).then((size) => {
     if (size === null || !Number.isSafeInteger(size)) return;
     return mutateCandidates((current) => {
       const item = current.find((candidate) =>
