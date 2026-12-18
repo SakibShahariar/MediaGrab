@@ -688,7 +688,7 @@ async function scanActiveTab() {
 
 if (pinToggleButton) {
   if (isSidebarPage) {
-    pinToggleButton.textContent = "Unpin";
+    pinToggleButton.textContent = "Close sidebar";
     pinToggleButton.title = "Close the MediaGrab sidebar";
     pinToggleButton.addEventListener("click", async () => {
       pinToggleButton.disabled = true;
