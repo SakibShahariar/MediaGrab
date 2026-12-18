@@ -660,6 +660,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self._next_repeat: str | None = None
         self._pending_downloads: list[DownloadRow] = []
         self._active_downloads: set[DownloadRow] = set()
+        self._download_threads: dict[DownloadRow, threading.Thread] = {}
+        self._shutdown_requested = False
+        self.connect("close-request", self._on_close_request)
         settings = load_settings()
         self.download_directory = Path(settings["download_directory"])
         self.max_concurrent_downloads = int(settings["max_concurrent_downloads"])
@@ -3502,6 +3505,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 self.pause_download(row)
 
     def _start_next_downloads(self) -> None:
+        if self._shutdown_requested:
+            return
         if not self._network_is_usable():
             self.summary_label.set_text("Waiting for a network connection")
             return
@@ -3519,12 +3524,14 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             row.is_active = True
             row.start_timing()
             row.status_label.set_text("Starting…")
-            threading.Thread(
+            worker = threading.Thread(
                 target=self._run_download,
                 args=(row.task, row),
-                daemon=True,
+                daemon=False,
                 name="mediagrab-download",
-            ).start()
+            )
+            self._download_threads[row] = worker
+            worker.start()
         self._update_summary()
 
     def pause_all_downloads(self) -> None:
@@ -3662,7 +3669,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self, row: DownloadRow, state: str, detail: str, source_failure: bool = False
     ) -> bool:
         if (
-            state == "Failed" and source_failure
+            not self._shutdown_requested
+            and state == "Failed" and source_failure
             and not row.remove_after_cancel and row.has_mirror()
         ):
             mirror = row.use_next_mirror()
@@ -3679,6 +3687,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             return True
         row.is_active = False
         self._active_downloads.discard(row)
+        self._download_threads.pop(row, None)
         if state == "Completed" and row.replacement_target and row.replacement_signature:
             try:
                 replace_completed_download(detail, row.replacement_target, row.replacement_signature)
@@ -3772,8 +3781,34 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             self._remove_queue_row(row, delete_files=row.delete_after_cancel)
         else:
             self._persist_queue()
-        self._start_next_downloads()
+        if self._shutdown_requested:
+            if not self._active_downloads:
+                self.close()
+        else:
+            self._start_next_downloads()
         return GLib.SOURCE_REMOVE
+
+    def _on_close_request(self, *_args: object) -> bool:
+        """Keep the GTK loop alive until active workers have settled on close."""
+        if self._shutdown_requested:
+            return bool(self._active_downloads)
+        self._persist_queue()
+        if not self._active_downloads:
+            return False
+
+        self._shutdown_requested = True
+        for row in list(self._pending_downloads):
+            row.finish("Interrupted")
+        self._pending_downloads.clear()
+        for row in list(self._active_downloads):
+            if row.status_label.get_text() != "Finalizing…":
+                row.task.cancel()
+                row.status_label.set_text("Cancelling…")
+                row.cancel_button.set_sensitive(False)
+                row.pause_button.set_sensitive(False)
+        self._persist_queue()
+        self.summary_label.set_text("Stopping downloads…")
+        return True
 
 
 class MediaGrabApplication(Adw.Application):
