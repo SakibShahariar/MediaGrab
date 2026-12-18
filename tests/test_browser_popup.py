@@ -217,7 +217,11 @@ def test_popup_hands_off_server_or_generated_download_filename() -> None:
         assert "function safeFilenamePart(value)" in js
         assert "function downloadFilename(url, item, titleText, outputFormat)" in js
         assert 'const filename = downloadFilename(url, item, titleText, outputFormat);' in js
-        assert 'sendNative(url, type, {filename, format: outputFormat' in js
+        assert 'sendNative(url, type, {' in js
+        assert 'thumbnail_data: extra.thumbnailData || undefined' in js
+        assert 'await capturePageThumbnail()' in js
+        assert 'new URL(rawThumbnail, document.baseURI).href' in js
+        assert 'canvas.convertToBlob({type: "image/jpeg", quality: 0.68})' in js
         assert 'title: safeFilenamePart(extra.filename || extra.title || pageMeta.title)' in js
         assert 'const leaf = serverName.replace(/\\\\/g, "/").split("/").pop();' in js
         assert 'descriptor = resolutionLabel(item.height);' in js
