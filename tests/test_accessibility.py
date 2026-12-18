@@ -919,3 +919,13 @@ def test_download_row_finish_refreshes_counts_after_setting_status() -> None:
     source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
     finish = source.split("    def finish(", 1)[1].split("class MediaGrabWindow(", 1)[0]
     assert finish.index("self.status_label.set_text(state)") < finish.index("self.window._update_summary()")
+
+
+def test_scheduled_rows_hide_and_reset_old_progress() -> None:
+    source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
+    finish = source.split("    def finish(", 1)[1].split("class MediaGrabWindow(", 1)[0]
+    assert 'is_scheduled = state == "Scheduled"' in finish
+    assert "self.progress.set_visible(not is_candidate and not is_scheduled)" in finish
+    assert "self.progress.set_fraction(0)" in finish
+    assert "self.progress.set_text(None)" in finish
+    assert 'self.set_subtitle(f"Next run: {self.start_at}" if self.start_at else self._progress_text)' in finish
