@@ -791,7 +791,13 @@ def test_queue_context_menu_is_anchored_to_its_overflow_button() -> None:
     assert "def _on_context_pressed" in row
     assert "def _on_context_long_press" in row
     assert "def _on_context_key_pressed" in row
-    assert "self._show_context_menu()" in row
+    for handler in ("def _on_more_clicked", "def _on_context_pressed", "def _on_context_long_press", "def _on_context_key_pressed"):
+        block = row.split(handler, 1)[1].split("\n    def ", 1)[0]
+        if handler == "def _on_context_key_pressed":
+            assert "self._show_context_menu()" in block
+        else:
+            assert "self._show_context_menu()" in block
+            assert "self._show_context_menu(x, y)" not in block
 
 
 def test_scheduled_downloads_have_a_separate_library_filter() -> None:
