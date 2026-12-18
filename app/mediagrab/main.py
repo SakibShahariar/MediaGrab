@@ -262,12 +262,13 @@ class DownloadRow(Adw.ActionRow):
         self.expected_size: int | None = None
         self.category = category or categorize_url(url, is_stream_task=not isinstance(task, DownloadTask))
         self.file_type = file_type_label(url)
-        super().__init__(title=title, subtitle=f"{self.file_type} · Size unknown")
+        self.is_stream_task = isinstance(task, MediaStreamTask)
+        super().__init__(title=title, subtitle="Size unknown")
         self.set_title_lines(1)
         self.set_subtitle_lines(2)
         self.set_hexpand(True)
         self.set_halign(Gtk.Align.FILL)
-        self._progress_text = f"{self.file_type} · Size unknown"
+        self._progress_text = "Size unknown"
         self.window = window
         self.url = url
         self.audio_url = audio_url
@@ -296,6 +297,7 @@ class DownloadRow(Adw.ActionRow):
         self.type_chip = Gtk.Label(label=f"[{file_type_chip(url)}]")
         self.type_chip.add_css_class("dim-label")
         set_accessible_label(self.type_chip, f"File type: {file_type_chip(url)}")
+        self.type_chip.set_visible(not self.is_stream_task)
         self.add_suffix(self.type_chip)
 
         self.status_label = Gtk.Label(label="Queued")
@@ -476,8 +478,8 @@ class DownloadRow(Adw.ActionRow):
         self.type_chip.set_visible(not narrow)
         self.status_label.set_width_chars(5 if narrow else 10)
         self.progress.set_size_request(48 if narrow else 88, -1)
-        # File type remains in the secondary subtitle when its suffix chip is
-        # removed, so narrow layouts do not discard that information.
+        # Keep the subtitle focused on transfer progress; protocol details
+        # belong in the download details view, not the primary queue row.
         self.set_subtitle_lines(2)
         if narrow:
             self.add_css_class("mg-compact-row")
@@ -553,7 +555,7 @@ class DownloadRow(Adw.ActionRow):
         self.candidate_action_button.set_visible(False)
         self.dismiss_candidate_button.set_visible(False)
         self.progress.set_visible(True)
-        self.set_subtitle(f"{self.file_type} · Size unknown")
+        self.set_subtitle("Size unknown")
 
     def _on_cancel(self, _button: Gtk.Button) -> None:
         self.window.cancel_download(self)
@@ -582,7 +584,7 @@ class DownloadRow(Adw.ActionRow):
             return
         self.expected_size = size
         if not self.is_active:
-            self._progress_text = f"{self.file_type} · {format_size(size)}"
+            self._progress_text = format_size(size)
             self.set_subtitle(self._progress_text)
 
     def update_progress(self, progress: DownloadProgress) -> None:
@@ -608,7 +610,7 @@ class DownloadRow(Adw.ActionRow):
             self.status_label.set_text(format_bytes(progress.bytes_per_second))
             self.speed_bps = progress.bytes_per_second
         self.window._update_summary()
-        self._progress_text = f"{self.file_type} · {size_text}"
+        self._progress_text = size_text
         self.elapsed_seconds = self._elapsed_now()
         # During an active transfer, show elapsed time but never average speed.
         # Live current speed remains in the status column.
@@ -663,7 +665,7 @@ class DownloadRow(Adw.ActionRow):
                 if self.average_speed_bps > 0 else "Average speed unavailable"
             )
             self.set_subtitle(
-                f"{self.file_type} · {size_text} · {average_text} · Completed in {format_elapsed(self.elapsed_seconds)}"
+                f"{size_text} · {average_text} · Completed in {format_elapsed(self.elapsed_seconds)}"
             )
         self.window._update_summary()
 
