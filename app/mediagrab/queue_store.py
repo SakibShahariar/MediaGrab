@@ -72,16 +72,18 @@ def _copy_extended_fields(item: dict[str, Any], entry: QueueEntry) -> None:
     filename = item.get("filename")
     if isinstance(filename, str) and filename and not any(char in filename for char in "/\\\x00") and len(filename) <= 180:
         entry["filename"] = filename
-    if item.get("state") in PERSISTED_QUEUE_STATES:
-        entry["state"] = item["state"]
+    state = item.get("state")
+    if isinstance(state, str) and state in PERSISTED_QUEUE_STATES:
+        entry["state"] = state
     category = item.get("category")
     if isinstance(category, str) and 1 <= len(category) <= 40:
         entry["category"] = category
     start_at = item.get("start_at")
     if isinstance(start_at, str) and 1 <= len(start_at) <= 40:
         entry["start_at"] = start_at
-    if item.get("repeat") in {"daily", "weekly"}:
-        entry["repeat"] = item["repeat"]
+    repeat = item.get("repeat")
+    if isinstance(repeat, str) and repeat in {"daily", "weekly"}:
+        entry["repeat"] = repeat
     mirrors = item.get("mirrors")
     if isinstance(mirrors, list) and all(_valid_http_url(value) for value in mirrors):
         entry["mirrors"] = mirrors[:10]
