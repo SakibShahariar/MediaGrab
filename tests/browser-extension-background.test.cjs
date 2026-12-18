@@ -160,7 +160,7 @@ for (const browserName of ["firefox", "chromium"]) {
 
     h.tabsRemoved.fire(17);
     await settle();
-    assert.deepEqual(h.session[STORAGE_KEY], []);
+    assert.equal(h.session[STORAGE_KEY].length, 0);
 
     resolveFetch({
       ok: true,
@@ -172,7 +172,7 @@ for (const browserName of ["firefox", "chromium"]) {
     await settle();
     await settle();
     await settle();
-    assert.deepEqual(h.session[STORAGE_KEY], [], "a late probe must not recreate a removed tab candidate");
+    assert.equal(h.session[STORAGE_KEY].length, 0, "a late probe must not recreate a removed tab candidate");
   });
 
   test(browserName + ": observes and deduplicates media responses per tab", async () => {
