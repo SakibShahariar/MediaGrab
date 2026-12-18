@@ -813,3 +813,30 @@ def test_scheduled_downloads_have_a_separate_library_filter() -> None:
     sidebar = source.split("    def _build_sidebar(", 1)[1].split("    def _build_", 1)[0]
     assert '("Scheduled", _("Scheduled"), "alarm-symbolic")' in sidebar
     assert 'self.status_buttons[name] = button' in sidebar
+
+
+def test_library_groups_detected_and_paused_rows_separately() -> None:
+    source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
+    grouping = source.split("def _download_status_group(", 1)[1].split("def _rate_limit_bytes_per_second", 1)[0]
+    assert 'if state in {"Paused", "Interrupted"}:' in grouping
+    assert 'return "Paused"' in grouping
+    assert 'if state == "Detected":' in grouping
+    assert 'return "Detected"' in grouping
+    assert 'if state == "Scheduled":' in grouping
+
+    counts = source.split("    def _refresh_sidebar_counts(", 1)[1].split("    def _refresh_queue_controls", 1)[0]
+    for state in ("Active", "Detected", "Paused", "Scheduled", "Completed", "Failed"):
+        assert f'"{state}": 0' in counts
+
+    sidebar = source.split("    def _build_sidebar(", 1)[1].split("    def _build_", 1)[0]
+    assert '("Detected", _("Detected media"), "video-x-generic-symbolic")' in sidebar
+    assert '("Paused", _("Paused"), "media-playback-pause-symbolic")' in sidebar
+
+
+def test_scheduled_queue_entries_restore_without_interrupted_history() -> None:
+    source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
+    restore = source.split("    def _restore_queue(", 1)[1].split("    def _update_count(", 1)[0]
+    assert 'restored_state = "Detected" if is_candidate else ("Scheduled" if row.start_at else "Interrupted")' in restore
+    assert "row.finish(restored_state)" in restore
+    assert "if not is_candidate and not row.start_at and not row.interrupted_recorded:" in restore
+    assert "append_history(make_interrupted_history_entry(" in restore
