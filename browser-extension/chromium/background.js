@@ -178,7 +178,7 @@ const pendingSizeProbes = new Set();
 
 function probeCandidateSize(tabId, url) {
   if (typeof fetch !== "function") return;
-  const probeKey = String(tabId) + "\\u0000" + url;
+  const probeKey = JSON.stringify([tabId, url]);
   if (pendingSizeProbes.has(probeKey)) return;
   pendingSizeProbes.add(probeKey);
   probeResourceSize(url).then((size) => {
