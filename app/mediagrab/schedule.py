@@ -57,3 +57,8 @@ def restored_queue_state(
     if start_at and persisted_state is None:
         return "Scheduled"
     return "Interrupted"
+
+
+def should_record_interrupted_history(state: str, already_recorded: bool) -> bool:
+    """Avoid duplicate history entries for outcomes already recorded before shutdown."""
+    return state == "Interrupted" and not already_recorded
