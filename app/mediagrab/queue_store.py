@@ -9,6 +9,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from mediagrab.checksum import parse_expected_checksum
+from mediagrab.schedule import parse_schedule
 
 OPTIONAL_URL_FIELDS = ("audio_url", "subtitle_url")
 OUTPUT_FORMATS = {"mkv", "mp4"}
@@ -80,7 +81,11 @@ def _copy_extended_fields(item: dict[str, Any], entry: QueueEntry) -> None:
         entry["category"] = category
     start_at = item.get("start_at")
     if isinstance(start_at, str) and 1 <= len(start_at) <= 40:
-        entry["start_at"] = start_at
+        try:
+            if parse_schedule(start_at) is not None:
+                entry["start_at"] = start_at
+        except ValueError:
+            pass
     repeat = item.get("repeat")
     if isinstance(repeat, str) and repeat in {"daily", "weekly"}:
         entry["repeat"] = repeat
