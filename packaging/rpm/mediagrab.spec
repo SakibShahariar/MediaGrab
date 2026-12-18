@@ -67,3 +67,7 @@ PYTHONPATH=app python3 -m pytest -q
 %{_datadir}/icons/hicolor/symbolic/apps/io.github.SakibShahariar.MediaGrab-symbolic.svg
 %{_datadir}/metainfo/io.github.SakibShahariar.MediaGrab.metainfo.xml
 %{_datadir}/mediagrab/install_native_host.py
+
+%changelog
+* Fri Dec 18 2026 MediaGrab Maintainers - 0.1.0-1
+- Initial Fedora RPM packaging.
