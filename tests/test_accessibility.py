@@ -940,3 +940,11 @@ def test_deferred_future_schedules_are_persisted_immediately() -> None:
     deferred = start.split("if row.start_at and not is_due(row.start_at):", 1)[1].split("continue", 1)[0]
     assert 'row.finish("Scheduled")' in deferred
     assert "self._persist_queue()" in deferred
+
+
+def test_removal_requested_during_recurring_transfer_skips_next_occurrence() -> None:
+    source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
+    finished = source.split("    def _download_finished(", 1)[1].split("class MediaGrabApplication(", 1)[0]
+    repeat = finished.split('row.repeat in {"daily", "weekly"}', 1)[1].split("if row.remove_after_cancel:", 1)[0]
+    assert "and not row.remove_after_cancel" in repeat
+    assert repeat.index("and not row.remove_after_cancel") < repeat.index("row.output_path = None")
