@@ -771,11 +771,22 @@ class DownloadTask:
         total: int | None = None
         self._set_state("downloading")
         segmented: tuple[int, int] | None = None
-        if self.connections > 1 and offset == 0:
-            segmented = self._segmented_download(partial, on_progress, started, speedometer)
-            speedometer_started = segmented is not None
-            if segmented is not None:
-                total, received = segmented
+        try:
+            if self.connections > 1 and offset == 0:
+                segmented = self._segmented_download(partial, on_progress, started, speedometer)
+                speedometer_started = segmented is not None
+                if segmented is not None:
+                    total, received = segmented
+        except DownloadPaused:
+            self._set_state("paused")
+            raise
+        except DownloadError:
+            if self.state not in {"cancelled", "paused"}:
+                self._set_state("failed")
+            raise
+        except OSError as exc:
+            self._set_state("failed")
+            raise DownloadError(f"File or network I/O error: {exc}") from exc
 
         try:
             if segmented is None:
