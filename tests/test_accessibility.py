@@ -913,7 +913,7 @@ def test_completed_row_remove_from_history_keeps_the_downloaded_file() -> None:
 
 def test_main_header_does_not_repeat_the_downloads_page_title() -> None:
     source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
-    assert 'header.set_title_widget(Adw.WindowTitle(title="MediaGrab"))' in source
+    assert 'header.set_title_widget(Adw.WindowTitle(title="Downloads"))' in source
     assert 'Adw.WindowTitle(title="MediaGrab", subtitle=_("Downloads"))' not in source
     assert 'title = Gtk.Label(label=_("Downloads"))' in source
 
@@ -996,3 +996,16 @@ def test_shutdown_stops_schedule_network_and_retry_callbacks() -> None:
     assert "if self._shutdown_requested or not self.network_aware:" in network
     retry = source.split("    def retry_download(", 1)[1].split("    def _run_download(", 1)[0]
     assert "if self._shutdown_requested:" in retry
+
+
+def test_add_dialog_uses_one_submission_action_and_inspects_manifests_automatically() -> None:
+    source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
+    dialog = source.split("    def _on_add_clicked(", 1)[1].split("    def _on_add_destination_browse(", 1)[0]
+    assert '("cancel", "Cancel", None)' in dialog
+    assert '("add", "Download", "suggested")' in dialog
+    assert '"Inspect"' not in dialog
+    response = source.split("    def _on_add_response(", 1)[1].split("    def inspect_media_url(", 1)[0]
+    assert 'if classify_media(url) in {MediaKind.HLS, MediaKind.DASH}:' in response
+    assert "self.inspect_media_url(" in response
+    assert "return self.add_download_url(" in response
+    assert 'if response != "add":' in response
