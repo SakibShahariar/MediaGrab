@@ -309,3 +309,18 @@ def test_browser_poster_rejects_oversized_or_non_jpeg_data(tmp_path: Path, monke
         }
         with pytest.raises(ProtocolError, match="thumbnail_data"):
             _store_browser_thumbnail(url, message)
+
+
+def test_browser_duration_metadata_is_kept_when_no_poster_exists(tmp_path: Path, monkeypatch) -> None:
+    from hashlib import sha256
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    url = "https://media.example.test/watch?episode=2"
+    _store_browser_thumbnail(url, {
+        "version": 1, "type": "add-url", "url": url,
+        "duration_seconds": 95, "width": 1280, "height": 720,
+    })
+    digest = sha256(url.encode("utf-8")).hexdigest()
+    directory = tmp_path / "mediagrab" / "thumbnails"
+    assert not (directory / f"browser-{digest}.jpg").exists()
+    metadata = json.loads((directory / f"browser-{digest}.json").read_text())
+    assert metadata == {"duration_seconds": 95.0, "width": 1280, "height": 720}
