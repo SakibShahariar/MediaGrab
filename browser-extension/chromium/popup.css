@@ -113,3 +113,7 @@ body.sidebar-page .desktop-status {
     margin-left: 0;
   }
 }
+
+/* The browser already supplies the extension identity in its sidebar chrome. */
+body.sidebar-page .brand { display: none; }
+body.sidebar-page .topbar { gap: 0; }

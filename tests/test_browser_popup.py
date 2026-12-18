@@ -332,3 +332,9 @@ def test_sidebar_header_controls_wrap_below_brand() -> None:
         assert "body.sidebar-page .topbar-actions {" in css
         assert "flex-wrap: wrap;" in css
         assert "body.sidebar-page .desktop-status {" in css
+
+
+def test_sidebar_does_not_repeat_browser_extension_branding() -> None:
+    for browser in ("chromium", "firefox"):
+        css = (EXT / browser / "popup.css").read_text(encoding="utf-8")
+        assert "body.sidebar-page .brand { display: none; }" in css
