@@ -370,7 +370,9 @@ def test_empty_state_has_primary_call_to_action() -> None:
 def test_queue_actions_are_contextual() -> None:
     source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
     assert "def _refresh_queue_controls" in source
-    assert 'self._queue_action_buttons["Pause all"].set_sensitive(active)' in source
+    assert 'self._queue_action_buttons["Pause all"].set_sensitive(pausable_active)' in source
+    assert 'isinstance(row.task, DownloadTask)' in source
+    assert 'FFmpeg stream downloads cannot be paused.' in source
     assert 'self._queue_action_buttons["Resume all"].set_sensitive(paused)' in source
     assert 'self._queue_action_buttons["Retry failed"].set_sensitive(failed)' in source
     assert "self._queue_toolbar.set_visible(count > 0)" in source
@@ -840,3 +842,14 @@ def test_scheduled_queue_entries_restore_without_interrupted_history() -> None:
     assert "row.finish(restored_state)" in restore
     assert "if not is_candidate and not row.start_at and not row.interrupted_recorded:" in restore
     assert "append_history(make_interrupted_history_entry(" in restore
+
+
+def test_recurring_completion_returns_to_a_scheduled_row_without_completed_count_drift() -> None:
+    source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
+    finished = source.split("    def _download_finished(", 1)[1].split("class MediaGrabApplication(", 1)[0]
+    repeat = finished.split('row.repeat in {"daily", "weekly"}', 1)[1].split("if row.remove_after_cancel:", 1)[0]
+    assert 'row.finish("Scheduled")' in repeat
+    assert 'row.set_subtitle(f"Next run: {row.start_at}")' in repeat
+    assert "_completed_count" not in source
+    controls = source.split("    def _refresh_queue_controls(", 1)[1].split("    def _on_link_dropped(", 1)[0]
+    assert 'row.status_label.get_text() == "Completed" for row in self._rows' in controls
