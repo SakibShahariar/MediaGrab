@@ -297,7 +297,8 @@ def test_persistent_sidebar_is_available_in_both_browsers() -> None:
         js = (directory / "popup.js").read_text(encoding="utf-8")
         assert 'id="pin-toggle"' in html
         assert 'class="sidebar-page"' in sidebar
-        assert 'pinToggleButton.textContent = "Unpin"' in js
+        assert 'pinToggleButton.textContent = "Close sidebar"' in js
+        assert 'Open sidebar</button>' in html
         assert "browser.sidebarAction.open()" in js
         assert "api.sidePanel.open({windowId: current.id})" in js
         assert "api.sidePanel.close({windowId: current.id})" in js
