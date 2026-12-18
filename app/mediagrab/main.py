@@ -707,7 +707,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self._apply_window_mode()
 
         header = Adw.HeaderBar()
-        header.set_title_widget(Adw.WindowTitle(title="MediaGrab"))
+        header.set_title_widget(Adw.WindowTitle(title="Downloads"))
 
         sidebar_toggle = self._create_sidebar_toggle("content")
         header.pack_start(sidebar_toggle)
@@ -2726,7 +2726,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             "Add a download",
             [
                 ("cancel", "Cancel", None),
-                ("inspect", "Inspect", None),
                 ("add", "Download", "suggested"),
             ],
             content,
@@ -2799,7 +2798,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         destination_entry: Adw.EntryRow | None = None,
         speed_limit_entry: Adw.EntryRow | None = None,
     ) -> bool:
-        if response not in {"add", "inspect"}:
+        if response != "add":
             return True
 
         url = entry.get_text().strip()
@@ -2833,9 +2832,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     )
                     speed_limit_entry.grab_focus()
                     return False
-        if response == "inspect":
-            self.inspect_media_url(url)
-            return True
         mirror_text = ""
         if mirror_entry is not None:
             buffer = mirror_entry.get_buffer()
@@ -2848,16 +2844,41 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             )
             mirror_entry.grab_focus()
             return False
+        destination = destination_entry.get_text().strip() or None if destination_entry else None
+        repeat = (
+            {"Daily": "daily", "Weekly": "weekly"}.get(
+                self.schedule_repeat_row.get_selected_item().get_string()
+            )
+            if start_at else None
+        )
+        expected_checksum = checksum_entry.get_text().strip() or None
+
+        # Manifest URLs enter the same manual-selection flow as browser-detected
+        # candidates. Direct files continue straight into the download queue.
+        if classify_media(url) in {MediaKind.HLS, MediaKind.DASH}:
+            self.inspect_media_url(
+                url,
+                expected_checksum=expected_checksum,
+                start_at=start_at,
+                mirrors=mirrors,
+                destination=destination,
+                repeat=repeat,
+                speed_limit_kbps=speed_limit_kbps,
+            )
+            return True
+
         return self.add_download_url(
-            url, expected_checksum=checksum_entry.get_text().strip() or None,
-            start_at=start_at,
-            mirrors=mirrors,
-            destination=destination_entry.get_text().strip() or None if destination_entry else None,
-            repeat={"Daily": "daily", "Weekly": "weekly"}.get(self.schedule_repeat_row.get_selected_item().get_string()) if start_at else None,
-            speed_limit_kbps=speed_limit_kbps,
+            url, expected_checksum=expected_checksum,
+            start_at=start_at, mirrors=mirrors, destination=destination,
+            repeat=repeat, speed_limit_kbps=speed_limit_kbps,
         )
 
-    def inspect_media_url(self, url: str, filename: str | None = None) -> None:
+    def inspect_media_url(
+        self, url: str, filename: str | None = None, *,
+        expected_checksum: str | None = None, start_at: str | None = None,
+        mirrors: list[str] | None = None, destination: str | None = None,
+        repeat: str | None = None, speed_limit_kbps: int | None = None,
+    ) -> None:
         """Resolve a stream manifest off the GTK thread and present its available choices."""
         if not is_valid_http_url(url):
             self.toast_overlay.add_toast(Adw.Toast.new("Enter a valid credential-free HTTP(S) URL."))
@@ -2868,14 +2889,28 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         def worker() -> None:
             try:
                 result = inspect_manifest(url)
-                GLib.idle_add(self._show_manifest_choices, url, result, None, filename)
+                GLib.idle_add(
+                    self._show_manifest_choices, url, result, None, filename,
+                    expected_checksum, start_at, mirrors, destination, repeat,
+                    speed_limit_kbps,
+                )
             except (ValueError, OSError) as exc:
                 log_event(_LOG, "manifest_inspection_failed", level=40, url=url, error=str(exc))
-                GLib.idle_add(self._show_manifest_choices, url, None, str(exc), filename)
+                GLib.idle_add(
+                    self._show_manifest_choices, url, None, str(exc), filename,
+                    expected_checksum, start_at, mirrors, destination, repeat,
+                    speed_limit_kbps,
+                )
 
         threading.Thread(target=worker, daemon=True, name="mediagrab-inspect").start()
 
-    def _show_manifest_choices(self, original_url: str, result: ManifestInspection | None, error: str | None, filename: str | None = None) -> bool:
+    def _show_manifest_choices(
+        self, original_url: str, result: ManifestInspection | None,
+        error: str | None, filename: str | None = None,
+        expected_checksum: str | None = None, start_at: str | None = None,
+        mirrors: list[str] | None = None, destination: str | None = None,
+        repeat: str | None = None, speed_limit_kbps: int | None = None,
+    ) -> bool:
         """Show every declared manifest stream as a detected item; never enqueue it."""
         if error or result is None:
             self.toast_overlay.add_toast(Adw.Toast.new("Could not inspect manifest: " + (error or "unknown error")))
@@ -2906,11 +2941,12 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 return
             try:
                 task = create_download_task(
-                    url, self.download_directory,
+                    url, destination or self.download_directory,
+                    expected_checksum=expected_checksum,
                     output_format=output_format,
                     audio_url=audio_url,
                     dash_video_stream_index=stream_index,
-                    max_bytes_per_second=_rate_limit_bytes_per_second(),
+                    max_bytes_per_second=_effective_rate_limit(speed_limit_kbps),
                     connections=_connections_per_download(),
                     proxy_url=_proxy_url(),
                     filename=f"{base_name} - {label}",
@@ -2919,7 +2955,14 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             except ValueError:
                 skipped += 1
                 return
-            row = DownloadRow(self, url, task, audio_url=audio_url, filename=f"{base_name} - {label}")
+            row = DownloadRow(
+                self, url, task, audio_url=audio_url,
+                expected_checksum=expected_checksum,
+                start_at=start_at, mirrors=mirrors, destination=destination,
+                speed_limit_kbps=speed_limit_kbps,
+                filename=f"{base_name} - {label}",
+            )
+            row.repeat = repeat
             row.finish("Detected")
             detail = label + ((" · " + metadata) if metadata else "")
             kind = "subtitles" if label.casefold().startswith("subtitles") or output_format == "vtt" else (
