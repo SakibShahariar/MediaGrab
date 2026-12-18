@@ -249,8 +249,12 @@ def test_popup_uses_browser_theme_colors_without_brand_color_fallback() -> None:
         assert "--browser-popup-border" in css
         assert "var(--browser-field-text, var(--browser-popup-text, CanvasText))" in css
         assert "#d58caf" not in css
-        assert "colors.frame" in js
-        assert "colors.tab_background_text" in js
+        assert '"--accent": colors && colors.button_background' in js
+        assert '"--accent-text": colors && colors.button_text' in js
+        assert "function cssThemeColor(value)" in js
+        assert "Array.isArray(value)" in js
+        assert "colors.button_background || colors.frame" not in js
+        assert "colors.tab_background_text" not in js
         assert "api.theme.onUpdated" in js
         assert 'typeof api.theme.getCurrent !== "function"' in js
 
