@@ -127,14 +127,37 @@ def _fsync_directory(directory: Path) -> None:
         os.close(descriptor)
 
 
+def _quarantine_corrupt_queue(queue_path: Path) -> Path:
+    """Move invalid persisted state aside before startup can replace it."""
+    backup = queue_path.with_name(queue_path.name + ".corrupt")
+    index = 1
+    while backup.exists():
+        backup = queue_path.with_name(f"{queue_path.name}.corrupt.{index}")
+        index += 1
+    # Do not swallow errors here: if preservation fails, startup must not
+    # continue with an empty queue and overwrite the only copy.
+    os.replace(queue_path, backup)
+    return backup
+
+
 def load_queue(path: str | Path | None = None) -> list[QueueEntry]:
     """Load valid entries, retaining optional track URLs and accepting old URL-only state."""
     queue_path = Path(path) if path is not None else default_queue_path()
     try:
-        raw: Any = json.loads(queue_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError):
+        serialized = queue_path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return []
+    except UnicodeError:
+        _quarantine_corrupt_queue(queue_path)
+        return []
+    raw: Any
+    try:
+        raw = json.loads(serialized)
+    except json.JSONDecodeError:
+        _quarantine_corrupt_queue(queue_path)
         return []
     if not isinstance(raw, list):
+        _quarantine_corrupt_queue(queue_path)
         return []
 
     entries: list[QueueEntry] = []
