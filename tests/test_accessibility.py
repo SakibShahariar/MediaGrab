@@ -440,18 +440,23 @@ def test_link_drop_and_clipboard_paste_are_wired() -> None:
     assert '("Add from clipboard", "add-from-clipboard")' in shortcuts
 
 
-def test_details_dialog_shows_connection_segment_map() -> None:
+def test_details_dialog_shows_segment_snapshot_only_when_available() -> None:
     source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
     downloader = (Path(__file__).parents[1] / "app/mediagrab/downloader.py").read_text(encoding="utf-8")
+    details = source.split("    def show_download_details(", 1)[1].split("    def _on_history_clicked(", 1)[0]
     for expression in (
-        'title="Connections"',
+        'title="Segments (snapshot)"',
         'title="Configured connections"',
         'title=f"Segment {index + 1}"',
         "Gtk.ProgressBar()",
         'set_accessible_label(bar, f"Segment {index + 1} progress")',
         'f"{partial_path.name}.segments.json"',
+        "isinstance(row.task, DownloadTask)",
+        "if segments and isinstance(partial_path, Path):",
+        "content.append(connections_group)",
     ):
-        assert expression in source
+        assert expression in details
+    assert "Live connection/segment map" not in details
     assert "self.partial_path = partial" in downloader
 
 
