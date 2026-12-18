@@ -647,7 +647,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self._narrow_layout = False
         self.batches: dict[str, list[DownloadRow]] = {}
         self._next_repeat: str | None = None
-        self._completed_count = 0
         self._pending_downloads: list[DownloadRow] = []
         self._active_downloads: set[DownloadRow] = set()
         settings = load_settings()
@@ -785,8 +784,13 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             # toolbar; this keeps the queue usable in narrow windows.
             button = Gtk.Button.new_from_icon_name(icon)
             button.add_css_class("flat")
-            set_accessible_label(button, label)
-            button.set_tooltip_text(label)
+            accessible_label = "Pause active direct downloads" if label == "Pause all" else label
+            tooltip = (
+                "Pause active direct downloads; FFmpeg stream downloads cannot be paused."
+                if label == "Pause all" else label
+            )
+            set_accessible_label(button, accessible_label)
+            button.set_tooltip_text(tooltip)
             button.connect("clicked", handler)
             self._queue_action_buttons[label] = button
             queue_toolbar.append(button)
@@ -1139,8 +1143,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         count = len(self._rows)
         self.count_label.set_text(f"{count} item" + ("" if count == 1 else "s"))
         self._queue_toolbar.set_visible(count > 0)
-        active = any(
-            row in self._pending_downloads or row in self._active_downloads
+        pausable_active = any(
+            isinstance(row.task, DownloadTask)
+            and (row in self._pending_downloads or row in self._active_downloads)
             for row in self._rows
         )
         paused = any(
@@ -1151,10 +1156,11 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             row.status_label.get_text() in {"Failed", "Cancelled"}
             for row in self._rows
         )
-        self._queue_action_buttons["Pause all"].set_sensitive(active)
+        self._queue_action_buttons["Pause all"].set_sensitive(pausable_active)
         self._queue_action_buttons["Resume all"].set_sensitive(paused)
         self._queue_action_buttons["Retry failed"].set_sensitive(failed)
-        self._queue_action_buttons["Clear completed"].set_sensitive(self._completed_count > 0)
+        has_completed = any(row.status_label.get_text() == "Completed" for row in self._rows)
+        self._queue_action_buttons["Clear completed"].set_sensitive(has_completed)
 
     def _on_link_dropped(
         self, _target: Gtk.DropTarget, value: object, _x: float, _y: float
@@ -2385,8 +2391,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 row.delete_after_cancel = False
                 self.toast_overlay.add_toast(Adw.Toast.new(f"Could not delete local data: {exc}"))
                 return
-        if row.status_label.get_text() == "Completed":
-            self._completed_count = max(0, self._completed_count - 1)
         self._rows.remove(row)
         self.list_box.remove(row)
         self._update_count()
@@ -2408,7 +2412,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         if not completed:
             return
         self._rows = remaining
-        self._completed_count -= len(completed)
         for row in completed:
             self.list_box.remove(row)
         self._update_count()
@@ -3671,8 +3674,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 ))
             except (OSError, ValueError) as exc:
                 _LOG.warning("Could not persist download history: %s", exc)
-        if state == "Completed":
-            self._completed_count += 1
         self._send_download_notification(row, state, detail)
         if state == "Completed":
             self.toast_overlay.add_toast(Adw.Toast.new(f"Saved: {detail}"))
@@ -3690,8 +3691,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         ):
             try:
                 row.start_at = next_occurrence(row.start_at, row.repeat)
-                row.status_label.set_text("Scheduled")
-                row.retry_button.set_visible(False)
+                row.finish("Scheduled")
+                row.set_subtitle(f"Next run: {row.start_at}")
             except ValueError:
                 row.repeat = None
         if row.remove_after_cancel:
