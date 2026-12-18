@@ -886,6 +886,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         footer.set_margin_start(self.content_margin)
         footer.set_margin_end(self.content_margin)
         self._footer_box = footer
+        footer.set_visible(False)
         self.summary_label = Gtk.Label(label="")
         set_accessible_label(self.summary_label, "Download activity summary")
         self.summary_label.add_css_class("dim-label")
@@ -982,6 +983,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 or any(sample > 0 for sample in self.speed_history)
             )
         )
+        self._refresh_footer_visibility()
 
     def _on_content_margin_changed(self, *_args: object) -> None:
         margin = self.content_margin
@@ -1277,6 +1279,14 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             and (bool(active) or any(sample > 0 for sample in self.speed_history))
         )
         self.speed_graph.queue_draw()
+        self._refresh_footer_visibility()
+
+    def _refresh_footer_visibility(self) -> None:
+        self._footer_box.set_visible(
+            self.summary_label.get_visible()
+            or self.batch_label.get_visible()
+            or self.speed_graph.get_visible()
+        )
 
     def _update_batch_label(self) -> None:
         for batch_id, rows in list(self.batches.items()):
@@ -1290,15 +1300,18 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 self.batches.pop(batch_id, None)
                 self.batch_label.set_text("")
                 self.batch_label.set_visible(False)
+                self._refresh_footer_visibility()
                 return
             self.batch_label.set_text(
                 f"Batch {batch_id[:8]} · {done}/{len(active_rows)} done"
                 + (f" · {failed} failed" if failed else "")
             )
             self.batch_label.set_visible(True)
+            self._refresh_footer_visibility()
             return
         self.batch_label.set_text("")
         self.batch_label.set_visible(False)
+        self._refresh_footer_visibility()
 
     def _draw_speed_graph(self, _area: Gtk.DrawingArea, cr: object, width: int, height: int) -> None:
         values = self.speed_history or [0.0]
