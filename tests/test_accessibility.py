@@ -866,4 +866,5 @@ def test_queue_restore_preserves_outcomes_without_duplicate_interrupted_history(
     source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
     restore = source.split("    def _restore_queue(", 1)[1].split("    def _update_count(", 1)[0]
     assert 'if restored_state == "Interrupted" and not row.interrupted_recorded:' in restore
-    assert 'elif persisted_state in {"Scheduled", "Paused", "Failed", "Cancelled"}:' in restore
+    assert 'elif persisted_state == "Scheduled" and row.start_at:' in restore
+    assert 'elif persisted_state in {"Paused", "Failed", "Cancelled"}:' in restore
