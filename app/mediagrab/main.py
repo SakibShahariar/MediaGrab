@@ -116,6 +116,8 @@ def _download_status_group(row: DownloadRow) -> str:
         return "Completed"
     if state in {"Failed", "Cancelled"}:
         return "Failed"
+    if state == "Scheduled":
+        return "Scheduled"
     return "Active"
 
 
@@ -1032,6 +1034,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         for name, label, icon in (
             ("All", _("All downloads"), "folder-download-symbolic"),
             ("Active", _("Downloading"), "view-list-symbolic"),
+            ("Scheduled", _("Scheduled"), "alarm-symbolic"),
             ("Completed", _("Completed"), "object-select-symbolic"),
             ("Failed", _("Failed"), "dialog-error-symbolic"),
         ):
@@ -1115,7 +1118,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self._show_download_content()
 
     def _refresh_sidebar_counts(self) -> None:
-        status_counts = {"All": len(self._rows), "Active": 0, "Completed": 0, "Failed": 0}
+        status_counts = {"All": len(self._rows), "Active": 0, "Scheduled": 0, "Completed": 0, "Failed": 0}
         category_counts = {name: 0 for name in self.category_buttons}
         for row in self._rows:
             status_counts[_download_status_group(row)] += 1
