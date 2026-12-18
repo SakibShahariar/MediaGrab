@@ -3704,6 +3704,10 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         ):
             try:
                 row.start_at = next_occurrence(row.start_at, row.repeat)
+                # The previous occurrence remains a completed history item;
+                # this row now represents only the next scheduled occurrence.
+                row.output_path = None
+                row.metadata = {}
                 row.finish("Scheduled")
                 row.set_subtitle(f"Next run: {row.start_at}")
             except ValueError:
