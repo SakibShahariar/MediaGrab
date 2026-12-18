@@ -299,6 +299,10 @@ class DownloadRow(Adw.ActionRow):
         set_accessible_label(self.dismiss_candidate_button, "Dismiss detected media")
         self.dismiss_candidate_button.connect("clicked", self._on_dismiss_candidate)
         self.add_suffix(self.candidate_action_button)
+        # This action is only for detected candidates. Ordinary queue rows
+        # must never briefly expose it while they are queued or downloading.
+        self.candidate_action_button.set_visible(False)
+        self.dismiss_candidate_button.set_visible(False)
         self.pause_button = Gtk.Button.new_from_icon_name("media-playback-pause-symbolic")
         set_accessible_label(self.pause_button, "Pause direct download")
         self.pause_button.connect("clicked", self._on_pause)
