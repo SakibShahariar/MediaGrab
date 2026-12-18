@@ -538,3 +538,59 @@ def test_concurrent_run_starts_only_one_ffmpeg_process(
     assert not errors
     assert len(calls) == 1
     assert task.state == "completed"
+
+
+def test_concurrent_stream_tasks_reserve_distinct_temporary_and_final_paths(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import threading
+
+    both_started = threading.Event()
+    lock = threading.Lock()
+    started = 0
+    temporary_paths: list[str] = []
+    tasks = [
+        MediaStreamTask(
+            "https://one.example/video.m3u8", tmp_path,
+            filename="same", ffmpeg_path="/fake/ffmpeg",
+        ),
+        MediaStreamTask(
+            "https://two.example/video.m3u8", tmp_path,
+            filename="same", ffmpeg_path="/fake/ffmpeg",
+        ),
+    ]
+    results: list[Path] = []
+    errors: list[BaseException] = []
+
+    def popen(command, **_kwargs):
+        nonlocal started
+        with lock:
+            started += 1
+            temporary_paths.append(command[-1])
+            if started == 2:
+                both_started.set()
+        assert both_started.wait(timeout=2)
+        Path(command[-1]).write_bytes(f"stream-{started}".encode())
+        return FakeProcess("progress=end\n", 0)
+
+    monkeypatch.setattr("mediagrab.media_stream.subprocess.Popen", popen)
+
+    def run(task: MediaStreamTask) -> None:
+        try:
+            results.append(task.run())
+        except BaseException as exc:
+            errors.append(exc)
+
+    workers = [threading.Thread(target=run, args=(task,)) for task in tasks]
+    for worker in workers:
+        worker.start()
+    for worker in workers:
+        worker.join(timeout=4)
+
+    assert all(not worker.is_alive() for worker in workers)
+    assert not errors
+    assert len(results) == 2
+    assert len({path.name for path in results}) == 2
+    assert len(set(temporary_paths)) == 2
+    assert all(path.is_file() and path.stat().st_size > 0 for path in results)
+    assert not list(tmp_path.glob("*.mediagrab-part.*"))
