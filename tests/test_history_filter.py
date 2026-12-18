@@ -135,3 +135,27 @@ def test_history_filter_handles_large_histories():
     selected = [item for item in history if matches_history_entry(item, query="cdn1", status="Completed", file_type="Video", domain="example.test", category="Direct download")]
     assert selected and len(selected) < len(history)
     assert all(item["outcome"] == "Completed" and item["category"] == "Direct download" and "cdn1" in item["source_url"] for item in selected)
+
+
+
+def test_interrupted_history_can_be_filtered_and_saved(tmp_path):
+    from mediagrab.history_filter import (
+        load_history_filter_preferences,
+        save_history_filter_preferences,
+    )
+
+    interrupted = {
+        "source_url": "https://cdn.example.test/video.mp4",
+        "filename": "video.mp4",
+        "destination": "/downloads",
+        "size": None,
+        "outcome": "Interrupted",
+        "timestamp": "2026-12-18T00:00:00+00:00",
+    }
+    assert matches_history_entry(interrupted, status="Interrupted")
+    assert not matches_history_entry(interrupted, status="Completed")
+
+    path = tmp_path / "history-filters.json"
+    preferences = {"status": "Interrupted"}
+    save_history_filter_preferences(preferences, path)
+    assert load_history_filter_preferences(path)["status"] == "Interrupted"
