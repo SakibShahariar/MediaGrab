@@ -770,8 +770,12 @@ def test_scheduled_downloads_cannot_be_resumed_early() -> None:
     assert 'menu.append("Resume", "download.resume")' not in scheduled_menu
 
     resume_all = source.split("    def resume_all_downloads(", 1)[1].split("    def retry_failed_downloads(", 1)[0]
-    assert '"Paused", "Interrupted", "Cancelled"' in resume_all
+    assert '"Paused", "Interrupted"' in resume_all
+    assert '"Cancelled"' not in resume_all
     assert '"Scheduled"' not in resume_all
+
+    retry_failed = source.split("    def retry_failed_downloads(", 1)[1].split("    def cancel_download(", 1)[0]
+    assert '"Failed", "Cancelled"' in retry_failed
 
     controls = source.split("    def _refresh_queue_controls(", 1)[1].split("    def _on_link_dropped(", 1)[0]
     paused = controls.split("paused = any(", 1)[1].split("        failed = any(", 1)[0]
