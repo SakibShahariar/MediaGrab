@@ -724,14 +724,17 @@ def test_download_rows_show_live_speed_while_active_and_average_only_after_compl
     assert "measured_bytes / self.elapsed_seconds" in completion
 
 
-def test_detected_media_rows_use_distinct_visual_types_and_tile_spacing() -> None:
+def test_detected_media_rows_have_a_separate_presentation_class() -> None:
     source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
-    row = source.split("class DownloadRow(", 1)[1].split("class MediaGrabWindow(", 1)[0]
-    assert "def set_detected_presentation(" in row
-    assert '"video-x-generic-symbolic"' in row
-    assert '"audio-x-generic-symbolic"' in row
-    assert '"text-x-generic-symbolic"' in row
-    assert 'self.add_css_class("mg-detected-media-row")' in row
+    detected = source.split("class DetectedMediaRow(", 1)[1].split("class MediaGrabWindow(", 1)[0]
+    assert "class DetectedMediaRow(DownloadRow)" in source
+    assert "def set_detected_presentation(" in detected
+    assert '"video-x-generic-symbolic"' in detected
+    assert '"audio-x-generic-symbolic"' in detected
+    assert '"text-x-generic-symbolic"' in detected
+    assert 'self.add_css_class("mg-detected-media-row")' in detected
+    assert "DetectedMediaRow(self, url, task" in source
+    assert "DetectedMediaRow(self, candidate.url, task)" in source
     assert "window .mg-detected-media-row { min-height: 72px; }" in source
 
 
@@ -1014,3 +1017,23 @@ def test_add_dialog_uses_one_submission_action_and_inspects_manifests_automatica
     assert "self.inspect_media_url(" in response
     assert "return self.add_download_url(" in response
     assert 'if response != "add":' in response
+
+
+def test_footer_shows_only_active_speed_and_active_batch_progress() -> None:
+    source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert "self.footer_label" not in source
+    assert 'self.summary_label.set_visible(bool(active))' in source
+    assert 'self.summary_label.set_text(format_bytes(speed) + "/s" if active else "")' in source
+    assert 'self.batch_label.set_visible(True)' in source
+    assert 'self.batch_label.set_visible(False)' in source
+    assert "self.speed_graph.set_visible(" in source
+
+
+def test_narrow_queue_rows_keep_file_type_in_secondary_text() -> None:
+    source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    row = source.split("class DownloadRow(", 1)[1].split("class DetectedMediaRow(", 1)[0]
+    narrow = row.split("def set_narrow_layout(", 1)[1].split("def start_timing(", 1)[0]
+    assert "self.type_chip.set_visible(not narrow)" in narrow
+    assert "self.status_label.set_width_chars(5 if narrow else 10)" in narrow
+    assert "self.progress.set_size_request(48 if narrow else 88, -1)" in narrow
+    assert 'self._progress_text = f"{self.file_type} · Size unknown"' in row
