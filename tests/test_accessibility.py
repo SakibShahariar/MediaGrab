@@ -779,3 +779,16 @@ def test_scheduled_downloads_cannot_be_resumed_early() -> None:
     retry = source.split("    def retry_download(", 1)[1].split("    def _run_download(", 1)[0]
     assert 'row.status_label.get_text() == "Scheduled"' in retry
     assert "not is_due(row.start_at)" in retry
+
+
+def test_queue_context_menu_is_anchored_to_its_overflow_button() -> None:
+    from pathlib import Path
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    row = source[source.index("class DownloadRow("):source.index("class MediaGrabWindow(")]
+    assert "self._context_menu.set_parent(self.more_button)" in row
+    assert "self._context_menu.set_pointing_to(" not in row
+    assert "self._context_menu.popup()" in row
+    assert "def _on_context_pressed" in row
+    assert "def _on_context_long_press" in row
+    assert "def _on_context_key_pressed" in row
+    assert "self._show_context_menu()" in row
