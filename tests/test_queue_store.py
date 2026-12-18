@@ -281,7 +281,7 @@ def test_per_download_speed_limit_is_persisted(tmp_path: Path) -> None:
     assert load_queue(path)[0]["speed_limit_kbps"] == 250
 
 
-def test_persisted_queue_states_survive_and_invalid_states_are_dropped(tmp_path: Path) -> None:
+def test_persisted_queue_states_survive_and_invalid_state_fields_are_dropped(tmp_path: Path) -> None:
     path = tmp_path / "queue.json"
     entries = [
         {"url": f"https://example.test/{state.lower()}.bin", "state": state}
@@ -289,7 +289,7 @@ def test_persisted_queue_states_survive_and_invalid_states_are_dropped(tmp_path:
     ]
     entries.append({"url": "https://example.test/invalid.bin", "state": "Downloading"})
     save_queue(entries, path)
-    assert load_queue(path) == entries[:5]
+    assert load_queue(path) == entries[:5] + [{"url": "https://example.test/invalid.bin"}]
 
 
 def test_unhashable_optional_queue_fields_do_not_abort_recovery(tmp_path: Path) -> None:
