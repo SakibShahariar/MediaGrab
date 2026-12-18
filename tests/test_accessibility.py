@@ -852,10 +852,8 @@ def test_scheduled_queue_entries_restore_without_interrupted_history() -> None:
     source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
     restore = source.split("    def _restore_queue(", 1)[1].split("    def _update_count(", 1)[0]
     assert 'persisted_state = entry.get("state")' in restore
-    assert 'elif persisted_state == "Scheduled" and row.start_at:' in restore
-    assert 'elif persisted_state in {"Paused", "Failed", "Cancelled", "Interrupted"}:' in restore
-    assert 'persisted_state is None' in restore
-    assert '(persisted_state == "Interrupted" and not is_due(row.start_at))' in restore
+    assert "restored_state = restored_queue_state(" in restore
+    assert "persisted_state, candidate=is_candidate, start_at=row.start_at" in restore
     assert "row.finish(restored_state)" in restore
     assert 'if restored_state == "Interrupted" and not row.interrupted_recorded:' in restore
     assert "append_history(make_interrupted_history_entry(" in restore
@@ -882,8 +880,7 @@ def test_queue_restore_preserves_outcomes_without_duplicate_interrupted_history(
     source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
     restore = source.split("    def _restore_queue(", 1)[1].split("    def _update_count(", 1)[0]
     assert 'if restored_state == "Interrupted" and not row.interrupted_recorded:' in restore
-    assert 'elif persisted_state == "Scheduled" and row.start_at:' in restore
-    assert 'elif persisted_state in {"Paused", "Failed", "Cancelled", "Interrupted"}:' in restore
+    assert "restored_state = restored_queue_state(" in restore
 
 
 def test_recurring_rows_drop_previous_output_before_next_scheduled_run() -> None:
