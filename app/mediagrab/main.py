@@ -3999,6 +3999,12 @@ class MediaGrabApplication(Adw.Application):
             self._on_activate(self)
             return "MediaGrab window activated."
 
+        if action not in {"list", "status", "progress"}:
+            self._on_activate(self)
+        window = self.get_active_window()
+        if not isinstance(window, MediaGrabWindow):
+            window = MediaGrabWindow(application=self)
+
         if action == "add-batch":
             if argument is None:
                 raise ValueError("A batch payload is required")
@@ -4018,12 +4024,6 @@ class MediaGrabApplication(Adw.Application):
                 self.batches[batch_id] = rows
                 self._update_batch_label()
             return f"batch {batch_id}: {accepted} added"
-
-        if action not in {"list", "status", "progress"}:
-            self._on_activate(self)
-        window = self.get_active_window()
-        if not isinstance(window, MediaGrabWindow):
-            window = MediaGrabWindow(application=self)
 
         if action in {"list", "status", "progress"}:
             rows = [
