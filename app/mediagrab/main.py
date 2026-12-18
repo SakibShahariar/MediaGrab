@@ -3747,6 +3747,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             and state in {"Completed", "Failed"}
             and row.repeat in {"daily", "weekly"}
             and row.start_at
+            and not row.remove_after_cancel
         ):
             try:
                 row.start_at = next_occurrence(row.start_at, row.repeat)
