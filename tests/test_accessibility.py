@@ -745,3 +745,37 @@ def test_candidate_download_button_is_hidden_on_new_queue_rows() -> None:
     init = row.split("def __init__(", 1)[1].split("def _on_more_clicked", 1)[0]
     assert "self.candidate_action_button.set_visible(False)" in init
     assert "self.candidate_action_button.set_visible(is_candidate)" in row
+
+
+def test_mirror_failover_releases_active_row_before_retry() -> None:
+    source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
+    block = source.split("    def _download_finished(", 1)[1].split("    def _send_download_notification", 1)[0]
+    failover = block.split('state == "Failed" and source_failure', 1)[1].split("row.is_active = False", 1)[0]
+    assert "row.has_mirror()" in failover
+    assert "row.is_active = False" in block
+    assert "self._active_downloads.discard(row)" in block
+    assert block.index("self._active_downloads.discard(row)") < block.index('row.finish("Failed", detail)')
+    assert block.index('row.finish("Failed", detail)') < block.index("self.retry_download(row)")
+    assert "return True" in block
+
+
+def test_scheduled_downloads_cannot_be_resumed_early() -> None:
+    source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
+    row = source.split("class DownloadRow(", 1)[1].split("class MediaGrabWindow(", 1)[0]
+    menu = row.split("def _show_context_menu", 1)[1].split("def _context_pause", 1)[0]
+    scheduled_menu = menu.split('elif state == "Scheduled":', 1)[1].split('elif state in {"Paused"', 1)[0]
+    assert 'menu.append("Cancel", "download.cancel")' in scheduled_menu
+    assert 'menu.append("Resume", "download.resume")' not in scheduled_menu
+
+    resume_all = source.split("    def resume_all_downloads(", 1)[1].split("    def retry_failed_downloads(", 1)[0]
+    assert '"Paused", "Interrupted", "Cancelled"' in resume_all
+    assert '"Scheduled"' not in resume_all
+
+    controls = source.split("    def _refresh_queue_controls(", 1)[1].split("    def _on_link_dropped(", 1)[0]
+    paused = controls.split("paused = any(", 1)[1].split(")", 1)[0]
+    assert '"Paused", "Interrupted"' in paused
+    assert '"Scheduled"' not in paused
+
+    retry = source.split("    def retry_download(", 1)[1].split("    def _run_download(", 1)[0]
+    assert 'row.status_label.get_text() == "Scheduled"' in retry
+    assert "not is_due(row.start_at)" in retry
