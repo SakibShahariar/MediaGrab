@@ -275,7 +275,7 @@ def test_candidate_manifest_kind_selects_typed_cli_action(tmp_path: Path) -> Non
 def test_browser_poster_is_bounded_and_cached_by_source_url(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     url = "https://media.example.test/watch?id=42"
-    image = b"\\xff\\xd8\\xff" + b"poster-bytes"
+    image = b"\xff\xd8\xff" + b"poster-bytes"
     import base64
     from hashlib import sha256
 
@@ -300,7 +300,7 @@ def test_browser_poster_rejects_oversized_or_non_jpeg_data(tmp_path: Path, monke
     import base64
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     url = "https://media.example.test/watch"
-    for image in (b"not-a-jpeg", b"\\xff\\xd8\\xff" + b"x" * (96 * 1024 + 1)):
+    for image in (b"not-a-jpeg", b"\xff\xd8\xff" + b"x" * (96 * 1024 + 1)):
         message = {
             "version": 1,
             "type": "add-url",
