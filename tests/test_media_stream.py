@@ -493,3 +493,48 @@ def test_cancel_escalates_when_ffmpeg_ignores_terminate(
     task.cancel()
     assert process.terminated.wait(timeout=1)
     assert process.killed.wait(timeout=4)
+
+
+
+def test_concurrent_run_starts_only_one_ffmpeg_process(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import threading
+
+    task = MediaStreamTask(
+        "https://cdn.example/live.m3u8", tmp_path, ffmpeg_path="/fake/ffmpeg"
+    )
+    process_starting = threading.Event()
+    allow_process_start = threading.Event()
+    calls = []
+    errors = []
+
+    def popen(command, **_kwargs):
+        calls.append(command)
+        process_starting.set()
+        assert allow_process_start.wait(timeout=2)
+        Path(command[-1]).write_bytes(b"stream")
+        return FakeProcess("progress=end\n", 0)
+
+    monkeypatch.setattr("mediagrab.media_stream.subprocess.Popen", popen)
+
+    def first_run():
+        try:
+            task.run()
+        except BaseException as exc:
+            errors.append(exc)
+
+    worker = threading.Thread(target=first_run)
+    worker.start()
+    assert process_starting.wait(timeout=1)
+
+    with pytest.raises(DownloadError, match="cannot start"):
+        task.run()
+
+    allow_process_start.set()
+    worker.join(timeout=2)
+
+    assert not worker.is_alive()
+    assert not errors
+    assert len(calls) == 1
+    assert task.state == "completed"
