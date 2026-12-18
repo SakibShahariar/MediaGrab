@@ -308,3 +308,19 @@ def test_unhashable_optional_queue_fields_do_not_abort_recovery(tmp_path: Path) 
         {"url": "https://example.test/bad-state.bin"},
         {"url": "https://example.test/bad-both.bin"},
     ]
+
+
+def test_invalid_persisted_schedule_timestamps_are_dropped(tmp_path: Path) -> None:
+    path = tmp_path / "queue.json"
+    entries = [
+        {"url": "https://example.test/good.bin", "start_at": "2026-12-20 09:30"},
+        {"url": "https://example.test/bad.bin", "start_at": "not-a-date", "state": "Scheduled"},
+        {"url": "https://example.test/empty.bin", "start_at": ""},
+    ]
+    path.write_text(json.dumps(entries), encoding="utf-8")
+
+    assert load_queue(path) == [
+        {"url": "https://example.test/good.bin", "start_at": "2026-12-20 09:30"},
+        {"url": "https://example.test/bad.bin", "state": "Scheduled"},
+        {"url": "https://example.test/empty.bin"},
+    ]
