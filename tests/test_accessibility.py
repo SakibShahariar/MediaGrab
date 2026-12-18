@@ -913,3 +913,9 @@ def test_main_header_does_not_repeat_the_downloads_page_title() -> None:
     assert 'header.set_title_widget(Adw.WindowTitle(title="MediaGrab"))' in source
     assert 'Adw.WindowTitle(title="MediaGrab", subtitle=_("Downloads"))' not in source
     assert 'title = Gtk.Label(label=_("Downloads"))' in source
+
+
+def test_download_row_finish_refreshes_counts_after_setting_status() -> None:
+    source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
+    finish = source.split("    def finish(", 1)[1].split("class MediaGrabWindow(", 1)[0]
+    assert finish.index("self.status_label.set_text(state)") < finish.index("self.window._update_summary()")
