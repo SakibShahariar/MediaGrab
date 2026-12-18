@@ -855,7 +855,7 @@ def test_scheduled_queue_entries_restore_without_interrupted_history() -> None:
     assert "restored_state = restored_queue_state(" in restore
     assert "persisted_state, candidate=is_candidate, start_at=row.start_at" in restore
     assert "row.finish(restored_state)" in restore
-    assert 'if restored_state == "Interrupted" and not row.interrupted_recorded:' in restore
+    assert "if should_record_interrupted_history(restored_state, row.interrupted_recorded):" in restore
     assert "append_history(make_interrupted_history_entry(" in restore
 
     persist = source.split("    def _persist_queue(", 1)[1].split("    def _make_empty_state(", 1)[0]
