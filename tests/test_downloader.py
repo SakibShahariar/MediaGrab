@@ -2033,3 +2033,33 @@ def test_resume_uses_last_modified_as_exact_validator(tmp_path: Path) -> None:
         httpd.shutdown()
         thread.join(timeout=2)
         httpd.server_close()
+
+
+def test_segmented_download_stops_assigning_chunks_after_first_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    task = DownloadTask(
+        "https://example.test/payload.bin", tmp_path, connections=1
+    )
+    monkeypatch.setattr(
+        task, "_probe_range_info", lambda: (128 * 1024, '"stable-v1"', None)
+    )
+    started: list[tuple[int, int]] = []
+
+    def fail_first_range(
+        start: int, end: int, _target: Path, _rate: float,
+        _progress: dict[str, int], _progress_lock: threading.Lock,
+        errors: list[BaseException], _on_progress: object, _total: int,
+        _last_progress: dict[str, float], _speedometer: object,
+        _etag: str | None, _last_modified: str | None,
+    ) -> None:
+        started.append((start, end))
+        errors.append(DownloadSourceError("permanent range failure"))
+
+    monkeypatch.setattr(task, "_download_range", fail_first_range)
+    with pytest.raises(DownloadSourceError, match="Segmented download failed"):
+        task._segmented_download(
+            tmp_path / "payload.bin.part", None, time.monotonic(), _TransferRate(time.monotonic())
+        )
+
+    assert len(started) == 1
