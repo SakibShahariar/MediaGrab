@@ -2147,3 +2147,68 @@ def test_segmented_setup_io_error_marks_task_failed(tmp_path: Path, monkeypatch)
 
     assert task.state == "failed"
 
+
+
+def test_concurrent_tasks_reserve_distinct_partial_and_final_paths(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import threading
+
+    class Response:
+        status = 200
+
+        def __init__(self, payload: bytes) -> None:
+            self.headers = {"Content-Length": str(len(payload)), "ETag": '"stable"'}
+            self.payload = payload
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def read(self, _size: int = -1) -> bytes:
+            payload, self.payload = self.payload, b""
+            return payload
+
+    both_opened = threading.Event()
+    lock = threading.Lock()
+    opened = 0
+    payloads = (b"first payload", b"second payload")
+    tasks = [
+        DownloadTask("https://one.example/same.bin", tmp_path, filename="same.bin"),
+        DownloadTask("https://two.example/same.bin", tmp_path, filename="same.bin"),
+    ]
+    errors: list[BaseException] = []
+
+    for task, payload in zip(tasks, payloads):
+        def open_response(_request, body=payload):
+            nonlocal opened
+            with lock:
+                opened += 1
+                if opened == 2:
+                    both_opened.set()
+            assert both_opened.wait(timeout=2)
+            return Response(body)
+        monkeypatch.setattr(task, "_open", open_response)
+
+    results: list[Path] = []
+
+    def run(task: DownloadTask) -> None:
+        try:
+            results.append(task.run())
+        except BaseException as exc:
+            errors.append(exc)
+
+    workers = [threading.Thread(target=run, args=(task,)) for task in tasks]
+    for worker in workers:
+        worker.start()
+    for worker in workers:
+        worker.join(timeout=3)
+
+    assert all(not worker.is_alive() for worker in workers)
+    assert not errors
+    assert len(results) == 2
+    assert len({path.name for path in results}) == 2
+    assert {path.read_bytes() for path in results} == set(payloads)
+    assert not list(tmp_path.glob("*.part"))
