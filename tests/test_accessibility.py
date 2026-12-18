@@ -728,15 +728,15 @@ def test_detected_media_rows_use_distinct_visual_types_and_tile_spacing() -> Non
     assert "window .mg-detected-media-row { min-height: 72px; }" in source
 
 
-def test_queue_context_menu_flips_above_bottom_rows_and_clamps_anchor() -> None:
+def test_queue_context_menu_uses_button_anchor_and_gtk_placement() -> None:
     source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
     row = source.split("class DownloadRow(", 1)[1].split("class MediaGrabWindow(", 1)[0]
     menu = row.split("def _show_context_menu", 1)[1].split("def _context_pause", 1)[0]
-    assert "self.translate_coordinates(root, 0, 0)" in menu
-    assert "room_below < 180" in menu
-    assert "Gtk.PositionType.TOP" in menu
-    assert "self.get_width() - 220" in menu
-    assert "self._context_menu.set_pointing_to(" in menu
+    assert "self._context_menu.set_parent(self.more_button)" in row
+    assert "self._context_menu.set_position(Gtk.PositionType.BOTTOM)" in menu
+    assert "self._context_menu.popup()" in menu
+    assert "self._context_menu.set_pointing_to(" not in row
+    assert "self.get_width() - 220" not in row
 
 
 def test_candidate_download_button_is_hidden_on_new_queue_rows() -> None:
