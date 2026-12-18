@@ -285,7 +285,7 @@ def test_persisted_queue_states_survive_and_invalid_states_are_dropped(tmp_path:
     path = tmp_path / "queue.json"
     entries = [
         {"url": f"https://example.test/{state.lower()}.bin", "state": state}
-        for state in ("Scheduled", "Paused", "Failed", "Cancelled")
+        for state in ("Scheduled", "Paused", "Failed", "Cancelled", "Interrupted")
     ]
     entries.append({"url": "https://example.test/invalid.bin", "state": "Downloading"})
     save_queue(entries, path)
