@@ -6,6 +6,7 @@ collect browser cookies, or bypass access controls.
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace as dataclass_replace
