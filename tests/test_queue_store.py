@@ -20,11 +20,13 @@ def test_save_and_load_queue(tmp_path: Path) -> None:
     assert not list(path.parent.glob("*.tmp"))
 
 
-def test_missing_or_corrupt_state_returns_empty_queue(tmp_path: Path) -> None:
+def test_missing_or_corrupt_state_returns_empty_queue_and_preserves_corrupt_file(tmp_path: Path) -> None:
     path = tmp_path / "queue.json"
     assert load_queue(path) == []
     path.write_text("{broken", encoding="utf-8")
     assert load_queue(path) == []
+    assert not path.exists()
+    assert path.with_name("queue.json.corrupt").read_text(encoding="utf-8") == "{broken"
 
 
 def test_invalid_entries_are_ignored(tmp_path: Path) -> None:
@@ -42,10 +44,12 @@ def test_invalid_entries_are_ignored(tmp_path: Path) -> None:
     assert load_queue(path) == [{"url": "https://example.test/good.zip"}]
 
 
-def test_non_list_state_returns_empty_queue(tmp_path: Path) -> None:
+def test_non_list_state_is_quarantined(tmp_path: Path) -> None:
     path = tmp_path / "queue.json"
-    path.write_text(json.dumps({"url": "https://example.test/a"}), encoding="utf-8")
+    serialized = json.dumps({"url": "https://example.test/a"})
+    path.write_text(serialized, encoding="utf-8")
     assert load_queue(path) == []
+    assert path.with_name("queue.json.corrupt").read_text(encoding="utf-8") == serialized
 
 
 def test_optional_track_urls_survive_save_and_load(tmp_path: Path) -> None:
@@ -85,10 +89,24 @@ def test_default_queue_path_respects_xdg_state_home(monkeypatch, tmp_path: Path)
     assert default_queue_path() == Path.home() / ".local" / "state" / "mediagrab" / "queue.json"
 
 
-def test_non_utf8_state_returns_empty_queue(tmp_path: Path) -> None:
+def test_non_utf8_state_is_quarantined(tmp_path: Path) -> None:
     path = tmp_path / "queue.json"
-    path.write_bytes(b"\xff\xfe\xfa")
+    invalid = b"\xff\xfe\xfa"
+    path.write_bytes(invalid)
     assert load_queue(path) == []
+    assert path.with_name("queue.json.corrupt").read_bytes() == invalid
+
+
+def test_corrupt_queue_quarantine_uses_unique_backup_names(tmp_path: Path) -> None:
+    path = tmp_path / "queue.json"
+    first_backup = path.with_name("queue.json.corrupt")
+    first_backup.write_text("previous backup", encoding="utf-8")
+    path.write_text("{broken", encoding="utf-8")
+
+    assert load_queue(path) == []
+
+    assert first_backup.read_text(encoding="utf-8") == "previous backup"
+    assert path.with_name("queue.json.corrupt.1").read_text(encoding="utf-8") == "{broken"
 
 
 def test_save_queue_skips_invalid_entries(tmp_path: Path) -> None:
