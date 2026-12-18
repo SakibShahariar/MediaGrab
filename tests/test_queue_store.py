@@ -290,3 +290,21 @@ def test_persisted_queue_states_survive_and_invalid_states_are_dropped(tmp_path:
     entries.append({"url": "https://example.test/invalid.bin", "state": "Downloading"})
     save_queue(entries, path)
     assert load_queue(path) == entries[:4]
+
+
+def test_unhashable_optional_queue_fields_do_not_abort_recovery(tmp_path: Path) -> None:
+    path = tmp_path / "queue.json"
+    entries = [
+        {"url": "https://example.test/good.bin", "repeat": "daily", "state": "Paused"},
+        {"url": "https://example.test/bad-repeat.bin", "repeat": ["daily"]},
+        {"url": "https://example.test/bad-state.bin", "state": {"status": "Failed"}},
+        {"url": "https://example.test/bad-both.bin", "repeat": {}, "state": []},
+    ]
+    path.write_text(json.dumps(entries), encoding="utf-8")
+
+    assert load_queue(path) == [
+        {"url": "https://example.test/good.bin", "repeat": "daily", "state": "Paused"},
+        {"url": "https://example.test/bad-repeat.bin"},
+        {"url": "https://example.test/bad-state.bin"},
+        {"url": "https://example.test/bad-both.bin"},
+    ]
