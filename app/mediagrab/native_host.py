@@ -55,13 +55,13 @@ def validate_message(message: object) -> str:
     return url
 
 
-def _store_candidate_thumbnail(url: str, message: dict[str, object]) -> None:
+def _store_browser_thumbnail(url: str, message: dict[str, object]) -> None:
     """Persist a small browser-captured JPEG and its declared page metadata."""
     encoded = message.get("thumbnail_data")
     if encoded is None:
         return
-    if message.get("type") != "add-candidate" or not isinstance(encoded, str):
-        raise ProtocolError("thumbnail_data is supported only for candidate messages")
+    if message.get("type") not in {"add-url", "add-candidate"} or not isinstance(encoded, str):
+        raise ProtocolError("thumbnail_data is supported only for URL handoffs")
     prefix = "data:image/jpeg;base64,"
     if not encoded.startswith(prefix) or len(encoded) > 140_000:
         raise ProtocolError("thumbnail_data must be a small JPEG data URL")
@@ -212,7 +212,7 @@ def handle_message(message: object, *, executable: str = "mediagrab") -> dict[st
     url = validate_message(message)
     message_type = message.get("type") if isinstance(message, dict) else None
     if isinstance(message, dict):
-        _store_candidate_thumbnail(url, message)
+        _store_browser_thumbnail(url, message)
     argument = "--add-candidate" if message_type == "add-candidate" else "--add-url"
     media_kind = message.get("media_kind") if isinstance(message, dict) else None
     if message_type == "add-candidate" and media_kind is not None:
