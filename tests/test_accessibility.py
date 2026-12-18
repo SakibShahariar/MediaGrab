@@ -844,7 +844,7 @@ def test_scheduled_queue_entries_restore_without_interrupted_history() -> None:
     restore = source.split("    def _restore_queue(", 1)[1].split("    def _update_count(", 1)[0]
     assert 'persisted_state = entry.get("state")' in restore
     assert 'elif persisted_state == "Scheduled" and row.start_at:' in restore
-    assert 'elif persisted_state in {"Paused", "Failed", "Cancelled"}:' in restore
+    assert 'elif persisted_state in {"Paused", "Failed", "Cancelled", "Interrupted"}:' in restore
     assert 'elif row.start_at and persisted_state is None:' in restore
     assert "row.finish(restored_state)" in restore
     assert 'if restored_state == "Interrupted" and not row.interrupted_recorded:' in restore
@@ -852,6 +852,8 @@ def test_scheduled_queue_entries_restore_without_interrupted_history() -> None:
 
     persist = source.split("    def _persist_queue(", 1)[1].split("    def _make_empty_state(", 1)[0]
     assert 'if state in {"Scheduled", "Paused", "Failed", "Cancelled"}:' in persist
+    assert 'elif state != "Detected":' in persist
+    assert 'entry["state"] = "Interrupted"' in persist
     assert 'entry["state"] = state' in persist
 
 
