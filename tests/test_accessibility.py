@@ -845,7 +845,8 @@ def test_scheduled_queue_entries_restore_without_interrupted_history() -> None:
     assert 'persisted_state = entry.get("state")' in restore
     assert 'elif persisted_state == "Scheduled" and row.start_at:' in restore
     assert 'elif persisted_state in {"Paused", "Failed", "Cancelled", "Interrupted"}:' in restore
-    assert 'elif row.start_at and persisted_state is None:' in restore
+    assert 'persisted_state is None' in restore
+    assert '(persisted_state == "Interrupted" and not is_due(row.start_at))' in restore
     assert "row.finish(restored_state)" in restore
     assert 'if restored_state == "Interrupted" and not row.interrupted_recorded:' in restore
     assert "append_history(make_interrupted_history_entry(" in restore
@@ -931,3 +932,11 @@ def test_scheduled_rows_hide_and_reset_old_progress() -> None:
     assert "self.progress.set_fraction(0)" in finish
     assert "self.progress.set_text(None)" in finish
     assert 'self.set_subtitle(f"Next run: {self.start_at}" if self.start_at else self._progress_text)' in finish
+
+
+def test_deferred_future_schedules_are_persisted_immediately() -> None:
+    source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
+    start = source.split("    def _start_next_downloads(", 1)[1].split("    def pause_all_downloads(", 1)[0]
+    deferred = start.split("if row.start_at and not is_due(row.start_at):", 1)[1].split("continue", 1)[0]
+    assert 'row.finish("Scheduled")' in deferred
+    assert "self._persist_queue()" in deferred
