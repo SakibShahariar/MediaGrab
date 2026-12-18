@@ -118,6 +118,10 @@ def _download_status_group(row: DownloadRow) -> str:
         return "Failed"
     if state == "Scheduled":
         return "Scheduled"
+    if state in {"Paused", "Interrupted"}:
+        return "Paused"
+    if state == "Detected":
+        return "Detected"
     return "Active"
 
 
@@ -1034,6 +1038,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         for name, label, icon in (
             ("All", _("All downloads"), "folder-download-symbolic"),
             ("Active", _("Downloading"), "view-list-symbolic"),
+            ("Detected", _("Detected media"), "video-x-generic-symbolic"),
+            ("Paused", _("Paused"), "media-playback-pause-symbolic"),
             ("Scheduled", _("Scheduled"), "alarm-symbolic"),
             ("Completed", _("Completed"), "object-select-symbolic"),
             ("Failed", _("Failed"), "dialog-error-symbolic"),
@@ -1118,7 +1124,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self._show_download_content()
 
     def _refresh_sidebar_counts(self) -> None:
-        status_counts = {"All": len(self._rows), "Active": 0, "Scheduled": 0, "Completed": 0, "Failed": 0}
+        status_counts = {"All": len(self._rows), "Active": 0, "Detected": 0, "Paused": 0, "Scheduled": 0, "Completed": 0, "Failed": 0}
         category_counts = {name: 0 for name in self.category_buttons}
         for row in self._rows:
             status_counts[_download_status_group(row)] += 1
@@ -1401,7 +1407,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         filters = Adw.PreferencesGroup(
             title="Filters", description="Narrow the history list by outcome, type, and source."
         )
-        status_choices = ("All statuses", "Completed", "Failed", "Cancelled", "Paused")
+        status_choices = ("All statuses", "Completed", "Failed", "Cancelled", "Paused", "Interrupted")
         status_filter = Adw.ComboRow(
             title="Status", model=Gtk.StringList.new(list(status_choices))
         )
@@ -1510,7 +1516,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             selected_date = date_filter.get_selected()
             days = date_options[selected_date] if selected_date < len(date_options) else None
             cutoff = datetime.now().astimezone() - timedelta(days=days) if days else None
-            statuses = ("All statuses", "Completed", "Failed", "Cancelled", "Paused")
+            statuses = ("All statuses", "Completed", "Failed", "Cancelled", "Paused", "Interrupted")
             status_index = status_filter.get_selected()
             status_value = statuses[status_index] if status_index < len(statuses) else "All statuses"
             file_types = ("All files", "Video", "Audio", "HLS/DASH", "Subtitles", "Other")
@@ -2214,8 +2220,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             row.repeat = entry.get("repeat")
             is_candidate = entry.get("candidate") is True
             row.interrupted_recorded = entry.get("interrupted_recorded") is True
-            row.finish("Detected" if is_candidate else "Interrupted")
-            if not is_candidate and not row.interrupted_recorded:
+            restored_state = "Detected" if is_candidate else ("Scheduled" if row.start_at else "Interrupted")
+            row.finish(restored_state)
+            if not is_candidate and not row.start_at and not row.interrupted_recorded:
                 try:
                     append_history(make_interrupted_history_entry(
                         entry, default_destination=str(self.download_directory)
