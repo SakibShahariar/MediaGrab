@@ -698,8 +698,7 @@ if (pinToggleButton) {
         if (typeof browser !== "undefined" && browser.sidebarAction && browser.sidebarAction.close) {
           await browser.sidebarAction.close();
         } else if (api.sidePanel && api.sidePanel.close) {
-          const current = await api.windows.getCurrent();
-          await api.sidePanel.close({windowId: current.id});
+          await api.sidePanel.close({windowId: api.windows.WINDOW_ID_CURRENT});
         }
       } catch (error) {
         console.error("MediaGrab sidebar close failed:", error.message);
@@ -713,8 +712,8 @@ if (pinToggleButton) {
         if (typeof browser !== "undefined" && browser.sidebarAction && browser.sidebarAction.open) {
           await browser.sidebarAction.open();
         } else if (api.sidePanel && api.sidePanel.open) {
-          const current = await api.windows.getCurrent();
-          await api.sidePanel.open({windowId: current.id});
+          const opening = api.sidePanel.open({windowId: api.windows.WINDOW_ID_CURRENT});
+          await opening;
         } else {
           throw new Error("Persistent sidebar is not supported by this browser.");
         }
