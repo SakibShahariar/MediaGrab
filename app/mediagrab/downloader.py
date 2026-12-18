@@ -112,6 +112,53 @@ def filename_from_url(url: str) -> str:
 
 
 
+_OUTPUT_PATH_LOCK = threading.Lock()
+_OUTPUT_PATH_RESERVATIONS: set[Path] = set()
+
+
+def reserve_output_path(directory: Path, filename: str) -> Path:
+    """Atomically reserve a collision-free target for one active transfer.
+
+    Existing .part files remain eligible for resume when no other task owns
+    the corresponding final target.
+    """
+    candidate = directory / filename
+    with _OUTPUT_PATH_LOCK:
+        if candidate.exists() or candidate.resolve() in _OUTPUT_PATH_RESERVATIONS:
+            stem, extension = candidate.stem, candidate.suffix
+            index = 1
+            while candidate.exists() or candidate.resolve() in _OUTPUT_PATH_RESERVATIONS:
+                candidate = directory / f"{stem} ({index}){extension}"
+                index += 1
+        _OUTPUT_PATH_RESERVATIONS.add(candidate.resolve())
+    return candidate
+
+
+def release_output_path(path: Path) -> None:
+    """Release a target reservation after its worker has stopped."""
+    with _OUTPUT_PATH_LOCK:
+        _OUTPUT_PATH_RESERVATIONS.discard(path.resolve())
+
+
+def output_path_reservation(filename_for):
+    """Reserve a task's target for the complete duration of its run method."""
+    from functools import wraps
+
+    def decorate(run):
+        @wraps(run)
+        def wrapped(self, *args, **kwargs):
+            self.destination.mkdir(parents=True, exist_ok=True)
+            target = reserve_output_path(self.destination, filename_for(self))
+            self._reserved_output_path = target
+            try:
+                return run(self, *args, **kwargs)
+            finally:
+                release_output_path(target)
+                self._reserved_output_path = None
+        return wrapped
+    return decorate
+
+
 def unique_output_path(directory: Path, filename: str) -> Path:
     """Choose a non-existing output name while preserving resumable base partials."""
     candidate = directory / filename
@@ -713,6 +760,14 @@ class DownloadTask:
         plan.unlink(missing_ok=True)
         return total, total
 
+    def _target_filename(self) -> str:
+        filename = filename_from_url(self.url)
+        if self.filename:
+            suffix = Path(filename).suffix
+            filename = self.filename + suffix if suffix and not Path(self.filename).suffix else self.filename
+        return filename
+
+    @output_path_reservation(lambda task: task._target_filename())
     def run(self, on_progress: ProgressCallback | None = None) -> Path:
         """Perform the transfer. Call from a worker thread, not the GTK thread."""
         # Claim the task atomically before touching its shared partial files.
@@ -732,7 +787,7 @@ class DownloadTask:
         if self.filename:
             suffix = Path(filename).suffix
             filename = self.filename + suffix if suffix and not Path(self.filename).suffix else self.filename
-        target = unique_output_path(self.destination, filename)
+        target = self._reserved_output_path
         partial = self.destination / f"{target.name}.part"
         self.partial_path = partial
         metadata = partial.with_name(f"{partial.name}.json")
