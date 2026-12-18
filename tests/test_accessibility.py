@@ -863,7 +863,7 @@ def test_recurring_completion_returns_to_a_scheduled_row_without_completed_count
     finished = source.split("    def _download_finished(", 1)[1].split("class MediaGrabApplication(", 1)[0]
     repeat = finished.split('row.repeat in {"daily", "weekly"}', 1)[1].split("if row.remove_after_cancel:", 1)[0]
     assert 'row.finish("Scheduled")' in repeat
-    assert 'row.set_subtitle(f"Next run: {row.start_at}")' in repeat
+    assert "row.output_path = None" in repeat
     assert "_completed_count" not in source
     controls = source.split("    def _refresh_queue_controls(", 1)[1].split("    def _on_link_dropped(", 1)[0]
     assert 'row.status_label.get_text() == "Completed" for row in self._rows' in controls
@@ -874,7 +874,7 @@ def test_queue_restore_preserves_outcomes_without_duplicate_interrupted_history(
     restore = source.split("    def _restore_queue(", 1)[1].split("    def _update_count(", 1)[0]
     assert 'if restored_state == "Interrupted" and not row.interrupted_recorded:' in restore
     assert 'elif persisted_state == "Scheduled" and row.start_at:' in restore
-    assert 'elif persisted_state in {"Paused", "Failed", "Cancelled"}:' in restore
+    assert 'elif persisted_state in {"Paused", "Failed", "Cancelled", "Interrupted"}:' in restore
 
 
 def test_recurring_rows_drop_previous_output_before_next_scheduled_run() -> None:
