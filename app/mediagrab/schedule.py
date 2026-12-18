@@ -24,13 +24,19 @@ def is_due(value: str | None) -> bool:
 
 
 def next_occurrence(value: str, repeat: str) -> str:
-    """Return the next schedule timestamp for a repeat interval."""
+    """Return the first recurrence strictly after now, skipping missed intervals."""
     from datetime import timedelta
     scheduled = parse_schedule(value)
     if scheduled is None:
         raise ValueError("a schedule is required")
     if repeat == "daily":
-        return (scheduled + timedelta(days=1)).isoformat(timespec="minutes")
-    if repeat == "weekly":
-        return (scheduled + timedelta(weeks=1)).isoformat(timespec="minutes")
-    raise ValueError("repeat must be daily or weekly")
+        interval = timedelta(days=1)
+    elif repeat == "weekly":
+        interval = timedelta(weeks=1)
+    else:
+        raise ValueError("repeat must be daily or weekly")
+
+    now = datetime.now(scheduled.tzinfo) if scheduled.tzinfo else datetime.now()
+    elapsed_intervals = (now - scheduled) // interval
+    occurrences = max(1, elapsed_intervals + 1)
+    return (scheduled + interval * occurrences).isoformat(timespec="minutes")
