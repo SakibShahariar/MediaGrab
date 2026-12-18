@@ -15,6 +15,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 from typing import BinaryIO
 from urllib.parse import urlsplit
 
