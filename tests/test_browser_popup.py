@@ -246,6 +246,8 @@ def test_popup_uses_browser_theme_colors_without_brand_color_fallback() -> None:
         js = (EXT / browser / "popup.js").read_text(encoding="utf-8")
         assert "--accent: AccentColor" in css
         assert "--accent-text: AccentColorText" in css
+        assert "--browser-popup-border" in css
+        assert "var(--browser-field-text, var(--browser-popup-text, CanvasText))" in css
         assert "#d58caf" not in css
         assert "colors.frame" in js
         assert "colors.tab_background_text" in js
