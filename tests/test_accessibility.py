@@ -772,7 +772,7 @@ def test_scheduled_downloads_cannot_be_resumed_early() -> None:
     assert '"Scheduled"' not in resume_all
 
     controls = source.split("    def _refresh_queue_controls(", 1)[1].split("    def _on_link_dropped(", 1)[0]
-    paused = controls.split("paused = any(", 1)[1].split(")", 1)[0]
+    paused = controls.split("paused = any(", 1)[1].split("        failed = any(", 1)[0]
     assert '"Paused", "Interrupted"' in paused
     assert '"Scheduled"' not in paused
 
