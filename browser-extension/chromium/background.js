@@ -132,7 +132,7 @@ function isSafeProbeUrl(url) {
     host === "localhost" || host.endsWith(".localhost") ||
     host.endsWith(".local") || host.endsWith(".internal") ||
     host.endsWith(".lan") || host.startsWith("[") ||
-    /^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(host)
+    /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)
   ) return false;
   return true;
 }
