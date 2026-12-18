@@ -5,12 +5,16 @@ interpreted as a shell command; the application is launched with an argv list.
 """
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
+import math
 import os
 import re
 import struct
 import subprocess
 import sys
+import tempfile
 from typing import BinaryIO
 from urllib.parse import urlsplit
 
@@ -48,6 +52,64 @@ def validate_message(message: object) -> str:
     if any(ord(char) < 32 for char in url):
         raise ProtocolError("URL contains control characters")
     return url
+
+
+def _store_candidate_thumbnail(url: str, message: dict[str, object]) -> None:
+    """Persist a small browser-captured JPEG and its declared page metadata."""
+    encoded = message.get("thumbnail_data")
+    if encoded is None:
+        return
+    if message.get("type") != "add-candidate" or not isinstance(encoded, str):
+        raise ProtocolError("thumbnail_data is supported only for candidate messages")
+    prefix = "data:image/jpeg;base64,"
+    if not encoded.startswith(prefix) or len(encoded) > 140_000:
+        raise ProtocolError("thumbnail_data must be a small JPEG data URL")
+    try:
+        image = base64.b64decode(encoded[len(prefix):], validate=True)
+    except (ValueError, base64.binascii.Error) as exc:
+        raise ProtocolError("thumbnail_data is not valid base64") from exc
+    if not image.startswith(b"\\xff\\xd8\\xff") or len(image) > 96 * 1024:
+        raise ProtocolError("thumbnail_data must be a JPEG no larger than 96 KiB")
+
+    state_home = os.environ.get("XDG_STATE_HOME", "").strip()
+    base = Path(state_home) if state_home else Path.home() / ".local" / "state"
+    if not base.is_absolute():
+        base = Path.home() / ".local" / "state"
+    directory = base / "mediagrab" / "thumbnails"
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    digest = hashlib.sha256(url.encode("utf-8")).hexdigest()
+    image_path = directory / f"browser-{digest}.jpg"
+    metadata_path = directory / f"browser-{digest}.json"
+
+    metadata: dict[str, int | float] = {}
+    duration = message.get("duration_seconds")
+    if isinstance(duration, (int, float)) and not isinstance(duration, bool) and math.isfinite(duration) and 0 < duration <= 86_400:
+        metadata["duration_seconds"] = round(float(duration), 1)
+    for key in ("width", "height"):
+        value = message.get(key)
+        if isinstance(value, int) and not isinstance(value, bool) and 0 < value <= 20_000:
+            metadata[key] = value
+
+    temporary_paths: list[str] = []
+    try:
+        with tempfile.NamedTemporaryFile(dir=directory, prefix=".mediagrab-thumb-", delete=False) as output:
+            temporary_paths.append(output.name)
+            output.write(image)
+            output.flush()
+            os.fsync(output.fileno())
+        os.replace(temporary_paths.pop(), image_path)
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory, prefix=".mediagrab-meta-", delete=False) as output:
+            temporary_paths.append(output.name)
+            json.dump(metadata, output, separators=(",", ":"))
+            output.flush()
+            os.fsync(output.fileno())
+        os.replace(temporary_paths.pop(), metadata_path)
+    finally:
+        for temporary in temporary_paths:
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
 
 
 def read_message(stream: BinaryIO) -> object | None:
@@ -148,6 +210,8 @@ def handle_message(message: object, *, executable: str = "mediagrab") -> dict[st
         return _status_response(executable)
     url = validate_message(message)
     message_type = message.get("type") if isinstance(message, dict) else None
+    if isinstance(message, dict):
+        _store_candidate_thumbnail(url, message)
     argument = "--add-candidate" if message_type == "add-candidate" else "--add-url"
     media_kind = message.get("media_kind") if isinstance(message, dict) else None
     if message_type == "add-candidate" and media_kind is not None:
