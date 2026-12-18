@@ -89,6 +89,53 @@ async function settle() {
 }
 
 for (const browserName of ["firefox", "chromium"]) {
+  test(browserName + ": metadata probes omit credentials and reject local targets", async () => {
+    const requests = [];
+    const fetchImpl = async (url, options) => {
+      requests.push({url, options});
+      return {
+        ok: true,
+        status: 200,
+        url,
+        headers: {get(name) { return name.toLowerCase() === "content-length" ? "1234" : null; }},
+        body: {cancel() {}}
+      };
+    };
+    const h = loadBackground(browserName, fetchImpl);
+    const observe = h.webRequestRegistration.listener;
+    observe({
+      url: "https://cdn.example.test/video.mp4",
+      tabId: 4,
+      type: "media",
+      statusCode: 200,
+      responseHeaders: [{name: "Content-Type", value: "video/mp4"}]
+    });
+    await settle();
+    await settle();
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].options.method, "HEAD");
+    assert.equal(requests[0].options.credentials, "omit");
+    assert.equal(requests[0].options.redirect, "error");
+
+    observe({
+      url: "http://127.0.0.1/private.mp4",
+      tabId: 4,
+      type: "media",
+      statusCode: 200,
+      responseHeaders: [{name: "Content-Type", value: "video/mp4"}]
+    });
+    observe({
+      url: "http://printer.local/firmware.mp4",
+      tabId: 4,
+      type: "media",
+      statusCode: 200,
+      responseHeaders: [{name: "Content-Type", value: "video/mp4"}]
+    });
+    await settle();
+    await settle();
+    assert.equal(requests.length, 1, "local hosts and IP literals are never probed");
+  });
+
   test(browserName + ": observes and deduplicates media responses per tab", async () => {
     const h = loadBackground(browserName);
     assert.ok(h.webRequestRegistration);
