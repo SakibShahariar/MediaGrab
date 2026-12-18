@@ -196,6 +196,7 @@ class DownloadTask:
         self._cancel = threading.Event()
         self._pause = threading.Event()
         self._state_lock = threading.Lock()
+        self._started = False
         self._state = "queued"
 
     @property
@@ -714,14 +715,17 @@ class DownloadTask:
 
     def run(self, on_progress: ProgressCallback | None = None) -> Path:
         """Perform the transfer. Call from a worker thread, not the GTK thread."""
-        if self.state != "queued":
-            raise DownloadError(f"Task cannot start from state {self.state!r}")
-        if self._cancel.is_set():
-            self._set_state("cancelled")
-            raise DownloadError("Download cancelled before start")
-        if self._pause.is_set():
-            self._set_state("paused")
-            raise DownloadPaused("Download paused before start")
+        # Claim the task atomically before touching its shared partial files.
+        with self._state_lock:
+            if self._state != "queued" or self._started:
+                raise DownloadError(f"Task cannot start from state {self._state!r}")
+            self._started = True
+            if self._cancel.is_set():
+                self._state = "cancelled"
+                raise DownloadError("Download cancelled before start")
+            if self._pause.is_set():
+                self._state = "paused"
+                raise DownloadPaused("Download paused before start")
 
         self.destination.mkdir(parents=True, exist_ok=True)
         filename = filename_from_url(self.url)
