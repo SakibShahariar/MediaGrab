@@ -600,14 +600,20 @@ class DownloadRow(Adw.ActionRow):
         self.pause_button.set_sensitive(False)
         self.pause_button.set_visible(False)
         is_candidate = state == "Detected"
+        is_scheduled = state == "Scheduled"
         self.retry_button.set_visible(False)
         self.candidate_action_button.set_visible(is_candidate)
         self.dismiss_candidate_button.set_visible(False)
         self.remove_button.set_visible(False)
-        self.progress.set_visible(not is_candidate)
+        self.progress.set_visible(not is_candidate and not is_scheduled)
+        if is_scheduled:
+            self.progress.set_fraction(0)
+            self.progress.set_text(None)
         if is_candidate:
             self.candidate_action_button.set_tooltip_text("Download this detected option")
-        if state == "Failed" and message:
+        if is_scheduled:
+            self.set_subtitle(f"Next run: {self.start_at}" if self.start_at else self._progress_text)
+        elif state == "Failed" and message:
             self.set_subtitle(f"{message} · Elapsed {format_elapsed(self.elapsed_seconds)}")
         elif state in {"Cancelled", "Interrupted", "Paused"}:
             self.set_subtitle(f"Partial data may remain in Downloads · Elapsed {format_elapsed(self.elapsed_seconds)}")
@@ -3742,7 +3748,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 row.output_path = None
                 row.metadata = {}
                 row.finish("Scheduled")
-                row.set_subtitle(f"Next run: {row.start_at}")
             except ValueError:
                 row.repeat = None
         if row.remove_after_cancel:
