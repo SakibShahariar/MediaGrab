@@ -322,3 +322,13 @@ def test_hls_fetch_supports_public_cors_and_authenticated_fallback() -> None:
         assert "const response = await fetchMediaResource(url);" in source
         assert 'fetchMediaResource(segment, {method: "HEAD"})' in source
         assert 'fetchMediaResource(segment, {method: "GET", headers: {Range: "bytes=0-0"}})' in source
+
+
+def test_sidebar_header_controls_wrap_below_brand() -> None:
+    for browser in ("chromium", "firefox"):
+        css = (ROOT / "browser-extension" / browser / "popup.css").read_text(encoding="utf-8")
+        assert "body.sidebar-page .topbar {" in css
+        assert "flex-direction: column;" in css
+        assert "body.sidebar-page .topbar-actions {" in css
+        assert "flex-wrap: wrap;" in css
+        assert "body.sidebar-page .desktop-status {" in css
