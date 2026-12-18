@@ -447,29 +447,18 @@ class DownloadRow(Adw.ActionRow):
     def _context_dismiss(self, *_args: object) -> None:
         self.window.dismiss_candidate(self)
 
-    def set_detected_presentation(self, media_kind: str, detail: str | None = None) -> None:
-        """Give detected media its own scannable tile treatment without inventing metadata."""
-        presentation = {
-            "video": ("video-x-generic-symbolic", "VIDEO"),
-            "audio": ("audio-x-generic-symbolic", "AUDIO"),
-            "subtitles": ("text-x-generic-symbolic", "SUBTITLE"),
-            "file": ("text-x-generic-symbolic", "FILE"),
-        }
-        icon_name, chip = presentation.get(media_kind, presentation["file"])
-        self.leading_icon.set_from_icon_name(icon_name)
-        self.leading_icon.set_pixel_size(36)
-        self.add_css_class("mg-detected-media-row")
-        self.type_chip.set_text(f"[{chip}]")
-        set_accessible_label(self.type_chip, f"Media type: {chip.lower()}")
-        if detail:
-            self._progress_text = detail
-            self.set_subtitle(detail)
-
     def set_narrow_layout(self, narrow: bool) -> None:
         """Reduce secondary row chrome before the queue becomes horizontally cramped."""
         self.type_chip.set_visible(not narrow)
-        self.status_label.set_width_chars(6 if narrow else 10)
-        self.progress.set_size_request(56 if narrow else 88, -1)
+        self.status_label.set_width_chars(5 if narrow else 10)
+        self.progress.set_size_request(48 if narrow else 88, -1)
+        # File type remains in the secondary subtitle when its suffix chip is
+        # removed, so narrow layouts do not discard that information.
+        self.set_subtitle_lines(2)
+        if narrow:
+            self.add_css_class("mg-compact-row")
+        else:
+            self.remove_css_class("mg-compact-row")
 
     def start_timing(self) -> None:
         """Start (or resume refreshing) the row's cumulative elapsed timer."""
@@ -643,6 +632,27 @@ class DownloadRow(Adw.ActionRow):
         self.window._update_summary()
 
 
+class DetectedMediaRow(DownloadRow):
+    """A manually selectable media candidate, separate from transfer queue rows."""
+
+    def set_detected_presentation(self, media_kind: str, detail: str | None = None) -> None:
+        presentation = {
+            "video": ("video-x-generic-symbolic", "VIDEO"),
+            "audio": ("audio-x-generic-symbolic", "AUDIO"),
+            "subtitles": ("text-x-generic-symbolic", "SUBTITLE"),
+            "file": ("text-x-generic-symbolic", "FILE"),
+        }
+        icon_name, chip = presentation.get(media_kind, presentation["file"])
+        self.leading_icon.set_from_icon_name(icon_name)
+        self.leading_icon.set_pixel_size(36)
+        self.add_css_class("mg-detected-media-row")
+        self.type_chip.set_text(f"[{chip}]")
+        set_accessible_label(self.type_chip, f"Media type: {chip.lower()}")
+        if detail:
+            self._progress_text = detail
+            self.set_subtitle(detail)
+
+
 class MediaGrabWindow(Adw.ApplicationWindow):
     """Main download window, laid out with Adwaita's toolbar and breakpoint APIs."""
 
@@ -777,12 +787,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self._queue_toolbar = queue_toolbar
         self._queue_action_buttons: dict[str, Gtk.Button] = {}
 
-        title = Gtk.Label(label=_("Downloads"))
-        title.add_css_class("title-2")
-        title.set_xalign(0)
-        title.set_hexpand(True)
-        queue_toolbar.append(title)
-
         self.count_label = Gtk.Label(label="0 items")
         self.count_label.add_css_class("dim-label")
         queue_toolbar.append(self.count_label)
@@ -835,23 +839,18 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         footer.set_margin_start(self.content_margin)
         footer.set_margin_end(self.content_margin)
         self._footer_box = footer
-        self.footer_label = Gtk.Label(label=self._footer_text())
-        self.footer_label.add_css_class("dim-label")
-        self.footer_label.add_css_class("caption")
-        self.footer_label.set_xalign(0)
-        self.footer_label.set_ellipsize(Pango.EllipsizeMode.END)
-        footer.append(self.footer_label)
-
-        self.summary_label = Gtk.Label(label="Idle")
+        self.summary_label = Gtk.Label(label="")
         set_accessible_label(self.summary_label, "Download activity summary")
         self.summary_label.add_css_class("dim-label")
         self.summary_label.set_hexpand(True)
         self.summary_label.set_xalign(1)
+        self.summary_label.set_visible(False)
         footer.append(self.summary_label)
 
         self.batch_label = Gtk.Label(label="")
         set_accessible_label(self.batch_label, "Batch progress")
         self.batch_label.add_css_class("dim-label")
+        self.batch_label.set_visible(False)
         footer.append(self.batch_label)
 
         self.speed_history: list[float] = []
@@ -1222,7 +1221,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
     def _update_summary(self) -> None:
         active = [row for row in self._rows if row.is_active]
         speed = sum(row.speed_bps for row in active)
-        self.summary_label.set_text(format_queue_summary(len(active), speed))
+        self.summary_label.set_text(format_bytes(speed) + "/s" if active else "")
+        self.summary_label.set_visible(bool(active))
         self._refresh_queue_controls()
         self._refresh_sidebar_counts()
         self.speed_history.append(speed)
@@ -1243,15 +1243,18 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             done = sum(row.status_label.get_text() == "Completed" for row in active_rows)
             failed = sum(row.status_label.get_text() == "Failed" for row in active_rows)
             if done + failed == len(active_rows):
-                self.batch_label.set_text(f"Batch {batch_id[:8]} · {done}/{len(active_rows)} done")
                 self.batches.pop(batch_id, None)
+                self.batch_label.set_text("")
+                self.batch_label.set_visible(False)
                 return
             self.batch_label.set_text(
                 f"Batch {batch_id[:8]} · {done}/{len(active_rows)} done"
                 + (f" · {failed} failed" if failed else "")
             )
+            self.batch_label.set_visible(True)
             return
         self.batch_label.set_text("")
+        self.batch_label.set_visible(False)
 
     def _draw_speed_graph(self, _area: Gtk.DrawingArea, cr: object, width: int, height: int) -> None:
         values = self.speed_history or [0.0]
@@ -2953,7 +2956,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             except ValueError:
                 skipped += 1
                 return
-            row = DownloadRow(
+            row = DetectedMediaRow(
                 self, url, task, audio_url=audio_url,
                 expected_checksum=expected_checksum,
                 start_at=start_at, mirrors=mirrors, destination=destination,
@@ -3100,7 +3103,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         except ValueError as exc:
             self.toast_overlay.add_toast(Adw.Toast.new(str(exc)))
             return False
-        row = DownloadRow(self, url, task, filename=filename)
+        row = DetectedMediaRow(self, url, task, filename=filename)
         row.finish("Detected")
         row.set_detected_presentation("file")
         self._rows.append(row)
@@ -3143,7 +3146,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 task = create_download_task(candidate.url, self.download_directory, max_bytes_per_second=_rate_limit_bytes_per_second(), connections=_connections_per_download(), proxy_url=_proxy_url())
             except ValueError:
                 continue
-            row = DownloadRow(self, candidate.url, task)
+            row = DetectedMediaRow(self, candidate.url, task)
             if candidate.title:
                 row.set_title(candidate.title)
             row.finish("Detected")
