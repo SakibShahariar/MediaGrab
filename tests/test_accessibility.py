@@ -792,3 +792,18 @@ def test_queue_context_menu_is_anchored_to_its_overflow_button() -> None:
     assert "def _on_context_long_press" in row
     assert "def _on_context_key_pressed" in row
     assert "self._show_context_menu()" in row
+
+
+def test_scheduled_downloads_have_a_separate_library_filter() -> None:
+    from pathlib import Path
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    grouping = source.split("def _download_status_group(", 1)[1].split("def _rate_limit_bytes_per_second", 1)[0]
+    assert 'if state == "Scheduled":' in grouping
+    assert 'return "Scheduled"' in grouping
+
+    counts = source.split("    def _refresh_sidebar_counts(", 1)[1].split("    def _refresh_queue_controls", 1)[0]
+    assert '"Scheduled": 0' in counts
+
+    sidebar = source.split("    def _build_sidebar(", 1)[1].split("    def _build_", 1)[0]
+    assert '("Scheduled", _("Scheduled"), "alarm-symbolic")' in sidebar
+    assert 'self.status_buttons[name] = button' in sidebar
