@@ -267,9 +267,9 @@ def test_popup_restores_media_thumbnails_and_applies_full_browser_theme_palette(
         assert 'image.src = pageMeta.thumbnail' in js
         assert 'image.loading = "lazy"' in js
         assert 'durationNode.className = "duration"' in js
-        assert '"--browser-popup": colors.popup' in js
-        assert '"--browser-toolbar": colors.toolbar' in js
-        assert '"--browser-field": colors.toolbar_field' in js
+        assert '"--browser-popup": colors && colors.popup' in js
+        assert '"--browser-toolbar": colors && colors.toolbar' in js
+        assert '"--browser-field": colors && colors.toolbar_field' in js
         assert "var(--browser-popup, Canvas)" in css
 
 
