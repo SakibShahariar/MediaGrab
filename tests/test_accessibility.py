@@ -881,3 +881,13 @@ def test_recurring_rows_drop_previous_output_before_next_scheduled_run() -> None
     assert "row.output_path = None" in repeat
     assert "row.metadata = {}" in repeat
     assert repeat.index("row.output_path = None") < repeat.index('row.finish("Scheduled")')
+
+
+def test_manifest_choice_deduplication_keeps_distinct_dash_stream_indexes() -> None:
+    source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
+    present = source.split("        def present(", 1)[1].split("\n        if result.kind is MediaKind.HLS:", 1)[0]
+    assert "row.url == url" in present
+    assert "row.dash_video_stream_index == stream_index" in present
+    assert "row.audio_url == audio_url" in present
+    assert "row.audio_only == audio_only" in present
+    assert "row.output_format == output_format" in present
