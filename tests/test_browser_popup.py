@@ -220,6 +220,8 @@ def test_popup_hands_off_server_or_generated_download_filename() -> None:
         assert 'sendNative(url, type, {' in js
         assert 'thumbnail_data: extra.thumbnailData || undefined' in js
         assert 'await capturePageThumbnail()' in js
+        assert 'posterUrl.protocol !== "https:"' in js
+        assert 'posterHost.endsWith(".local")' in js
         assert 'new URL(rawThumbnail, document.baseURI).href' in js
         assert 'canvas.convertToBlob({type: "image/jpeg", quality: 0.68})' in js
         assert 'title: safeFilenamePart(extra.filename || extra.title || pageMeta.title)' in js
