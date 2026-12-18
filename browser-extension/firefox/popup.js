@@ -578,28 +578,41 @@ function addCandidate(url, item, tabId) {
   applyCandidateFilter();
 }
 
+function cssThemeColor(value) {
+  if (Array.isArray(value) && (value.length === 3 || value.length === 4)) {
+    const channels = value.slice(0, 3).map((channel) => Math.max(0, Math.min(255, Number(channel))));
+    if (channels.some((channel) => !Number.isFinite(channel))) return null;
+    return value.length === 4
+      ? `rgba(${channels.join(", ")}, ${Math.max(0, Math.min(1, Number(value[3])))})`
+      : `rgb(${channels.join(", ")})`;
+  }
+  return typeof value === "string" && value.trim() ? value : null;
+}
+
 async function applyBrowserTheme() {
   try {
-    // Apply the active browser theme palette where its WebExtension API exposes it.
-    // Otherwise native browser/system surfaces and AccentColor remain in effect.
+    // Firefox exposes its active theme palette. Chromium uses native CSS system
+    // colors and AccentColor because it has no equivalent theme.getCurrent API.
     if (!api.theme || typeof api.theme.getCurrent !== "function") return;
     const current = await api.theme.getCurrent();
     const colors = current && current.colors;
-    if (!colors) return;
     const root = document.documentElement;
     const palette = {
-      "--browser-frame": colors.frame,
-      "--browser-toolbar": colors.toolbar,
-      "--browser-toolbar-text": colors.toolbar_text,
-      "--browser-popup": colors.popup,
-      "--browser-popup-text": colors.popup_text,
-      "--browser-popup-border": colors.popup_border,
-      "--browser-field": colors.toolbar_field,
-      "--browser-field-text": colors.toolbar_field_text,
-      "--accent": colors.button_background || colors.frame,
-      "--accent-text": colors.button_text || colors.tab_background_text
+      "--browser-frame": colors && colors.frame,
+      "--browser-toolbar": colors && colors.toolbar,
+      "--browser-toolbar-text": colors && colors.toolbar_text,
+      "--browser-popup": colors && colors.popup,
+      "--browser-popup-text": colors && colors.popup_text,
+      "--browser-popup-border": colors && colors.popup_border,
+      "--browser-field": colors && colors.toolbar_field,
+      "--browser-field-text": colors && colors.toolbar_field_text,
+      // Never derive the accent from the browser frame: that is chrome color,
+      // not an accent, and can disappear against the popup surface.
+      "--accent": colors && colors.button_background,
+      "--accent-text": colors && colors.button_text
     };
-    for (const [property, value] of Object.entries(palette)) {
+    for (const [property, rawValue] of Object.entries(palette)) {
+      const value = cssThemeColor(rawValue);
       if (value) root.style.setProperty(property, value);
       else root.style.removeProperty(property);
     }
