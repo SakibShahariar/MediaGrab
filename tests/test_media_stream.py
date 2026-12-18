@@ -384,3 +384,70 @@ def test_standalone_vtt_output_is_supported(tmp_path: Path):
     assert task.output_format == "vtt"
     assert maps == ["0:s:0?"]
     assert command[command.index("-f") + 1] == "webvtt"
+
+
+def test_cancel_terminates_ffmpeg_when_stdout_is_blocked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import threading
+
+    class BlockingStdout:
+        def __init__(self) -> None:
+            self.reading = threading.Event()
+            self.released = threading.Event()
+
+        def __iter__(self):
+            return self
+
+        def __next__(self):
+            self.reading.set()
+            self.released.wait(timeout=3)
+            raise StopIteration
+
+    class BlockingProcess:
+        def __init__(self) -> None:
+            self.stdout = BlockingStdout()
+            self.returncode = None
+            self.terminated = False
+
+        def poll(self):
+            return self.returncode
+
+        def terminate(self):
+            self.terminated = True
+            self.returncode = -15
+            self.stdout.released.set()
+
+        def wait(self, timeout=None):
+            return self.returncode
+
+        def kill(self):
+            self.returncode = -9
+            self.stdout.released.set()
+
+    process = BlockingProcess()
+    monkeypatch.setattr(
+        "mediagrab.media_stream.subprocess.Popen", lambda *_args, **_kwargs: process
+    )
+    task = MediaStreamTask(
+        "https://cdn.example/live.m3u8", tmp_path, ffmpeg_path="/fake/ffmpeg"
+    )
+    errors: list[BaseException] = []
+
+    def run() -> None:
+        try:
+            task.run()
+        except BaseException as exc:
+            errors.append(exc)
+
+    worker = threading.Thread(target=run)
+    worker.start()
+    assert process.stdout.reading.wait(timeout=1)
+    task.cancel()
+    worker.join(timeout=2)
+
+    assert not worker.is_alive()
+    assert process.terminated
+    assert task.state == "cancelled"
+    assert errors and isinstance(errors[0], DownloadError)
+    assert not list(tmp_path.glob("*.mediagrab-part.*"))
