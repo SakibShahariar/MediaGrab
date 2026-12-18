@@ -121,13 +121,27 @@ function mutateCandidates(mutator) {
   return writeQueue;
 }
 
-async function probeResourceSize(url) {
+function isSafeProbeUrl(url) {
   let parsed;
-  try { parsed = new URL(url); } catch { return null; }
-  if (!/^https?:$/.test(parsed.protocol) || parsed.username || parsed.password) return null;
+  try { parsed = new URL(url); } catch { return false; }
+  const host = parsed.hostname.toLowerCase();
+  // Size discovery is optional. Never probe local names or IP literals from
+  // the extension's privileged background context.
+  if (
+    !/^https?:$/.test(parsed.protocol) || parsed.username || parsed.password ||
+    host === "localhost" || host.endsWith(".localhost") ||
+    host.endsWith(".local") || host.endsWith(".internal") ||
+    host.endsWith(".lan") || host.startsWith("[") ||
+    /^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(host)
+  ) return false;
+  return true;
+}
+
+async function probeResourceSize(url) {
+  if (!isSafeProbeUrl(url)) return null;
   for (const options of [
-    {method: "HEAD", credentials: "include", redirect: "follow"},
-    {method: "GET", credentials: "include", redirect: "follow", headers: {Range: "bytes=0-0"}}
+    {method: "HEAD", credentials: "omit", redirect: "error"},
+    {method: "GET", credentials: "omit", redirect: "error", headers: {Range: "bytes=0-0"}}
   ]) {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 3000);
