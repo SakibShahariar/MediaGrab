@@ -142,6 +142,39 @@ for (const browserName of ["firefox", "chromium"]) {
     assert.equal(requests.length, 1, "local hosts and IP literals are never probed");
   });
 
+  test(browserName + ": late size probes cannot restore candidates after tab removal", async () => {
+    let resolveFetch;
+    const fetchImpl = () => new Promise((resolve) => { resolveFetch = resolve; });
+    const h = loadBackground(browserName, fetchImpl);
+    h.webRequestRegistration.listener({
+      url: "https://cdn.example.test/late.mp4",
+      tabId: 17,
+      type: "media",
+      statusCode: 200,
+      responseHeaders: [{name: "Content-Type", value: "video/mp4"}]
+    });
+    await settle();
+    await settle();
+    assert.equal(typeof resolveFetch, "function", "the metadata probe has started");
+    assert.equal(h.session[STORAGE_KEY].length, 1);
+
+    h.tabsRemoved.fire(17);
+    await settle();
+    assert.deepEqual(h.session[STORAGE_KEY], []);
+
+    resolveFetch({
+      ok: true,
+      status: 200,
+      url: "https://cdn.example.test/late.mp4",
+      headers: {get(name) { return name.toLowerCase() === "content-length" ? "1234" : null; }},
+      body: {cancel() {}}
+    });
+    await settle();
+    await settle();
+    await settle();
+    assert.deepEqual(h.session[STORAGE_KEY], [], "a late probe must not recreate a removed tab candidate");
+  });
+
   test(browserName + ": observes and deduplicates media responses per tab", async () => {
     const h = loadBackground(browserName);
     assert.ok(h.webRequestRegistration);
