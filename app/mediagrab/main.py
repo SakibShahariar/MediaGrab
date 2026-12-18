@@ -56,7 +56,7 @@ from mediagrab.settings_store import (
     ACCENTS, DENSITIES, export_settings, import_settings, load_settings,
     restore_settings_backup, save_settings,
 )
-from mediagrab.schedule import is_due, next_occurrence, parse_schedule
+from mediagrab.schedule import is_due, next_occurrence, parse_schedule, restored_queue_state
 from mediagrab.diagnostics import configure_logging, get_logger, log_event, read_diagnostics
 from mediagrab.url_utils import is_valid_http_url, parse_mirrors, redact_url
 from mediagrab.cli import HELP_TEXT, parse_command
@@ -2299,20 +2299,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             is_candidate = entry.get("candidate") is True
             row.interrupted_recorded = entry.get("interrupted_recorded") is True
             persisted_state = entry.get("state")
-            if is_candidate:
-                restored_state = "Detected"
-            elif persisted_state == "Scheduled" and row.start_at:
-                restored_state = "Scheduled"
-            elif persisted_state in {"Paused", "Failed", "Cancelled", "Interrupted"}:
-                restored_state = persisted_state
-            elif row.start_at and (
-                persisted_state is None
-                or (persisted_state == "Interrupted" and not is_due(row.start_at))
-            ):
-                # Preserve legacy schedules and future schedules deferred while offline.
-                restored_state = "Scheduled"
-            else:
-                restored_state = "Interrupted"
+            restored_state = restored_queue_state(
+                persisted_state, candidate=is_candidate, start_at=row.start_at
+            )
             row.finish(restored_state)
             if restored_state == "Interrupted" and not row.interrupted_recorded:
                 try:
