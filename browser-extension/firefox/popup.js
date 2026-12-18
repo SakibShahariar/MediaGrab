@@ -191,12 +191,15 @@ function readPageMeta(tabId) {
     target: {tabId},
     func: () => {
       const video = document.querySelector("video");
+      const rawThumbnail = (document.querySelector('meta[property="og:image"]') || {}).content ||
+        (document.querySelector('meta[name="twitter:image"]') || {}).content ||
+        (video && video.poster) ||
+        (document.querySelector("video[poster]") || {}).poster || "";
+      let thumbnail = "";
+      try { thumbnail = rawThumbnail ? new URL(rawThumbnail, document.baseURI).href : ""; } catch {}
       return {
         title: document.title || "",
-        thumbnail: (document.querySelector('meta[property="og:image"]') || {}).content ||
-          (document.querySelector('meta[name="twitter:image"]') || {}).content ||
-          (video && video.poster) ||
-          (document.querySelector("video[poster]") || {}).poster || "",
+        thumbnail,
         duration: video && Number.isFinite(video.duration) ? video.duration : 0,
         width: video ? video.videoWidth : 0,
         height: video ? video.videoHeight : 0
