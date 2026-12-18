@@ -379,7 +379,11 @@ class DownloadRow(Adw.ActionRow):
         elif state in {"Queued", "Waiting for a network connection"} or self in self.window._pending_downloads:
             menu.append("Cancel", "download.cancel")
             menu.append("Remove from queue…", "download.remove")
-        elif state in {"Paused", "Interrupted", "Cancelled", "Scheduled"}:
+        elif state == "Scheduled":
+            # A scheduled item must wait for its due time; it is not resumable.
+            menu.append("Cancel", "download.cancel")
+            menu.append("Remove from queue…", "download.remove")
+        elif state in {"Paused", "Interrupted", "Cancelled"}:
             menu.append("Resume", "download.resume")
             menu.append("Remove from queue…", "download.remove")
         elif state == "Failed":
@@ -1144,7 +1148,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             for row in self._rows
         )
         paused = any(
-            row.status_label.get_text() in {"Paused", "Interrupted", "Scheduled"}
+            row.status_label.get_text() in {"Paused", "Interrupted"}
             for row in self._rows
         )
         failed = any(
@@ -3467,7 +3471,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
 
     def resume_all_downloads(self) -> None:
         for row in list(self._rows):
-            if row.status_label.get_text() in {"Paused", "Interrupted", "Cancelled", "Scheduled"}:
+            if row.status_label.get_text() in {"Paused", "Interrupted", "Cancelled"}:
                 self.retry_download(row)
 
     def retry_failed_downloads(self) -> None:
@@ -3511,6 +3515,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
 
     def retry_download(self, row: DownloadRow) -> None:
         if row in self._pending_downloads or row in self._active_downloads:
+            return
+        if row.status_label.get_text() == "Scheduled" and row.start_at and not is_due(row.start_at):
+            self.toast_overlay.add_toast(Adw.Toast.new("This download is scheduled and is not due yet."))
             return
         was_detected = row.status_label.get_text() == "Detected"
         try:
@@ -3590,6 +3597,11 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             and not row.remove_after_cancel and row.has_mirror()
         ):
             mirror = row.use_next_mirror()
+            # retry_download() deliberately refuses rows still registered as
+            # active. Release this worker and settle its timer before retrying.
+            row.is_active = False
+            self._active_downloads.discard(row)
+            row.finish("Failed", detail)
             log_event(_LOG, "mirror_failover", url=mirror, attempt=row.mirror_index)
             self.toast_overlay.add_toast(Adw.Toast.new(
                 f"Primary source failed. Retrying with mirror {row.mirror_index}."
