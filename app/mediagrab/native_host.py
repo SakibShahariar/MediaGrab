@@ -73,7 +73,7 @@ def _store_browser_thumbnail(url: str, message: dict[str, object]) -> None:
             image = base64.b64decode(encoded[len(prefix):], validate=True)
         except (ValueError, base64.binascii.Error) as exc:
             raise ProtocolError("thumbnail_data is not valid base64") from exc
-        if not image.startswith(b"\\xff\\xd8\\xff") or len(image) > 96 * 1024:
+        if not image.startswith(b"\xff\xd8\xff") or len(image) > 96 * 1024:
             raise ProtocolError("thumbnail_data must be a JPEG no larger than 96 KiB")
 
     state_home = os.environ.get("XDG_STATE_HOME", "").strip()
