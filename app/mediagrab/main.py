@@ -879,6 +879,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self._restore_queue()
 
     def _check_scheduled(self) -> bool:
+        if self._shutdown_requested:
+            return GLib.SOURCE_REMOVE
         for row in list(self._rows):
             if row.status_label.get_text() == "Scheduled" and row.start_at and is_due(row.start_at):
                 self.retry_download(row)
@@ -3496,7 +3498,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         return bool(monitor.get_network_available()) and not bool(monitor.get_network_metered())
 
     def _on_network_changed(self, _monitor: Gio.NetworkMonitor, *_args: object) -> None:
-        if not self.network_aware:
+        if self._shutdown_requested or not self.network_aware:
             return
         if self._network_is_usable():
             self._start_next_downloads()
@@ -3590,6 +3592,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             row.cancel_button.set_sensitive(True)
 
     def retry_download(self, row: DownloadRow) -> None:
+        if self._shutdown_requested:
+            return
         if row in self._pending_downloads or row in self._active_downloads:
             return
         if row.status_label.get_text() == "Scheduled" and row.start_at and not is_due(row.start_at):
