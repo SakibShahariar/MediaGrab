@@ -359,8 +359,8 @@ class DownloadRow(Adw.ActionRow):
     def _on_context_pressed(self, _gesture: Gtk.GestureClick, _presses: int, x: float, y: float) -> None:
         self._show_context_menu()
 
-    def _on_context_long_press(self, _gesture: Gtk.GestureLongPress, x: float, y: float) -> None:
-        self._show_context_menu(x, y)
+    def _on_context_long_press(self, _gesture: Gtk.GestureLongPress, _x: float, _y: float) -> None:
+        self._show_context_menu()
 
     def _on_context_key_pressed(self, _controller: Gtk.EventControllerKey, keyval: int, _keycode: int, state: Gdk.ModifierType) -> bool:
         is_menu_key = keyval == Gdk.KEY_Menu
