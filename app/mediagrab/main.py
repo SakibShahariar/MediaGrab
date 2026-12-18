@@ -153,6 +153,30 @@ def state_dir() -> Path:
     return base / "mediagrab"
 
 
+def _browser_candidate_metadata(url: str) -> dict[str, object]:
+    """Load validated poster metadata cached by the native browser bridge."""
+    digest = hashlib.sha256(url.encode("utf-8")).hexdigest()
+    directory = state_dir() / "thumbnails"
+    image = directory / f"browser-{digest}.jpg"
+    metadata_file = directory / f"browser-{digest}.json"
+    metadata: dict[str, object] = {}
+    if image.is_file():
+        metadata["thumbnail_path"] = str(image)
+    try:
+        payload = json.loads(metadata_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        payload = {}
+    if isinstance(payload, dict):
+        duration = payload.get("duration_seconds")
+        if isinstance(duration, (int, float)) and not isinstance(duration, bool) and 0 < duration <= 86_400:
+            metadata["duration_seconds"] = float(duration)
+        for key in ("width", "height"):
+            value = payload.get(key)
+            if isinstance(value, int) and not isinstance(value, bool) and 0 < value <= 20_000:
+                metadata[key] = value
+    return metadata
+
+
 def _routing_rule(url: str) -> dict[str, object] | None:
     """Return the first enabled routing rule whose pattern matches the URL."""
     path = urlparse(url).path.lower().rsplit("/", 1)[-1]
@@ -540,6 +564,18 @@ class DownloadRow(Adw.ActionRow):
     def _on_pause(self, _button: Gtk.Button) -> None:
         self.window.pause_download(self)
 
+    def set_thumbnail(self) -> None:
+        """Use a cached browser poster when one is available and readable."""
+        thumbnail = self.metadata.get("thumbnail_path")
+        if isinstance(thumbnail, str) and Path(thumbnail).is_file():
+            try:
+                self.leading_icon.set_from_file(thumbnail)
+                self.leading_icon.set_pixel_size(64)
+                set_accessible_label(self.leading_icon, "Media thumbnail")
+            except (GLib.Error, TypeError):
+                self.leading_icon.set_from_icon_name("video-x-generic-symbolic")
+                self.leading_icon.set_pixel_size(36)
+
     def set_expected_size(self, size: int) -> None:
         """Display a verified HTTP total while the task is queued."""
         if size < 0:
@@ -645,12 +681,23 @@ class DetectedMediaRow(DownloadRow):
         icon_name, chip = presentation.get(media_kind, presentation["file"])
         self.leading_icon.set_from_icon_name(icon_name)
         self.leading_icon.set_pixel_size(36)
+        if media_kind == "video":
+            self.set_thumbnail()
         self.add_css_class("mg-detected-media-row")
         self.type_chip.set_text(f"[{chip}]")
         set_accessible_label(self.type_chip, f"Media type: {chip.lower()}")
-        if detail:
-            self._progress_text = detail
-            self.set_subtitle(detail)
+        details = [detail] if detail else []
+        width, height = self.metadata.get("width"), self.metadata.get("height")
+        if isinstance(width, int) and isinstance(height, int):
+            details.append(f"{width}×{height}")
+        duration = self.metadata.get("duration_seconds")
+        if isinstance(duration, (int, float)) and duration > 0:
+            duration_label = format_duration(float(duration))
+            if not any(duration_label in item for item in details):
+                details.append(f"Duration {duration_label}")
+        if details:
+            self._progress_text = " · ".join(details)
+            self.set_subtitle(self._progress_text)
 
 
 class MediaGrabWindow(Adw.ApplicationWindow):
@@ -2958,6 +3005,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 filename=f"{base_name} - {label}",
             )
             row.repeat = repeat
+            row.metadata.update(_browser_candidate_metadata(original_url))
             row.finish("Detected")
             detail = label + ((" · " + metadata) if metadata else "")
             kind = "subtitles" if label.casefold().startswith("subtitles") or output_format == "vtt" else (
@@ -3098,8 +3146,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             self.toast_overlay.add_toast(Adw.Toast.new(str(exc)))
             return False
         row = DetectedMediaRow(self, url, task, filename=filename)
+        row.metadata.update(_browser_candidate_metadata(url))
         row.finish("Detected")
-        row.set_detected_presentation("file")
+        row.set_detected_presentation("video" if row.metadata.get("thumbnail_path") else "file")
         self._rows.append(row)
         self.list_box.append(row)
         self._update_count()
@@ -3450,6 +3499,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             destination=destination,
             speed_limit_kbps=speed_limit_kbps,
         )
+        row.metadata.update(_browser_candidate_metadata(url))
+        row.set_thumbnail()
         row.repeat = self._next_repeat
         self._next_repeat = None
         self._rows.append(row)
