@@ -2065,3 +2065,68 @@ def test_segmented_download_stops_assigning_chunks_after_first_failure(
         )
 
     assert len(started) == 1
+
+
+
+def test_concurrent_run_starts_only_one_direct_transfer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    task = DownloadTask("https://example.test/file.bin", tmp_path)
+    request_started = threading.Event()
+    allow_response = threading.Event()
+    calls = []
+
+    class BlockingResponse:
+        status = 200
+        headers = {"Content-Length": "1"}
+
+        def __init__(self):
+            self.reads = 0
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def geturl(self):
+            return "https://example.test/file.bin"
+
+        def read(self, _size):
+            self.reads += 1
+            if self.reads == 1:
+                request_started.set()
+                assert allow_response.wait(timeout=2)
+                return b"x"
+            return b""
+
+    response = BlockingResponse()
+
+    def open_request(_request):
+        calls.append(1)
+        return response
+
+    monkeypatch.setattr(task, "_open_with_retry", open_request)
+    errors = []
+
+    def first_run():
+        try:
+            task.run()
+        except BaseException as exc:
+            errors.append(exc)
+
+    worker = threading.Thread(target=first_run)
+    worker.start()
+    assert request_started.wait(timeout=1)
+
+    with pytest.raises(DownloadError, match="cannot start"):
+        task.run()
+
+    allow_response.set()
+    worker.join(timeout=2)
+
+    assert not worker.is_alive()
+    assert not errors
+    assert calls == [1]
+    assert (tmp_path / "file.bin").read_bytes() == b"x"
+    assert task.state == "completed"
