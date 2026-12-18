@@ -451,3 +451,45 @@ def test_cancel_terminates_ffmpeg_when_stdout_is_blocked(
     assert task.state == "cancelled"
     assert errors and isinstance(errors[0], DownloadError)
     assert not list(tmp_path.glob("*.mediagrab-part.*"))
+
+
+def test_cancel_escalates_when_ffmpeg_ignores_terminate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import threading
+    import time
+    import subprocess
+
+    class StubbornProcess:
+        def __init__(self) -> None:
+            self.stdout = io.StringIO("")
+            self.terminated = threading.Event()
+            self.killed = threading.Event()
+            self.returncode = None
+
+        def poll(self):
+            return self.returncode
+
+        def terminate(self):
+            self.terminated.set()
+
+        def wait(self, timeout=None):
+            if not self.killed.wait(timeout):
+                raise subprocess.TimeoutExpired("ffmpeg", timeout)
+            return self.returncode
+
+        def kill(self):
+            self.returncode = -9
+            self.killed.set()
+
+    process = StubbornProcess()
+    monkeypatch.setattr(
+        "mediagrab.media_stream.subprocess.Popen", lambda *_args, **_kwargs: process
+    )
+    task = MediaStreamTask(
+        "https://cdn.example/live.m3u8", tmp_path, ffmpeg_path="/fake/ffmpeg"
+    )
+    task._process = process
+    task.cancel()
+    assert process.terminated.wait(timeout=1)
+    assert process.killed.wait(timeout=4)
