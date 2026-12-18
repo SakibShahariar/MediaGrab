@@ -985,3 +985,14 @@ def test_window_close_waits_for_active_download_workers() -> None:
     assert "self._download_threads.pop(row, None)" in finished
     assert "if not self._active_downloads:" in finished
     assert "self.close()" in finished
+
+
+def test_shutdown_stops_schedule_network_and_retry_callbacks() -> None:
+    source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
+    scheduled = source.split("    def _check_scheduled(", 1)[1].split("    def _create_sidebar_toggle(", 1)[0]
+    assert "if self._shutdown_requested:" in scheduled
+    assert "return GLib.SOURCE_REMOVE" in scheduled
+    network = source.split("    def _on_network_changed(", 1)[1].split("    def _start_next_downloads(", 1)[0]
+    assert "if self._shutdown_requested or not self.network_aware:" in network
+    retry = source.split("    def retry_download(", 1)[1].split("    def _run_download(", 1)[0]
+    assert "if self._shutdown_requested:" in retry
