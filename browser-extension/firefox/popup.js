@@ -113,7 +113,9 @@ function cleanPageTitle(value) {
 function candidateTitle(url, kind, language = "") {
   const pageTitle = cleanPageTitle(pageMeta.title);
   const parsed = new URL(url);
-  const leaf = decodeURIComponent(parsed.pathname.split("/").filter(Boolean).pop() || parsed.host);
+  const encodedLeaf = parsed.pathname.split("/").filter(Boolean).pop() || parsed.host;
+  let leaf = encodedLeaf;
+  try { leaf = decodeURIComponent(encodedLeaf); } catch { /* Keep malformed escapes readable. */ }
   if (kind.includes("Subtitle")) {
     const match = leaf.match(/\.([a-z]{2,3})(?:[-_][a-z0-9]+)?\.(?:srt|vtt|ass|ssa)$/i);
     const code = language || (match && match[1]) || "";
