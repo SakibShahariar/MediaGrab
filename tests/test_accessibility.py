@@ -891,3 +891,18 @@ def test_manifest_choice_deduplication_keeps_distinct_dash_stream_indexes() -> N
     assert "row.audio_url == audio_url" in present
     assert "row.audio_only == audio_only" in present
     assert "row.output_format == output_format" in present
+
+
+def test_completed_row_remove_from_history_keeps_the_downloaded_file() -> None:
+    source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
+    row = source.split("class DownloadRow(", 1)[1].split("class MediaGrabWindow(", 1)[0]
+    context = row.split("def _context_remove(", 1)[1].split("def _context_delete(", 1)[0]
+    assert 'self.status_label.get_text() == "Completed"' in context
+    assert "self.window.remove_from_history(self)" in context
+
+    method = source.split("    def remove_from_history(", 1)[1].split("    def _delete_row_files(", 1)[0]
+    assert "save_history(" in method and "load_history()" in method
+    assert "target.absolute()" in method
+    assert "self._remove_queue_row(" in method
+    assert "The downloaded file was kept." in method
+    assert "target.unlink()" not in method
