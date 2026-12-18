@@ -475,7 +475,7 @@ class DownloadRow(Adw.ActionRow):
 
     def set_narrow_layout(self, narrow: bool) -> None:
         """Reduce secondary row chrome before the queue becomes horizontally cramped."""
-        self.type_chip.set_visible(not narrow)
+        self.type_chip.set_visible(not narrow and not self.is_stream_task)
         self.status_label.set_width_chars(5 if narrow else 10)
         self.progress.set_size_request(48 if narrow else 88, -1)
         # Keep the subtitle focused on transfer progress; protocol details
