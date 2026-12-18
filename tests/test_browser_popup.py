@@ -301,13 +301,13 @@ def test_persistent_sidebar_is_available_in_both_browsers() -> None:
         assert 'Open sidebar</button>' in html
         assert "browser.sidebarAction.open()" in js
         assert "api.sidePanel.open({windowId: current.id})" in js
-        assert "api.sidePanel.close({windowId: current.id})" in js
+        assert "api.sidePanel.close({windowId: api.windows.WINDOW_ID_CURRENT})" in js
 
 
 def test_pin_opens_sidebar_then_closes_temporary_popup() -> None:
     for browser in ("chromium", "firefox"):
         source = (EXT / browser / "popup.js").read_text(encoding="utf-8")
-        open_call = "await browser.sidebarAction.open();" if browser == "firefox" else "await api.sidePanel.open({windowId: current.id});"
+        open_call = "await browser.sidebarAction.open();" if browser == "firefox" else "const opening = api.sidePanel.open({windowId: api.windows.WINDOW_ID_CURRENT});"
         assert open_call in source
         assert "window.close();" in source
         assert source.index(open_call) < source.index("window.close();")
@@ -347,3 +347,11 @@ def test_malformed_percent_escapes_do_not_break_candidate_titles() -> None:
         assert "const encodedLeaf = parsed.pathname.split" in source
         assert "try { leaf = decodeURIComponent(encodedLeaf); } catch" in source
         assert "Keep malformed escapes readable." in source
+
+
+def test_chromium_side_panel_open_keeps_the_user_gesture_synchronous() -> None:
+    source = (EXT / "chromium" / "popup.js").read_text(encoding="utf-8")
+    click = source.split('pinToggleButton.addEventListener("click", async () => {', 2)[2].split("\n    });", 1)[0]
+    assert "const opening = api.sidePanel.open({windowId: api.windows.WINDOW_ID_CURRENT});" in click
+    assert click.index("api.sidePanel.open(") < click.index("await opening;")
+    assert "await api.windows.getCurrent()" not in click
