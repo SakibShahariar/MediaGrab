@@ -906,3 +906,10 @@ def test_completed_row_remove_from_history_keeps_the_downloaded_file() -> None:
     assert "self._remove_queue_row(" in method
     assert "The downloaded file was kept." in method
     assert "target.unlink()" not in method
+
+
+def test_main_header_does_not_repeat_the_downloads_page_title() -> None:
+    source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
+    assert 'header.set_title_widget(Adw.WindowTitle(title="MediaGrab"))' in source
+    assert 'Adw.WindowTitle(title="MediaGrab", subtitle=_("Downloads"))' not in source
+    assert 'title = Gtk.Label(label=_("Downloads"))' in source
