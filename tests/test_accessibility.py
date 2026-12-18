@@ -737,3 +737,11 @@ def test_queue_context_menu_flips_above_bottom_rows_and_clamps_anchor() -> None:
     assert "Gtk.PositionType.TOP" in menu
     assert "self.get_width() - 220" in menu
     assert "self._context_menu.set_pointing_to(" in menu
+
+
+def test_candidate_download_button_is_hidden_on_new_queue_rows() -> None:
+    source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
+    row = source.split("class DownloadRow(", 1)[1].split("class MediaGrabWindow(", 1)[0]
+    init = row.split("def __init__(", 1)[1].split("def _on_more_clicked", 1)[0]
+    assert "self.candidate_action_button.set_visible(False)" in init
+    assert "self.candidate_action_button.set_visible(is_candidate)" in row
