@@ -59,3 +59,23 @@ def test_restored_queue_state(
     assert restored_queue_state(
         persisted_state, candidate=candidate, start_at=start_at
     ) == expected
+
+
+@pytest.mark.parametrize(
+    ("state", "already_recorded", "expected"),
+    [
+        ("Interrupted", False, True),
+        ("Interrupted", True, False),
+        ("Paused", False, False),
+        ("Failed", False, False),
+        ("Cancelled", False, False),
+        ("Scheduled", False, False),
+        ("Detected", False, False),
+    ],
+)
+def test_interrupted_history_is_recorded_only_once_for_interrupted_work(
+    state: str, already_recorded: bool, expected: bool
+) -> None:
+    from mediagrab.schedule import should_record_interrupted_history
+
+    assert should_record_interrupted_history(state, already_recorded) is expected
