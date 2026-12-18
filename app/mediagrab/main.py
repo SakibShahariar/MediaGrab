@@ -27,7 +27,7 @@ from mediagrab.downloader import (
     filename_from_url,
     safe_output_filename,
 )
-from mediagrab.formatting import file_type_chip, file_type_label, format_eta, format_queue_summary, media_title_from_url
+from mediagrab.formatting import file_type_chip, file_type_label, format_eta, media_title_from_url
 from mediagrab.media_inspector import ManifestInspection, inspect_manifest, format_dash_representation_label, format_duration, format_size
 from mediagrab.metadata import extract_thumbnail, probe_media
 from mediagrab.capture import MediaKind, HLSVariant, classify_media, format_language_name
@@ -1215,9 +1215,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
 
         clipboard.read_text_async(None, finished)
 
-    def _footer_text(self) -> str:
-        return ""
-
     def _update_summary(self) -> None:
         active = [row for row in self._rows if row.is_active]
         speed = sum(row.speed_bps for row in active)
@@ -2021,7 +2018,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 self.network_aware = network_aware_row.get_active()
                 self.max_concurrent_downloads = concurrency.get_value_as_int()
                 self.notifications_enabled = notifications.get_active()
-                self.footer_label.set_text(self._footer_text())
                 app = self.get_application()
                 if app is not None:
                     for action, row in binding_entries.items():
@@ -2117,7 +2113,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             self.max_concurrent_downloads = int(settings["max_concurrent_downloads"])
             self.notifications_enabled = bool(settings["notifications_enabled"])
             configure_logging(settings["diagnostics_level"])
-            self.footer_label.set_text(self._footer_text())
             self._start_next_downloads()
             self.toast_overlay.add_toast(Adw.Toast.new(
                 "Settings imported; a local backup was saved when previous settings existed."
@@ -2151,7 +2146,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 self.max_concurrent_downloads = int(settings["max_concurrent_downloads"])
                 self.notifications_enabled = bool(settings["notifications_enabled"])
                 configure_logging(settings["diagnostics_level"])
-                self.footer_label.set_text(self._footer_text())
                 app = self.get_application()
                 if app is not None:
                     for action, row in binding_entries.items():
