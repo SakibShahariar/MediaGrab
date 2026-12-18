@@ -339,3 +339,11 @@ def test_sidebar_does_not_repeat_browser_extension_branding() -> None:
     for browser in ("chromium", "firefox"):
         css = (EXT / browser / "popup.css").read_text(encoding="utf-8")
         assert "body.sidebar-page .brand { display: none; }" in css
+
+
+def test_malformed_percent_escapes_do_not_break_candidate_titles() -> None:
+    for browser in ("chromium", "firefox"):
+        source = (EXT / browser / "popup.js").read_text(encoding="utf-8")
+        assert "const encodedLeaf = parsed.pathname.split" in source
+        assert "try { leaf = decodeURIComponent(encodedLeaf); } catch" in source
+        assert "Keep malformed escapes readable." in source
