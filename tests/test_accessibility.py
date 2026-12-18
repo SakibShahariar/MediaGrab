@@ -955,3 +955,14 @@ def test_enqueue_refreshes_filters_before_network_gate_can_return() -> None:
     enqueue = source.split("    def _enqueue_download(", 1)[1].split("    def _apply_window_mode(", 1)[0]
     assert enqueue.index('row.status_label.set_text("Queued")') < enqueue.index("self._update_summary()")
     assert enqueue.index("self._update_summary()") < enqueue.index("self._start_next_downloads()")
+
+
+def test_download_is_not_marked_completed_until_final_callback() -> None:
+    source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
+    progress = source.split("    def update_progress(", 1)[1].split("    def finish(", 1)[0]
+    assert 'self.status_label.set_text("Finalizing…")' in progress
+    assert 'self.status_label.set_text("Completed")' not in progress
+    finish = source.split("    def finish(", 1)[1].split("class MediaGrabWindow(", 1)[0]
+    assert "self.status_label.set_text(state)" in finish
+    controls = source.split("    def _refresh_queue_controls(", 1)[1].split("    def _on_link_dropped(", 1)[0]
+    assert 'row.status_label.get_text() != "Finalizing…"' in controls
