@@ -224,3 +224,51 @@ def test_inspects_dash_audio_and_subtitle_language_metadata(manifest_server, mon
     assert [item.language for item in result.representations] == ["en", "bn"]
     assert "English (en)" in format_dash_representation_label(result.representations[0])
     assert result.has_subtitle_stream is True
+
+
+
+def test_hls_segment_size_parses_content_range_after_head_has_no_length(monkeypatch):
+    from email.message import Message
+    from mediagrab.media_inspector import _hls_segment_size
+
+    calls = []
+
+    class Response:
+        status = 206
+        headers = Message()
+        def __enter__(self):
+            return self
+        def __exit__(self, *_args):
+            return False
+        def geturl(self):
+            return "https://cdn.example.test/segment.ts"
+        def read(self, _limit):
+            return b"x"
+
+    def fake_urlopen(request, timeout):
+        calls.append(request.get_method())
+        response = Response()
+        if request.get_method() == "GET":
+            response.headers["Content-Range"] = "bytes 0-0/12345"
+        return response
+
+    monkeypatch.setattr("mediagrab.media_inspector.urlopen", fake_urlopen)
+    assert _hls_segment_size("https://cdn.example.test/segment.ts", timeout=2) == 12345
+    assert calls == ["HEAD", "GET"]
+
+
+def test_hls_exact_size_handles_initialization_map(monkeypatch):
+    from mediagrab.media_inspector import _hls_exact_size
+
+    probed = []
+    def fake_probe(url, *, timeout):
+        probed.append(url)
+        return 100 if url.endswith("init.mp4") else 250
+
+    monkeypatch.setattr("mediagrab.media_inspector._hls_segment_size", fake_probe)
+    playlist = '#EXTM3U\\n#EXT-X-MAP:URI="init.mp4"\\n#EXTINF:4.0,\\nsegment.m4s\\n'
+    assert _hls_exact_size("https://cdn.example.test/video/index.m3u8", playlist, timeout=2) == 350
+    assert probed == [
+        "https://cdn.example.test/video/init.mp4",
+        "https://cdn.example.test/video/segment.m4s",
+    ]
