@@ -380,6 +380,8 @@ class DownloadRow(Adw.ActionRow):
         if state == "Detected":
             menu.append("Download", "download.retry")
             menu.append("Dismiss", "download.dismiss")
+        elif state == "Finalizing…":
+            menu.append("Remove from queue…", "download.remove")
         elif state in {"Downloading", "Starting…"} or self in self.window._active_downloads:
             if isinstance(self.task, DownloadTask):
                 menu.append("Pause", "download.pause")
@@ -573,7 +575,7 @@ class DownloadRow(Adw.ActionRow):
             size_text = f"{format_size(progress.received)} received"
 
         if progress.state == "completed":
-            self.status_label.set_text("Completed")
+            self.status_label.set_text("Finalizing…")
             self.cancel_button.set_visible(False)
             self.pause_button.set_visible(False)
             self.speed_bps = 0.0
@@ -1154,6 +1156,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self._queue_toolbar.set_visible(count > 0)
         pausable_active = any(
             isinstance(row.task, DownloadTask)
+            and row.status_label.get_text() != "Finalizing…"
             and (row in self._pending_downloads or row in self._active_downloads)
             for row in self._rows
         )
@@ -3526,7 +3529,11 @@ class MediaGrabWindow(Adw.ApplicationWindow):
 
     def pause_all_downloads(self) -> None:
         for row in list(self._rows):
-            if isinstance(row.task, DownloadTask) and (row in self._active_downloads or row in self._pending_downloads):
+            if (
+                isinstance(row.task, DownloadTask)
+                and row.status_label.get_text() != "Finalizing…"
+                and (row in self._active_downloads or row in self._pending_downloads)
+            ):
                 self.pause_download(row)
 
     def resume_all_downloads(self) -> None:
@@ -3558,6 +3565,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
 
     def pause_download(self, row: DownloadRow) -> None:
         """Pause a queued or active direct HTTP transfer without losing its partial."""
+        if row.status_label.get_text() == "Finalizing…":
+            return
         if not isinstance(row.task, DownloadTask):
             self.toast_overlay.add_toast(Adw.Toast.new("Pause is not available for FFmpeg stream downloads."))
             return
