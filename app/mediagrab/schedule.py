@@ -40,3 +40,20 @@ def next_occurrence(value: str, repeat: str) -> str:
     elapsed_intervals = (now - scheduled) // interval
     occurrences = max(1, elapsed_intervals + 1)
     return (scheduled + interval * occurrences).isoformat(timespec="minutes")
+
+
+def restored_queue_state(
+    persisted_state: str | None, *, candidate: bool = False, start_at: str | None = None
+) -> str:
+    """Resolve a persisted row's display state after application restart."""
+    if candidate:
+        return "Detected"
+    if persisted_state == "Scheduled" and start_at:
+        return "Scheduled"
+    if persisted_state in {"Paused", "Failed", "Cancelled"}:
+        return persisted_state
+    if persisted_state == "Interrupted":
+        return "Scheduled" if start_at and not is_due(start_at) else "Interrupted"
+    if start_at and persisted_state is None:
+        return "Scheduled"
+    return "Interrupted"
