@@ -593,7 +593,6 @@ class DownloadRow(Adw.ActionRow):
         self.stop_timing()
         self.speed_bps = 0.0
         self.error_detail = message if state == "Failed" and message else None
-        self.window._update_summary()
         self.status_label.set_text(state)
         self.cancel_button.set_sensitive(False)
         self.cancel_button.set_visible(False)
@@ -633,6 +632,7 @@ class DownloadRow(Adw.ActionRow):
             self.set_subtitle(
                 f"{self.file_type} · {size_text} · {average_text} · Completed in {format_elapsed(self.elapsed_seconds)}"
             )
+        self.window._update_summary()
 
 
 class MediaGrabWindow(Adw.ApplicationWindow):
