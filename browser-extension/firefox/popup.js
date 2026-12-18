@@ -15,6 +15,53 @@ if (isSidebarPage) document.body.classList.add("sidebar-page");
 const MAX_CANDIDATES = 100;
 let pageMeta = {title: "", thumbnail: "", duration: 0, width: 0, height: 0};
 
+let capturedThumbnailUrl = "";
+let capturedThumbnailPromise = null;
+
+async function capturePageThumbnail() {
+  if (!pageMeta.thumbnail || typeof OffscreenCanvas === "undefined" ||
+      typeof createImageBitmap !== "function") return null;
+  if (capturedThumbnailUrl === pageMeta.thumbnail && capturedThumbnailPromise) {
+    return capturedThumbnailPromise;
+  }
+  capturedThumbnailUrl = pageMeta.thumbnail;
+  capturedThumbnailPromise = (async () => {
+    const response = await fetch(pageMeta.thumbnail, {
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+      signal: AbortSignal.timeout(5000)
+    });
+    if (!response.ok) return null;
+    const blob = await response.blob();
+    if (!blob.type.startsWith("image/") || blob.size > 8 * 1024 * 1024) return null;
+    const bitmap = await createImageBitmap(blob);
+    try {
+      if (!bitmap.width || !bitmap.height) return null;
+      const scale = Math.min(320 / bitmap.width, 180 / bitmap.height, 1);
+      const width = Math.max(1, Math.round(bitmap.width * scale));
+      const height = Math.max(1, Math.round(bitmap.height * scale));
+      const canvas = new OffscreenCanvas(width, height);
+      const context = canvas.getContext("2d");
+      if (!context) return null;
+      context.drawImage(bitmap, 0, 0, width, height);
+      const jpeg = await canvas.convertToBlob({type: "image/jpeg", quality: 0.68});
+      if (jpeg.size > 96 * 1024) return null;
+      const bytes = new Uint8Array(await jpeg.arrayBuffer());
+      let binary = "";
+      for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+      }
+      return "data:image/jpeg;base64," + btoa(binary);
+    } finally {
+      bitmap.close();
+    }
+  })().catch((error) => {
+    console.debug("MediaGrab poster capture unavailable:", error.message);
+    return null;
+  });
+  return capturedThumbnailPromise;
+}
+
 function classify(url, hint = "", mime = "") {
   let parsed;
   try { parsed = new URL(url); } catch { return null; }
@@ -60,7 +107,11 @@ function sendNative(url, type = "add-candidate", extra = {}) {
     title: safeFilenamePart(extra.filename || extra.title || pageMeta.title) || undefined,
     format: extra.format || undefined,
     media_kind: extra.kind === "HLS playlist" ? "hls" : extra.kind === "DASH manifest" ? "dash" : undefined,
-    audio_url: extra.audio_url || undefined
+    audio_url: extra.audio_url || undefined,
+    thumbnail_data: extra.thumbnailData || undefined,
+    duration_seconds: pageMeta.duration || undefined,
+    width: pageMeta.width || undefined,
+    height: pageMeta.height || undefined
   });
 }
 
@@ -516,7 +567,11 @@ function addCandidate(url, item, tabId) {
       button.textContent = "Sending…";
       try {
         const filename = downloadFilename(url, item, titleText, outputFormat);
-        const response = await sendNative(url, type, {filename, format: outputFormat, kind: item.kind, audio_url: item.audioUrl});
+        const thumbnailData = isVideoCandidate ? await capturePageThumbnail() : null;
+        const response = await sendNative(url, type, {
+          filename, format: outputFormat, kind: item.kind, audio_url: item.audioUrl,
+          thumbnailData
+        });
         if (!response || response.ok !== true) throw new Error((response && response.error) || "MediaGrab rejected the URL");
         if (item.observed) removeObservedCandidate(tabId, url).catch((error) => {
           console.error("MediaGrab candidate cleanup failed:", error.message);
