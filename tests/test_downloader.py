@@ -2038,6 +2038,8 @@ def test_resume_uses_last_modified_as_exact_validator(tmp_path: Path) -> None:
 def test_segmented_download_stops_assigning_chunks_after_first_failure(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from mediagrab.downloader import _TransferRate
+
     task = DownloadTask(
         "https://example.test/payload.bin", tmp_path, connections=1
     )
