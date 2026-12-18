@@ -2229,7 +2229,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             persisted_state = entry.get("state")
             if is_candidate:
                 restored_state = "Detected"
-            elif persisted_state in {"Scheduled", "Paused", "Failed", "Cancelled"}:
+            elif persisted_state == "Scheduled" and row.start_at:
+                restored_state = "Scheduled"
+            elif persisted_state in {"Paused", "Failed", "Cancelled"}:
                 restored_state = persisted_state
             elif row.start_at and persisted_state is None:
                 # Backward compatibility for queue files written before explicit states.
