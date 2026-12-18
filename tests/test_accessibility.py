@@ -325,7 +325,7 @@ def test_queue_adapts_before_the_window_becomes_too_narrow() -> None:
     assert 'Adw.BreakpointCondition.parse("max-width: 760px")' in source
     assert "def set_narrow_layout(self, narrow: bool)" in source
     assert "self.type_chip.set_visible(not narrow)" in source
-    assert "self.progress.set_size_request(56 if narrow else 88, -1)" in source
+    assert "self.progress.set_size_request(48 if narrow else 88, -1)" in source
     assert source.index("self.speed_graph.set_draw_func") < source.index(
         'split.connect("notify::collapsed", self._on_split_collapsed)'
     )
@@ -922,9 +922,10 @@ def test_completed_row_remove_from_history_keeps_the_downloaded_file() -> None:
 
 def test_main_header_does_not_repeat_the_downloads_page_title() -> None:
     source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
-    assert 'header.set_title_widget(Adw.WindowTitle(title="Downloads"))' in source
+    assert 'header.set_title_widget(Adw.WindowTitle(title=_("Downloads")))' in source
     assert 'Adw.WindowTitle(title="MediaGrab", subtitle=_("Downloads"))' not in source
-    assert 'title = Gtk.Label(label=_("Downloads"))' in source
+    assert 'title = Gtk.Label(label=_("Downloads"))' not in source
+    assert 'self.count_label = Gtk.Label(label="0 items")' in source
 
 
 def test_download_row_finish_refreshes_counts_after_setting_status() -> None:
