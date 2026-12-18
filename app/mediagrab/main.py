@@ -1320,22 +1320,15 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         for label, value in fields:
             group.add(Adw.ActionRow(title=label, subtitle=str(value)))
 
-        # Live connection/segment map, as shown by full-featured managers.
-        connections_group = Adw.PreferencesGroup(
-            title="Connections",
-            description="Ranged segments used for this transfer and their current fill.",
-        )
-        configured = getattr(row.task, "connections", 1)
-        connections_group.add(Adw.ActionRow(
-            title="Configured connections", subtitle=str(configured)
-        ))
+        # The segment plan is read once when this dialog opens, so describe
+        # it as a snapshot and show it only for direct downloads with a plan.
         partial_path = getattr(row.task, "partial_path", None)
         plan_path = (
             partial_path.with_name(f"{partial_path.name}.segments.json")
             if isinstance(partial_path, Path) else None
         )
         segments: list[tuple[int, int]] = []
-        if plan_path is not None and plan_path.is_file():
+        if isinstance(row.task, DownloadTask) and plan_path is not None and plan_path.is_file():
             try:
                 plan = json.loads(plan_path.read_text(encoding="utf-8"))
                 segments = [
@@ -1345,7 +1338,23 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 ]
             except (OSError, ValueError, TypeError):
                 segments = []
-        if segments:
+
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        content.set_margin_top(12)
+        content.set_margin_bottom(12)
+        content.set_margin_start(12)
+        content.set_margin_end(12)
+        content.append(group)
+
+        if segments and isinstance(partial_path, Path):
+            connections_group = Adw.PreferencesGroup(
+                title="Segments (snapshot)",
+                description="Saved segment ranges and on-disk progress when these details were opened.",
+            )
+            configured = getattr(row.task, "connections", 1)
+            connections_group.add(Adw.ActionRow(
+                title="Configured connections", subtitle=str(configured)
+            ))
             for index, (segment_start, segment_end) in enumerate(segments):
                 expected = max(1, segment_end - segment_start + 1)
                 segment_file = partial_path.with_name(
@@ -1371,19 +1380,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 bar.set_hexpand(True)
                 bar_wrapper.append(bar)
                 connections_group.add(bar_wrapper)
-        else:
-            connections_group.add(Adw.ActionRow(
-                title="Segment map",
-                subtitle="Not available until a segmented transfer starts",
-            ))
+            content.append(connections_group)
 
-        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        content.set_margin_top(12)
-        content.set_margin_bottom(12)
-        content.set_margin_start(12)
-        content.set_margin_end(12)
-        content.append(group)
-        content.append(connections_group)
         self._present_form_dialog(
             "Download details", [("close", "Close", None)], content,
             lambda _response, _dialog: None, width=640, height=680,
