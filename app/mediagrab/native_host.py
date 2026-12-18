@@ -58,19 +58,23 @@ def validate_message(message: object) -> str:
 def _store_browser_thumbnail(url: str, message: dict[str, object]) -> None:
     """Persist a small browser-captured JPEG and its declared page metadata."""
     encoded = message.get("thumbnail_data")
-    if encoded is None:
+    image: bytes | None = None
+    if message.get("type") not in {"add-url", "add-candidate"}:
+        if encoded is not None:
+            raise ProtocolError("thumbnail_data is supported only for URL handoffs")
         return
-    if message.get("type") not in {"add-url", "add-candidate"} or not isinstance(encoded, str):
-        raise ProtocolError("thumbnail_data is supported only for URL handoffs")
-    prefix = "data:image/jpeg;base64,"
-    if not encoded.startswith(prefix) or len(encoded) > 140_000:
-        raise ProtocolError("thumbnail_data must be a small JPEG data URL")
-    try:
-        image = base64.b64decode(encoded[len(prefix):], validate=True)
-    except (ValueError, base64.binascii.Error) as exc:
-        raise ProtocolError("thumbnail_data is not valid base64") from exc
-    if not image.startswith(b"\\xff\\xd8\\xff") or len(image) > 96 * 1024:
-        raise ProtocolError("thumbnail_data must be a JPEG no larger than 96 KiB")
+    if encoded is not None:
+        if not isinstance(encoded, str):
+            raise ProtocolError("thumbnail_data must be a small JPEG data URL")
+        prefix = "data:image/jpeg;base64,"
+        if not encoded.startswith(prefix) or len(encoded) > 140_000:
+            raise ProtocolError("thumbnail_data must be a small JPEG data URL")
+        try:
+            image = base64.b64decode(encoded[len(prefix):], validate=True)
+        except (ValueError, base64.binascii.Error) as exc:
+            raise ProtocolError("thumbnail_data is not valid base64") from exc
+        if not image.startswith(b"\\xff\\xd8\\xff") or len(image) > 96 * 1024:
+            raise ProtocolError("thumbnail_data must be a JPEG no larger than 96 KiB")
 
     state_home = os.environ.get("XDG_STATE_HOME", "").strip()
     base = Path(state_home) if state_home else Path.home() / ".local" / "state"
@@ -91,14 +95,17 @@ def _store_browser_thumbnail(url: str, message: dict[str, object]) -> None:
         if isinstance(value, int) and not isinstance(value, bool) and 0 < value <= 20_000:
             metadata[key] = value
 
+    if image is None and not metadata:
+        return
     temporary_paths: list[str] = []
     try:
-        with tempfile.NamedTemporaryFile(dir=directory, prefix=".mediagrab-thumb-", delete=False) as output:
-            temporary_paths.append(output.name)
-            output.write(image)
-            output.flush()
-            os.fsync(output.fileno())
-        os.replace(temporary_paths.pop(), image_path)
+        if image is not None:
+            with tempfile.NamedTemporaryFile(dir=directory, prefix=".mediagrab-thumb-", delete=False) as output:
+                temporary_paths.append(output.name)
+                output.write(image)
+                output.flush()
+                os.fsync(output.fileno())
+            os.replace(temporary_paths.pop(), image_path)
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory, prefix=".mediagrab-meta-", delete=False) as output:
             temporary_paths.append(output.name)
             json.dump(metadata, output, separators=(",", ":"))
