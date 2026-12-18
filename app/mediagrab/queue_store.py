@@ -14,7 +14,7 @@ from mediagrab.schedule import parse_schedule
 OPTIONAL_URL_FIELDS = ("audio_url", "subtitle_url")
 OUTPUT_FORMATS = {"mkv", "mp4"}
 DASH_VIDEO_STREAM_INDEX_FIELD = "dash_video_stream_index"
-PERSISTED_QUEUE_STATES = {"Scheduled", "Paused", "Failed", "Cancelled"}
+PERSISTED_QUEUE_STATES = {"Scheduled", "Paused", "Failed", "Cancelled", "Interrupted"}
 
 
 def _valid_output_format(value: Any) -> bool:
