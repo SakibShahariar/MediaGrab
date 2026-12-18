@@ -879,7 +879,7 @@ def test_recurring_completion_returns_to_a_scheduled_row_without_completed_count
 def test_queue_restore_preserves_outcomes_without_duplicate_interrupted_history() -> None:
     source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
     restore = source.split("    def _restore_queue(", 1)[1].split("    def _update_count(", 1)[0]
-    assert 'if restored_state == "Interrupted" and not row.interrupted_recorded:' in restore
+    assert "should_record_interrupted_history(restored_state, row.interrupted_recorded)" in restore
     assert "restored_state = restored_queue_state(" in restore
 
 
