@@ -3484,7 +3484,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
 
     def resume_all_downloads(self) -> None:
         for row in list(self._rows):
-            if row.status_label.get_text() in {"Paused", "Interrupted", "Cancelled"}:
+            if row.status_label.get_text() in {"Paused", "Interrupted"}:
                 self.retry_download(row)
 
     def retry_failed_downloads(self) -> None:
