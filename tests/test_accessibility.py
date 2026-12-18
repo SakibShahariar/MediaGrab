@@ -838,10 +838,16 @@ def test_library_groups_detected_and_paused_rows_separately() -> None:
 def test_scheduled_queue_entries_restore_without_interrupted_history() -> None:
     source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
     restore = source.split("    def _restore_queue(", 1)[1].split("    def _update_count(", 1)[0]
-    assert 'restored_state = "Detected" if is_candidate else ("Scheduled" if row.start_at else "Interrupted")' in restore
+    assert 'persisted_state = entry.get("state")' in restore
+    assert 'elif persisted_state in {"Scheduled", "Paused", "Failed", "Cancelled"}:' in restore
+    assert 'elif row.start_at and persisted_state is None:' in restore
     assert "row.finish(restored_state)" in restore
-    assert "if not is_candidate and not row.start_at and not row.interrupted_recorded:" in restore
+    assert 'if restored_state == "Interrupted" and not row.interrupted_recorded:' in restore
     assert "append_history(make_interrupted_history_entry(" in restore
+
+    persist = source.split("    def _persist_queue(", 1)[1].split("    def _make_empty_state(", 1)[0]
+    assert 'if state in {"Scheduled", "Paused", "Failed", "Cancelled"}:' in persist
+    assert 'entry["state"] = state' in persist
 
 
 def test_recurring_completion_returns_to_a_scheduled_row_without_completed_count_drift() -> None:
@@ -853,3 +859,10 @@ def test_recurring_completion_returns_to_a_scheduled_row_without_completed_count
     assert "_completed_count" not in source
     controls = source.split("    def _refresh_queue_controls(", 1)[1].split("    def _on_link_dropped(", 1)[0]
     assert 'row.status_label.get_text() == "Completed" for row in self._rows' in controls
+
+
+def test_queue_restore_preserves_outcomes_without_duplicate_interrupted_history() -> None:
+    source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
+    restore = source.split("    def _restore_queue(", 1)[1].split("    def _update_count(", 1)[0]
+    assert 'if restored_state == "Interrupted" and not row.interrupted_recorded:' in restore
+    assert 'elif persisted_state in {"Scheduled", "Paused", "Failed", "Cancelled"}:' in restore
