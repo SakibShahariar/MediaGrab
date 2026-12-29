@@ -246,8 +246,8 @@ for (const browserName of EXTENSIONS) {
 
 
   test(browserName + ": applies canonical duplicate protection at the final render boundary", () => {
-    assert.match(source, /function addCandidate\\(url, item, tabId, pageUrl = ""\\) \\{\\s*const resourceKey = candidateDedupKey\\(url\\);\\s*if \\(renderedCandidateUrls\\.has\\(resourceKey\\)\\) return;/);
-    assert.match(source, /renderedCandidateUrls\\.add\\(resourceKey\\)/);
+    assert.ok(source.includes('function addCandidate(url, item, tabId, pageUrl = "") {\\n  const resourceKey = candidateDedupKey(url);\\n  // Final rendering boundary: no scan, crawl, or manifest caller may create a\\n  // second visible row for an already-rendered canonical resource.\\n  if (renderedCandidateUrls.has(resourceKey)) return;'));
+    assert.ok(source.includes("renderedCandidateUrls.add(resourceKey);"));
   });
 
   test(browserName + ": handles failed pages and stops promptly on cancellation", async () => {
