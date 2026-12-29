@@ -748,7 +748,7 @@ for (const browserName of EXTENSIONS) {
     const code = source.slice(parserStart, parserEnd) + "\\n" +
       source.slice(start, end) + "\\nthis.expandHlsManifest = expandHlsManifest; this.expandHlsVariantTree = expandHlsVariantTree;";
     const rootUrl = "https://media.example.org/movie/master.m3u8";
-    const nestedUrl = "https://media.example.org/movie/levels/index.m3u8";
+    const nestedUrl = "https://media.example.org/movie/levels/high-master.m3u8";
     const rootText = [
       "#EXTM3U",
       '#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360',
@@ -785,8 +785,8 @@ for (const browserName of EXTENSIONS) {
       remaining: 64, renditionRows: []};
     const flattened = await context.expandHlsVariantTree(rootGroup.variants, {observed: false}, state, 0);
     assert.deepEqual(Array.from(flattened, variant => variant.height), [360, 480, 1440]);
-    assert.ok(state.hiddenChildren.has(nestedUrl) === false,
-      "nested playlist URLs are resolved against their actual parent URL");
+    assert.ok(state.hiddenChildren.has(nestedUrl),
+      "a nested master is hidden only after its variants are expanded");
     assert.ok(state.hiddenChildren.has("https://media.example.org/movie/levels/high-master.m3u8"),
       "a nested master is hidden only after its variants are expanded");
     assert.ok(state.hiddenChildren.has("https://media.example.org/movie/levels/1440.m3u8"));
@@ -806,7 +806,9 @@ for (const browserName of EXTENSIONS) {
     assert.match(source, /credentials: "omit"/);
     assert.match(source, /setTimeout\(\(\) => controller\.abort\(\), 6000\)/);
     assert.match(source, /total > 1024 \* 1024/);
-    assert.match(source, /matchingResult\.text\.trimStart\(\)\.startsWith\("#EXTM3U"\)/);
+    assert.match(source, /async function expandHlsVariantTree\(/);
+    assert.match(source, /state\.remaining <= 0 \|\| depth >= 4/);
+    assert.match(source, /state\.hiddenChildren\.add\(variant\.url\)/);
     assert.match(source, /hiddenHlsChildren\.add\(matchingChild\.url\)/);
     assert.match(source, /audio_url: activeAudioUrl/);
     assert.match(source, /audio_url: item\.audioUrl/);

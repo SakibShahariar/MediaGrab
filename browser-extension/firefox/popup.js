@@ -1045,6 +1045,70 @@ async function expandHlsManifest(url, sourceItem, result = null) {
   }
   return output;
 }
+
+async function expandHlsVariantTree(variants, sourceItem, state, depth = 0) {
+  const flattened = [];
+  for (const variant of variants) {
+    if (state.remaining <= 0 || depth >= 4 || state.visited.has(variant.url)) {
+      flattened.push(variant);
+      continue;
+    }
+    state.visited.add(variant.url);
+    state.remaining -= 1;
+    let result = state.results.get(variant.url);
+    if (!result) {
+      try {
+        result = await fetchHlsManifestText(variant.url);
+        state.results.set(variant.url, result);
+      } catch {
+        flattened.push(variant);
+        continue;
+      }
+    }
+    if (!result.text.trimStart().startsWith("#EXTM3U")) {
+      flattened.push(variant);
+      continue;
+    }
+    if (result.text.includes("#EXT-X-STREAM-INF:")) {
+      const nestedRows = await expandHlsManifest(variant.url, sourceItem, result);
+      const nestedGroup = nestedRows.find(row =>
+        Array.isArray(row.variants) && row.variants.length > 0);
+      if (!nestedGroup) {
+        flattened.push(variant);
+        continue;
+      }
+      const nestedVariants = await expandHlsVariantTree(
+        nestedGroup.variants, sourceItem, state, depth + 1);
+      if (!nestedVariants.length) {
+        flattened.push(variant);
+        continue;
+      }
+      state.hiddenChildren.add(variant.url);
+      if (result.url) state.hiddenChildren.add(result.url);
+      for (const row of nestedRows) {
+        if (row.kind === "Audio file" || row.kind === "Subtitle file") {
+          state.renditionRows.push(row);
+        }
+      }
+      for (const child of nestedVariants) {
+        const height = Number(child.height) || Number(variant.height) || null;
+        flattened.push({
+          ...child,
+          height,
+          bandwidth: Number(child.bandwidth) || Number(variant.bandwidth) || 0,
+          audioUrl: child.audioUrl || variant.audioUrl || null,
+          label: height ? height + "p" : (variant.label || child.label || "Variant")
+        });
+      }
+    } else {
+      state.hiddenChildren.add(variant.url);
+      if (result.url) state.hiddenChildren.add(result.url);
+      flattened.push({...variant, url: result.url || variant.url});
+    }
+  }
+  return flattened;
+}
+
 async function expandDashManifest(url, sourceItem) {
   const result = await fetchManifestText(url);
   const xml = new DOMParser().parseFromString(result.text, "application/xml");
@@ -1908,17 +1972,23 @@ async function scanActiveTab() {
         const rows = await expandHlsManifest(item.url, item, result);
         const group = rows.find(row => Array.isArray(row.variants) && row.variants.length > 0);
         if (group) {
-          for (const variant of group.variants) {
-            const matchingChild = hlsCandidates.find(candidate =>
-              candidate.url === variant.url || hlsResults.get(candidate.url)?.url === variant.url);
-            // Only suppress a child that was itself fetched and confirmed as
-            // an HLS playlist. HTTP errors, timeouts and invalid bodies fail open.
-            const matchingResult = matchingChild && hlsResults.get(matchingChild.url);
-            if (matchingResult && matchingResult.text.trimStart().startsWith("#EXTM3U")) {
-              hiddenHlsChildren.add(matchingChild.url);
-              hiddenHlsChildren.add(matchingResult.url);
-            }
+          const state = {
+            results: hlsResults, visited: new Set([item.url]), hiddenChildren: new Set(),
+            remaining: 64, renditionRows: []
+          };
+          const flattened = await expandHlsVariantTree(group.variants, item, state);
+          if (flattened.length) {
+            group.variants = flattened;
+            const preferred = [...flattened].sort((left, right) =>
+              (Number(right.height) || 0) - (Number(left.height) || 0) ||
+              (Number(right.bandwidth) || 0) - (Number(left.bandwidth) || 0))[0];
+            group.height = preferred.height || null;
+            group.bandwidth = preferred.bandwidth || 0;
+            group.label = preferred.label || "HLS stream";
+            group.audioUrl = preferred.audioUrl || null;
+            rows.push(...state.renditionRows);
           }
+          for (const childUrl of state.hiddenChildren) hiddenHlsChildren.add(childUrl);
           masterRows.set(item.url, rows);
         }
       } catch (error) {
