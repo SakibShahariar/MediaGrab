@@ -425,7 +425,8 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 if args.uninstall:
                     remove_zen_extension(zen_profile)
-                    ui.success("Removed the extension from the selected Zen profile.")\n                    ui.detail("Profile", str(zen_profile))
+                    ui.success("Removed the extension from the selected Zen profile.")
+                    ui.detail("Profile", str(zen_profile))
                 else:
                     assert staged_zen_extension is not None
                     install_zen_extension(zen_profile, staged_zen_extension)
