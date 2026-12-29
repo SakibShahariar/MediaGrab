@@ -34,15 +34,15 @@ def test_popup_scan_is_user_triggered_and_redacts_secrets_in_display() -> None:
     assert "if (language) existing.language = language;" in source
     assert "if (label) existing.label = label;" in source
     assert "element.currentSrc" in source
-    assert 'querySelectorAll("video, audio")' in source
-    assert 'querySelectorAll("track[src]")' in source
+    assert 'a[href], area[href], img, video, audio, source' in source
+    assert 'track[src], iframe[src], frame[src]' in source
     assert "const subtitleTracks = [];" in source
     assert "return [...candidates.slice(-1000), ...subtitleTracks];" in source
     assert "label: typeof item.label === \"string\" ? item.label : \"\"" in source
     assert "MAX_CANDIDATES = 100" in source
     assert 'language: typeof item.language === "string" ? item.language : null' in source
     assert 'languageLabel(item.language.split(/[-_]/, 1)[0])' in source
-    assert 'querySelectorAll("a[href]")' in source
+    assert 'a[href], area[href]' in source
     assert 'path.endsWith(".m3u8")' in source
     assert 'return "Subtitle file"' in source
     assert "rank(a[1]) - rank(b[1])" in source
@@ -237,7 +237,7 @@ def test_popup_uses_clean_filename_titles() -> None:
     for expression in (
         'kind.includes("HLS") ? "m3u8"',
         'kind.includes("Subtitle") ? "srt"',
-        "return `${base}.${extension}`;",
+        "return extension ? `${base}.${extension}` : candidateTitle(url, kind, serverFilename, language);",
     ):
         assert expression in source
 
