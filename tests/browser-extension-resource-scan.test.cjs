@@ -756,6 +756,8 @@ for (const browserName of EXTENSIONS) {
     assert.match(source, /hiddenHlsChildren\.add\(matchingChild\.url\)/);
     assert.match(source, /audio_url: activeAudioUrl/);
     assert.match(source, /audio_url: item\.audioUrl/);
+    assert.match(source, /removeObservedCandidate\(tabId, observedUrl\)/);
+    assert.match(source, /removeObservedCandidate\(handoffTabId, item\.observedUrl \|\| item\.url\)/);
   });
 
   test(browserName + ": resolves audio groups regardless of tag order and safely fetches HLS playlists", async () => {

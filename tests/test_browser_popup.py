@@ -455,7 +455,7 @@ def test_bulk_handoff_cleans_up_observed_candidates() -> None:
         source = (EXT / browser / "popup.js").read_text(encoding="utf-8")
         bulk = source.split("async function addSelectedCandidates() {", 1)[1].split("function selectVisibleCandidates", 1)[0]
         assert "if (item.observed && handoffTabId !== null)" in bulk
-        assert "removeObservedCandidate(handoffTabId, item.url)" in bulk
+        assert "removeObservedCandidate(handoffTabId, item.observedUrl || item.url)" in bulk
         assert "MediaGrab candidate cleanup failed:" in bulk
 
 
@@ -474,7 +474,7 @@ def test_bulk_handoff_cleanup_uses_original_tab_after_rescan() -> None:
         source = (EXT / browser / "popup.js").read_text(encoding="utf-8")
         bulk = source.split("async function addSelectedCandidates() {", 1)[1].split("function selectVisibleCandidates", 1)[0]
         assert "const handoffTabId = currentTabForCrawl" in bulk
-        assert "removeObservedCandidate(handoffTabId, item.url)" in bulk
+        assert "removeObservedCandidate(handoffTabId, item.observedUrl || item.url)" in bulk
         assert "removeObservedCandidate(currentTabForCrawl.id, item.url)" not in bulk
 
 

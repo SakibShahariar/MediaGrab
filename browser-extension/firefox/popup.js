@@ -736,7 +736,7 @@ async function addSelectedCandidates() {
       if (!response || response.ok !== true) throw new Error((response && response.error) || "Rejected");
       added++;
       if (item.observed && handoffTabId !== null) {
-        removeObservedCandidate(handoffTabId, item.url).catch((error) => {
+        removeObservedCandidate(handoffTabId, item.observedUrl || item.url).catch((error) => {
           console.error("MediaGrab candidate cleanup failed:", error.message);
         });
       }
@@ -1311,6 +1311,8 @@ function addCandidate(url, item, tabId, pageUrl = "") {
   const resourceKey = candidateIdentityKey({...item, url});
   // Keep one row per stable representation, even after metadata enrichment.
   if (renderedCandidateUrls.has(resourceKey)) return;
+  const observedUrl = item.observedUrl || url;
+  item.observedUrl = observedUrl;
   const variants = Array.isArray(item.variants) ? item.variants : [];
   let selectedVariant = variants.length
     ? [...variants].sort((left, right) => (Number(right.height) || 0) - (Number(left.height) || 0) ||
@@ -1398,7 +1400,7 @@ function addCandidate(url, item, tabId, pageUrl = "") {
           width: item.width, height: item.height
         });
         if (!response || response.ok !== true) throw new Error((response && response.error) || "MediaGrab rejected the URL");
-        if (item.observed) removeObservedCandidate(tabId, activeUrl).catch((error) => {
+        if (item.observed) removeObservedCandidate(tabId, observedUrl).catch((error) => {
           console.error("MediaGrab candidate cleanup failed:", error.message);
         });
         // A successful individual handoff must also leave the bulk-selection
