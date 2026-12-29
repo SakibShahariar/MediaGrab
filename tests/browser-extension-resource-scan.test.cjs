@@ -360,6 +360,12 @@ for (const browserName of EXTENSIONS) {
     assert.equal(refreshed.size, 2500000);
     assert.equal(refreshed.thumbnail, "https://cdn.example.com/poster.jpg");
     assert.equal(refreshed.observed, true);
+    const upgradedLabel = context.mergeCandidateMetadata(
+      {kind:"Video file", label:"Video"},
+      {kind:"Video file", label:"1080p"}
+    );
+    assert.equal(upgradedLabel.label, "1080p",
+      "a generic label from an earlier scan must not block later resolution metadata");
     const richer = context.mergeCandidateMetadata(
       {height:1080, label:"1080p", size:9000, estimatedSize:false},
       {height:720, label:"720p", size:10000, estimatedSize:true}
