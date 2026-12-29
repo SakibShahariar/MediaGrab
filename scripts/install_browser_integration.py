@@ -334,40 +334,42 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--extension-id", default=CHROMIUM_EXTENSION_ID)
     parser.add_argument("--host-path")
     parser.add_argument("--config-root", type=Path)
-    parser.add_argument("--profile", type=Path, help="Zen profile directory (auto-detected by default)")
+    parser.add_argument("--profile", type=Path, help="Explicit profile directory for a single selected browser")
     parser.add_argument("--uninstall", action="store_true")
     args = parser.parse_args(argv)
 
     if args.browser == "zen" and args.config_root:
         parser.error("Zen uses ~/.zen automatically; use --profile to select its profile")
-    if args.profile and args.browser != "zen":
-        parser.error("--profile is only valid with --browser zen")
+    if args.profile and args.browser == "both":
+        parser.error("--profile requires selecting one browser; it cannot target both browsers")
     if args.config_root and args.browser == "both":
         parser.error("--config-root can only be used with one --browser")
 
     zen_root = Path.home() / ".zen"
     zen_profile = None
+    selected_profiles: dict[str, Path] = {}
     staged_zen_extension = None
     staged_directories: dict[str, Path] = {}
-    if args.browser == "zen":
-        if zen_is_running():
-            parser.error("Close Zen completely before installing or removing the MediaGrab extension.")
+    browsers = ("firefox", "chromium") if args.browser == "both" else (args.browser,)
+    if args.browser == "zen" and zen_is_running():
+        parser.error("Close Zen completely before installing or removing the MediaGrab extension.")
+    if not args.uninstall or args.browser == "zen":
         try:
-            zen_profile = discover_zen_profile(zen_root, args.profile)
+            for browser in browsers:
+                profiles = discover_browser_profiles(browser)
+                if args.profile:
+                    selected = args.profile.expanduser().resolve()
+                    if not any(path.resolve() == selected for _, path, _ in profiles):
+                        raise FileNotFoundError(f"Selected {browser} profile was not found in the discovered profile list: {selected}")
+                else:
+                    selected = choose_browser_profile(browser, profiles)
+                selected_profiles[browser] = selected
             if not args.uninstall:
-                staged_zen_extension = stage_extension("zen")
+                staged_directories = {browser: stage_extension(browser) for browser in browsers}
         except (OSError, ValueError) as exc:
-            if not args.uninstall:
-                parser.error(str(exc))
-    elif not args.uninstall:
-        browsers_to_stage = ("firefox", "chromium") if args.browser == "both" else (args.browser,)
-        try:
-            staged_directories = {
-                browser: stage_extension(browser) for browser in browsers_to_stage
-            }
-        except OSError as exc:
-            parser.error(f"Could not stage browser extension: {exc}")
-
+            parser.error(str(exc))
+    zen_profile = selected_profiles.get("zen")
+    staged_zen_extension = staged_directories.get("zen")
     native_browser = "firefox" if args.browser == "zen" else args.browser
     config_root = args.config_root or (zen_root if args.browser == "zen" else None)
     install_args = ["--browser", native_browser]
@@ -404,15 +406,16 @@ def main(argv: list[str] | None = None) -> int:
     if args.uninstall:
         return 0
 
-    browsers = ("firefox", "chromium") if args.browser == "both" else (args.browser,)
     print("\nMediaGrab's native connection is registered.")
     print("The extension files are copied to a stable per-user location.")
     print("Browser security still requires a one-time confirmation/loading step")
     print("for unpacked extensions; this installer does not bypass those controls.")
     for browser in browsers:
         directory = staged_directories[browser]
+        profile = selected_profiles[browser]
+        print(f"\nSelected {browser.title()} profile: {profile}")
         if browser == "firefox":
-            print("\nFirefox: open about:debugging#/runtime/this-firefox, choose")
+            print("Open this Firefox profile, visit about:debugging#/runtime/this-firefox, and choose")
             print(f"Load Temporary Add-on…, then select {directory / 'manifest.json'}")
             print("Firefox removes temporary add-ons when it restarts; a signed")
             print("distribution is required for permanent installation.")
