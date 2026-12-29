@@ -23,6 +23,8 @@ function element(tagName, attrs = {}, extra = {}) {
   return {
     tagName: tagName.toUpperCase(),
     currentSrc: extra.currentSrc || "",
+    naturalWidth: extra.naturalWidth || 0,
+    naturalHeight: extra.naturalHeight || 0,
     src: extra.src || "",
     poster: extra.poster || "",
     srclang: extra.srclang || "",
