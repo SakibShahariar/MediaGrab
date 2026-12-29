@@ -44,13 +44,13 @@ for (const browserName of EXTENSIONS) {
     const code = functionSource(source, "classify", "priorityFor") + "\nthis.classify = classify;";
     const context = {URL};
     vm.runInNewContext(code, context);
-    assert.equal(context.classify("https://cdn.test/photo.webp"), "Image file");
-    assert.equal(context.classify("https://cdn.test/manual.pdf"), "Document file");
-    assert.equal(context.classify("https://cdn.test/bundle.tar.gz"), "Archive file");
-    assert.equal(context.classify("https://cdn.test/font.woff2"), "Font file");
-    assert.equal(context.classify("https://cdn.test/embed", "frame"), "Web page");
-    assert.equal(context.classify("https://cdn.test/no-extension", "download"), "Downloadable file");
-    assert.equal(context.classify("https://cdn.test/unrelated"), null);
+    assert.equal(context.classify("https://cdn.example.com/photo.webp"), "Image file");
+    assert.equal(context.classify("https://cdn.example.com/manual.pdf"), "Document file");
+    assert.equal(context.classify("https://cdn.example.com/bundle.tar.gz"), "Archive file");
+    assert.equal(context.classify("https://cdn.example.com/font.woff2"), "Font file");
+    assert.equal(context.classify("https://cdn.example.com/embed", "frame"), "Web page");
+    assert.equal(context.classify("https://cdn.example.com/no-extension", "download"), "Downloadable file");
+    assert.equal(context.classify("https://cdn.example.com/unrelated"), null);
   });
 
   test(browserName + ": scans live DOM resource sources and resolves relative URLs", async () => {
@@ -60,8 +60,8 @@ for (const browserName of EXTENSIONS) {
       style: "background-image: url('/images/background.webp')"
     });
     const download = element("a", {href: "/files/manual.pdf", download: ""});
-    const archive = element("area", {href: "https://cdn.test/archive.zip"});
-    const mediaLink = element("a", {href: "https://cdn.test/direct.mp4"});
+    const archive = element("area", {href: "https://cdn.example.com/archive.zip"});
+    const mediaLink = element("a", {href: "https://cdn.example.com/direct.mp4"});
     const duplicateDownload = element("a", {href: "/files/manual.pdf", download: ""});
     const frameImage = element("img", {src: "/frame/image.webp"});
     const frameDocument = {querySelectorAll() { return [frameImage]; }};
@@ -77,7 +77,7 @@ for (const browserName of EXTENSIONS) {
     const meta = element("meta", {property: "og:image", content: "/social/preview.png"});
     const nodes = [lazyImage, download, duplicateDownload, archive, mediaLink, video, audio, track, frame, blockedFrame, meta];
     const doc = {
-      baseURI: "https://page.test/watch/index.html",
+      baseURI: "https://page.example.org/watch/index.html",
       querySelectorAll(selector) {
         if (selector.startsWith("a[href]")) return nodes;
         if (selector === "iframe, frame") return [frame, blockedFrame];
@@ -93,23 +93,23 @@ for (const browserName of EXTENSIONS) {
     const found = await context.scanTab(3);
     const urls = found.map(item => item.url);
     for (const expected of [
-      "https://page.test/images/lazy.webp",
-      "https://page.test/images/small.webp",
-      "https://page.test/images/large.webp",
-      "https://page.test/images/background.webp",
-      "https://page.test/files/manual.pdf",
-      "https://cdn.test/archive.zip",
-      "https://cdn.test/direct.mp4",
+      "https://page.example.org/images/lazy.webp",
+      "https://page.example.org/images/small.webp",
+      "https://page.example.org/images/large.webp",
+      "https://page.example.org/images/background.webp",
+      "https://page.example.org/files/manual.pdf",
+      "https://cdn.example.com/archive.zip",
+      "https://cdn.example.com/direct.mp4",
       "https://media.test/movie.mp4",
-      "https://page.test/media/alternate.webm",
-      "https://page.test/audio/episode.ogg",
-      "https://page.test/captions/en.vtt",
-      "https://page.test/embedded",
-      "https://page.test/frame/image.webp",
-      "https://page.test/social/preview.png",
+      "https://page.example.org/media/alternate.webm",
+      "https://page.example.org/audio/episode.ogg",
+      "https://page.example.org/captions/en.vtt",
+      "https://page.example.org/embedded",
+      "https://page.example.org/frame/image.webp",
+      "https://page.example.org/social/preview.png",
       "https://media.test/network.mp4"
     ]) assert.ok(urls.includes(expected), "missing " + expected);
-    assert.equal(urls.filter(url => url === "https://page.test/files/manual.pdf").length, 1,
+    assert.equal(urls.filter(url => url === "https://page.example.org/files/manual.pdf").length, 1,
       "duplicate DOM references are emitted once");
     const subtitle = found.find(item => item.hint === "subtitle");
     assert.equal(subtitle.language, "en");
@@ -117,10 +117,10 @@ for (const browserName of EXTENSIONS) {
   });
 
   test(browserName + ": ignores malformed and credential-bearing subtitle URLs", async () => {
-    const bad = element("track", {src: "https://user:pass@cdn.test/en.vtt"});
+    const bad = element("track", {src: "https://user:pass@cdn.example.com/en.vtt"});
     const malformed = element("track", {src: "http://[invalid"});
     const doc = {
-      baseURI: "https://page.test/",
+      baseURI: "https://page.example.org/",
       querySelectorAll(selector) {
         if (selector.startsWith("a[href]")) return [bad, malformed];
         if (selector === "iframe, frame") return [];
@@ -137,7 +137,7 @@ for (const browserName of EXTENSIONS) {
     const anchors = Array.from({length: 1100}, (_, index) =>
       element("a", {href: "/files/" + index + ".pdf", download: ""}));
     const doc = {
-      baseURI: "https://page.test/",
+      baseURI: "https://page.example.org/",
       querySelectorAll(selector) {
         if (selector.startsWith("a[href]")) return anchors;
         if (selector === "iframe, frame") return [];
@@ -145,7 +145,7 @@ for (const browserName of EXTENSIONS) {
       }
     };
     const api = {scripting: {executeScript({func}) { return Promise.resolve([{result: func()}]); }}};
-    const entries = Array.from({length: 1100}, (_, index) => ({name: "https://cdn.test/resource-" + index + ".mp4"}));
+    const entries = Array.from({length: 1100}, (_, index) => ({name: "https://cdn.example.com/resource-" + index + ".mp4"}));
     const context = {URL, api, document: doc, performance: {getEntriesByType() { return entries; }}};
     vm.runInNewContext(functionSource(source, "scanTab", "getObservedCandidates") + "\nthis.scanTab = scanTab;", context);
     const found = await context.scanTab(5);
@@ -177,12 +177,12 @@ for (const browserName of EXTENSIONS) {
       }
     };
     vm.runInNewContext(code, context);
-    const head = await context.probeResourceSize("https://cdn.test/file.bin", "https://page.test/watch");
+    const head = await context.probeResourceSize("https://cdn.example.com/file.bin", "https://page.example.org/watch");
     assert.equal(head.bytes, 123456);
     assert.equal(head.estimated, true, "HEAD length is displayed as an estimate");
     assert.equal(calls.length, 1);
     assert.equal(calls[0].credentials, "include", "probe uses the active browser cookie context");
-    assert.equal(calls[0].referrer, "https://page.test/watch");
+    assert.equal(calls[0].referrer, "https://page.example.org/watch");
 
     const rangeCalls = [];
     const rangeContext = {
@@ -195,7 +195,7 @@ for (const browserName of EXTENSIONS) {
       }
     };
     vm.runInNewContext(code, rangeContext);
-    const ranged = await rangeContext.probeResourceSize("https://cdn.test/private.pdf", "https://page.test/");
+    const ranged = await rangeContext.probeResourceSize("https://cdn.example.com/private.pdf", "https://page.example.org/");
     assert.equal(ranged.bytes, 987654);
     assert.equal(ranged.estimated, false, "Content-Range total is authoritative for this representation");
     assert.deepEqual(rangeCalls, ["HEAD", "GET"]);
@@ -207,7 +207,7 @@ for (const browserName of EXTENSIONS) {
         : response(200, {"content-length": "4567"})
     };
     vm.runInNewContext(code, ignoredContext);
-    const ignored = await ignoredContext.probeResourceSize("https://cdn.test/legacy.zip");
+    const ignored = await ignoredContext.probeResourceSize("https://cdn.example.com/legacy.zip");
     assert.equal(ignored.bytes, 4567);
     assert.equal(ignored.estimated, true, "a server ignoring Range remains an estimate");
 
