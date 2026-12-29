@@ -246,7 +246,7 @@ for (const browserName of EXTENSIONS) {
 
 
   test(browserName + ": applies canonical duplicate protection at the final render boundary", () => {
-    assert.ok(source.includes('function addCandidate(url, item, tabId, pageUrl = "") {\n  const resourceKey = candidateDedupKey(url);\n  // Final rendering boundary: no scan, crawl, or manifest caller may create a\n  // second visible row for an already-rendered canonical resource.\n  if (renderedCandidateUrls.has(resourceKey)) return;'));
+    assert.ok(source.includes('function addCandidate(url, item, tabId, pageUrl = "") {\n  const resourceKey = candidateIdentityKey({...item, url});\n  // Keep one row per stable representation, even after metadata enrichment.\n  if (renderedCandidateUrls.has(resourceKey)) return;'));
     assert.ok(source.includes("renderedCandidateUrls.add(resourceKey);"));
   });
 
@@ -655,7 +655,7 @@ for (const browserName of EXTENSIONS) {
     assert.ok(source.includes("await hydrateCandidateMetadataCache()"));
     assert.ok(source.includes("await persistCandidateMetadataCache()"));
     assert.ok(source.includes("const retained = retainCandidateMetadata(candidateMetadataCache, tab.id, item)"));
-    assert.match(source, /!candidateHeight\\(item\\)/,
+    assert.ok(source.includes("!candidateHeight(item)"),
       "cached resolution is merged before unresolved-video probing");
     assert.match(source, /const retained = retainCandidateMetadata\(candidateMetadataCache, tab\.id, item\)/);
     assert.match(source, /addCandidate\(retained\.url, retained, tab\.id, tab\.url\)/);
@@ -684,10 +684,11 @@ for (const browserName of EXTENSIONS) {
     assert.match(source, /upsertCandidate\(found, candidate\)/);
     assert.match(source, /upsertCandidate\(expanded, row\)/);
     assert.match(source, /candidateCanMerge\(existing, item\)/);
-    assert.match(source, /Limit each scan to ten unresolved direct videos/);
+    assert.match(source, /Probe every unresolved direct-video candidate/);
     assert.match(source, /\/Video\/\.test\(String\(item\.kind \|\| ""\)\) \|\| item\.kind === "Preview clip"/,
       "all browser-observed video resource kinds, including Video resource, must be probed");
-    assert.ok(source.includes(".slice(0, 3)"), "each scan probes at most three unresolved videos");
+    assert.match(source, /Math\.min\(4, targets\.length\)/, "video probes use bounded concurrency");
+    assert.ok(!source.slice(source.indexOf("const unresolvedVideos ="), source.indexOf("if (unresolvedVideos.length)")).includes(".slice(0, 3)"));
     assert.ok(source.includes('"metadataProbeAttemptedAt"'), "probe cooldown survives candidate merges");
   });
 
