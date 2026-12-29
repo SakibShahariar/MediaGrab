@@ -246,7 +246,7 @@ for (const browserName of EXTENSIONS) {
 
 
   test(browserName + ": applies canonical duplicate protection at the final render boundary", () => {
-    assert.ok(source.includes('function addCandidate(url, item, tabId, pageUrl = "") {\\n  const resourceKey = candidateDedupKey(url);\\n  // Final rendering boundary: no scan, crawl, or manifest caller may create a\\n  // second visible row for an already-rendered canonical resource.\\n  if (renderedCandidateUrls.has(resourceKey)) return;'));
+    assert.ok(source.includes('function addCandidate(url, item, tabId, pageUrl = "") {\n  const resourceKey = candidateDedupKey(url);\n  // Final rendering boundary: no scan, crawl, or manifest caller may create a\n  // second visible row for an already-rendered canonical resource.\n  if (renderedCandidateUrls.has(resourceKey)) return;'));
     assert.ok(source.includes("renderedCandidateUrls.add(resourceKey);"));
   });
 
@@ -606,15 +606,15 @@ for (const browserName of EXTENSIONS) {
 
   test(browserName + ": persists best resolution across popup lifetimes and skips redundant probes", async () => {
     const identityStart = source.indexOf("function candidateDedupKey(");
-    const identityEnd = source.indexOf("\\nasync function fetchMediaResource", identityStart);
+    const identityEnd = source.indexOf("\nasync function fetchMediaResource", identityStart);
     const cacheStart = source.indexOf("const candidateMetadataCache = new Map()");
-    const cacheEnd = source.indexOf("\\nconst typeFilter =", cacheStart);
+    const cacheEnd = source.indexOf("\nconst typeFilter =", cacheStart);
     const mergeStart = source.indexOf("function candidateCanMerge(");
-    const mergeEnd = source.indexOf("\\nasync function probeVideoMetadata(", mergeStart);
-    const code = source.slice(identityStart, identityEnd) + "\\n" +
-      source.slice(cacheStart, cacheEnd) + "\\n" +
+    const mergeEnd = source.indexOf("\nasync function probeVideoMetadata(", mergeStart);
+    const code = source.slice(identityStart, identityEnd) + "\n" +
+      source.slice(cacheStart, cacheEnd) + "\n" +
       source.slice(mergeStart, mergeEnd) +
-      "\\nthis.retainCandidateMetadata = retainCandidateMetadata;" +
+      "\nthis.retainCandidateMetadata = retainCandidateMetadata;" +
       " this.hydrateCandidateMetadataCache = hydrateCandidateMetadataCache;" +
       " this.persistCandidateMetadataCache = persistCandidateMetadataCache;" +
       " this.cache = candidateMetadataCache;";
