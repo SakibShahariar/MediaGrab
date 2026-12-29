@@ -59,8 +59,10 @@ def main(argv: list[str] | None = None) -> int:
         return result
 
     browsers = ("firefox", "chromium") if args.browser == "both" else (args.browser,)
-    print("\nNext: load the browser extension. The script registers native messaging;")
-    print("it does not bypass browser security or silently modify browser profiles.")
+    print("\nThe script registers native messaging; it does not bypass browser")
+    print("security or silently modify browser profiles.")
+    print("If the browser was already open during registration, restart it before")
+    print("loading the extension. Reload Firefox's temporary add-on after each restart.")
     for browser in browsers:
         directory = extension_directory(browser)
         if browser == "firefox":
@@ -71,7 +73,6 @@ def main(argv: list[str] | None = None) -> int:
             print(f"\n{browser.title()}: open the browser's extensions page, enable")
             print(f"Developer mode, choose Load unpacked, and select {directory}")
             print(f"Extension ID expected by the native host: {args.extension_id}")
-    print("\nRestart the browser after loading the extension.")
     return 0
 
 
