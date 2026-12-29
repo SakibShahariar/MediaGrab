@@ -401,7 +401,7 @@ for (const browserName of EXTENSIONS) {
     const identityStart = source.indexOf("function candidateDedupKey(");
     const identityEnd = source.indexOf("\nasync function fetchMediaResource", identityStart);
     const cacheStart = source.indexOf("function candidateCanMerge(");
-    const cacheEnd = source.indexOf("\nfunction candidateDetailRows(", cacheStart);
+    const cacheEnd = source.indexOf("\nasync function probeVideoMetadata(", cacheStart);
     const code = source.slice(identityStart, identityEnd) + "\n" +
       source.slice(cacheStart, cacheEnd) +
       "\nthis.upsertCandidate = upsertCandidate;";
@@ -430,7 +430,7 @@ for (const browserName of EXTENSIONS) {
     const identityStart = source.indexOf("function candidateDedupKey(");
     const identityEnd = source.indexOf("\nasync function fetchMediaResource", identityStart);
     const cacheStart = source.indexOf("function candidateCanMerge(");
-    const cacheEnd = source.indexOf("\nfunction candidateDetailRows(", cacheStart);
+    const cacheEnd = source.indexOf("\nasync function probeVideoMetadata(", cacheStart);
     const code = source.slice(identityStart, identityEnd) + "\n" +
       source.slice(cacheStart, cacheEnd) +
       "\nthis.retainCandidateMetadata = retainCandidateMetadata;";
