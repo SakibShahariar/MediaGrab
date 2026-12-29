@@ -47,6 +47,7 @@ function sendUrl(url) {
 const STORAGE_KEY = "mediagrabDetectedCandidates";
 const MAX_CANDIDATES = 100;
 const CANDIDATE_TTL_MS = 30 * 60 * 1000;
+const CANDIDATE_ACTIVITY_REFRESH_MS = 5 * 60 * 1000;
 const OPTIONAL_ORIGIN = "*://*/*";
 let writeQueue = Promise.resolve();
 
@@ -113,7 +114,9 @@ function mutateCandidates(mutator) {
       Number.isFinite(item.lastSeenAt) && now - item.lastSeenAt >= 0 &&
       now - item.lastSeenAt < CANDIDATE_TTL_MS
     );
+    const before = JSON.stringify(fresh);
     const next = mutator(fresh, now).sort((a, b) => a.lastSeenAt - b.lastSeenAt);
+    if (JSON.stringify(next) === before) return;
     await api.storage.session.set({[STORAGE_KEY]: next.slice(-MAX_CANDIDATES)});
   }).catch((error) => {
     console.error("MediaGrab candidate storage failed:", error.message);
@@ -218,14 +221,16 @@ function rememberCandidate(details) {
   const update = mutateCandidates((current, now) => {
     const existing = current.find((item) => item.tabId === details.tabId && item.url === details.url);
     if (existing) {
-      existing.kind = kind;
-      if (metadata.filename) existing.filename = metadata.filename;
-      if (metadata.language) existing.language = metadata.language;
-      if (typeof details.requestId === "string") existing.requestId = details.requestId;
-      if (Number.isInteger(details.frameId)) existing.frameId = details.frameId;
-      if (typeof details.initiator === "string") existing.initiator = details.initiator;
-      if (metadata.size !== null) existing.size = metadata.size;
-      existing.lastSeenAt = now;
+      if (existing.kind !== kind) existing.kind = kind;
+      if (!existing.filename && metadata.filename) existing.filename = metadata.filename;
+      if (!existing.language && metadata.language) existing.language = metadata.language;
+      if (!existing.requestId && typeof details.requestId === "string") existing.requestId = details.requestId;
+      if (!Number.isInteger(existing.frameId) && Number.isInteger(details.frameId)) existing.frameId = details.frameId;
+      if (!existing.initiator && typeof details.initiator === "string") existing.initiator = details.initiator;
+      // A later response must not replace an already-known size with weaker data.
+      if (existing.size === null && metadata.size !== null) existing.size = metadata.size;
+      // Keep active resources alive without writing session storage for every segment/request.
+      if (now - existing.lastSeenAt >= CANDIDATE_ACTIVITY_REFRESH_MS) existing.lastSeenAt = now;
       return current;
     }
     newlyObserved = true;
