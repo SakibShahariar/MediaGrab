@@ -1909,10 +1909,12 @@ async function scanActiveTab() {
           for (const variant of group.variants) {
             const matchingChild = hlsCandidates.find(candidate =>
               candidate.url === variant.url || hlsResults.get(candidate.url)?.url === variant.url);
-            // Only suppress a child that was itself inspected successfully.
-            if (matchingChild && hlsResults.has(matchingChild.url)) {
+            // Only suppress a child that was itself fetched and confirmed as
+            // an HLS playlist. HTTP errors, timeouts and invalid bodies fail open.
+            const matchingResult = matchingChild && hlsResults.get(matchingChild.url);
+            if (matchingResult && matchingResult.text.trimStart().startsWith("#EXTM3U")) {
               hiddenHlsChildren.add(matchingChild.url);
-              hiddenHlsChildren.add(hlsResults.get(matchingChild.url).url);
+              hiddenHlsChildren.add(matchingResult.url);
             }
           }
           masterRows.set(item.url, rows);

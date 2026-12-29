@@ -752,6 +752,7 @@ for (const browserName of EXTENSIONS) {
     assert.match(source, /credentials: "omit"/);
     assert.match(source, /setTimeout\(\(\) => controller\.abort\(\), 6000\)/);
     assert.match(source, /total > 1024 \* 1024/);
+    assert.match(source, /matchingResult\.text\.trimStart\(\)\.startsWith\("#EXTM3U"\)/);
     assert.match(source, /hiddenHlsChildren\.add\(matchingChild\.url\)/);
     assert.match(source, /audio_url: activeAudioUrl/);
     assert.match(source, /audio_url: item\.audioUrl/);
