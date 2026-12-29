@@ -65,15 +65,9 @@ For the Fedora RPM, run:
 python3 /usr/share/mediagrab/install_browser_integration.py --browser firefox
 ```
 
-The installer registers the connection and tells you how to load the extension. It cannot silently install extensions into browser profiles. Firefox's temporary add-on must be loaded again after each restart.
+The installer registers the native connection and copies extension files to a stable location under `~/.local/share/mediagrab/`. Zen is installed into its detected default profile automatically. Firefox and Chromium-family browsers still require a one-time manual load/approval because their extension security policies do not permit this installer to silently load an unpacked extension.
 
-**Using Zen?** Point the Firefox setup at your Zen profile:
-
-```sh
-python scripts/install_browser_integration.py --browser firefox --config-root ~/.zen
-```
-
-See the [browser setup guide](docs/browser-native-host-installer.md) for other browsers, permanent Firefox installation, and removal instructions.
+See the [browser setup guide](docs/browser-native-host-installer.md) for browser-specific steps and removal instructions.
 
 ## Quick start
 
