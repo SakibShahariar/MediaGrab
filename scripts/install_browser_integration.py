@@ -417,7 +417,8 @@ def main(argv: list[str] | None = None) -> int:
         profile = selected_profiles[browser]
         print(f"\nSelected {browser.title()} profile: {profile}")
         if browser == "firefox":
-            print(f"Launch the selected profile with: firefox --no-remote --profile {shlex.quote(str(profile))}")
+            print("Close Firefox completely, then launch the selected profile with:")
+            print(f"  firefox --no-remote --profile {shlex.quote(str(profile))}")
             print("Then visit about:debugging#/runtime/this-firefox and choose")
             print(f"Load Temporary Add-on…, then select {directory / 'manifest.json'}")
             print("Firefox removes temporary add-ons when it restarts; a signed")
@@ -431,7 +432,7 @@ def main(argv: list[str] | None = None) -> int:
                 "edge": "microsoft-edge",
             }[browser]
             print(
-                "Launch the selected profile with: "
+                "Close the browser completely, then launch the selected profile with: "
                 f"{executable} --user-data-dir={shlex.quote(str(profile.parent))} "
                 f"--profile-directory={shlex.quote(profile.name)}"
             )
