@@ -418,10 +418,16 @@ function scanTab(tabId) {
           if (element.hasAttribute("download")) add(href, "download");
           else if (href && /\.(?:m3u8|mpd|vtt|srt|ass|ssa|ttml|dfxp|mp4|m4v|mkv|webm|mov|ogv|avi|mpeg|mpg|mp3|m4a|aac|ogg|opus|wav|flac|weba|jpe?g|png|gif|webp|avif|bmp|svg|ico|tiff?|pdf|epub|mobi|azw3?|docx?|xlsx?|pptx?|odt|ods|odp|rtf|txt|csv|zip|7z|rar|tar|gz|bz2|xz|zst|woff2?|ttf|otf|eot)(?:$|[?#])/i.test(href)) add(href);
         } else if (tag === "img") {
-          add(element.currentSrc || element.getAttribute("src"), "image");
-          for (const attr of ["data-src", "data-original", "data-lazy-src", "data-original-src"]) add(element.getAttribute(attr), "image");
-          addSrcset(element.getAttribute("srcset"), "image");
-          addSrcset(element.getAttribute("data-srcset"), "image");
+          const imageWidth = Number(element.naturalWidth) || 0;
+          const imageHeight = Number(element.naturalHeight) || 0;
+          const tinyImage = imageWidth > 0 && imageHeight > 0 &&
+            (imageWidth * imageHeight < 8192 || Math.max(imageWidth, imageHeight) < 80);
+          if (!tinyImage) {
+            add(element.currentSrc || element.getAttribute("src"), "image");
+            for (const attr of ["data-src", "data-original", "data-lazy-src", "data-original-src"]) add(element.getAttribute(attr), "image");
+            addSrcset(element.getAttribute("srcset"), "image");
+            addSrcset(element.getAttribute("data-srcset"), "image");
+          }
         } else if (tag === "video" || tag === "audio") {
           const hint = tag;
           add(element.currentSrc || element.getAttribute("src"), hint);
@@ -454,7 +460,8 @@ function scanTab(tabId) {
         } else if (tag === "link") {
           const rel = (element.getAttribute("rel") || "").toLowerCase();
           const as = (element.getAttribute("as") || "").toLowerCase();
-          const hint = /icon|image_src/.test(rel) || as === "image" ? "image"
+          // Browser/site icons are page chrome, not useful grabber results.
+          const hint = /image_src/.test(rel) || as === "image" ? "image"
             : as === "font" ? "font" : as === "document" ? "document" : "";
           if (hint || /preload|attachment/.test(rel)) add(element.getAttribute("href"), hint);
         } else if (tag === "meta") {
@@ -466,7 +473,11 @@ function scanTab(tabId) {
         }
         const style = element.getAttribute("style");
         if (style && style.includes("url(")) {
-          for (const match of style.matchAll(/url\(\s*['"]?([^'")]+)['"]?\s*\)/g)) add(match[1], "image");
+          const rect = typeof element.getBoundingClientRect === "function" ? element.getBoundingClientRect() : null;
+          // Tiny decorative backgrounds (icons, badges, UI chrome) create noise.
+          if (!rect || (rect.width >= 96 && rect.height >= 64)) {
+            for (const match of style.matchAll(/url\(\s*['"]?([^'")]+)['"]?\s*\)/g)) add(match[1], "image");
+          }
         }
       }
       // Inspect same-origin child frames where the browser exposes their documents.
