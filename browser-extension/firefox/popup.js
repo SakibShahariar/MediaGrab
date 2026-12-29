@@ -1163,6 +1163,7 @@ function addCandidate(url, item, tabId, pageUrl = "") {
       display.textContent = [languageText, updatedSize, durationLabel ? "Duration " + durationLabel : ""].filter(Boolean).join(" · ");
       if (!detailsPanel.hidden) updateDetailsPanel();
       applyCandidateFilter();
+      updateSelectionSummary();
     });
   }
 
