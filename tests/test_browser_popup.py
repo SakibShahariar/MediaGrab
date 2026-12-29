@@ -26,7 +26,7 @@ def test_popup_scan_is_user_triggered_and_redacts_secrets_in_display() -> None:
     source = (EXT / "chromium" / "popup.js").read_text(encoding="utf-8")
     assert "async function scanActiveTab()" in source
     assert "performance.getEntriesByType" in source
-    assert 'display.textContent = [languageText, sizeLabel, durationLabel ? "Duration " + durationLabel : ""].filter(Boolean).join(" · ");' in source
+    assert 'display.textContent = [languageText, updatedSize, durationLabel ? "Duration " + durationLabel : ""].filter(Boolean).join(" · ");' in source
     assert 'parsed.host + " · "' not in source
     assert "parsed.pathname" in source
     assert 'type = "add-candidate"' in source
@@ -39,7 +39,7 @@ def test_popup_scan_is_user_triggered_and_redacts_secrets_in_display() -> None:
     assert 'a[href], area[href], img, video, audio, source' in source
     assert 'track[src], iframe[src], frame[src]' in source
     assert "const subtitleTracks = [];" in source
-    assert "return [...resources, ...candidates, ...subtitleTracks];" in source
+    assert "return [...usefulResources, ...candidates, ...subtitleTracks];" in source
     assert "performance.getEntriesByType(\"resource\").slice(-1000)" in source
     assert "label: typeof item.label === \"string\" ? item.label : \"\"" in source
     assert "MAX_CANDIDATES = 100" in source
