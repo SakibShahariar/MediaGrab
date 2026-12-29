@@ -1220,9 +1220,19 @@ function addCandidate(url, item, tabId, pageUrl = "") {
         if (item.observed) removeObservedCandidate(tabId, url).catch((error) => {
           console.error("MediaGrab candidate cleanup failed:", error.message);
         });
+        // A successful individual handoff must also leave the bulk-selection
+        // set; otherwise Hide added can conceal a still-selected resource.
+        selectedCandidates.delete(url);
+        const checkbox = node.querySelector(".candidate-select");
+        if (checkbox) {
+          checkbox.checked = false;
+          checkbox.disabled = true;
+        }
+        node.classList.remove("selected");
         button.textContent = doneLabel;
-      node.dataset.added = "true";
-      applyCandidateFilter();
+        node.dataset.added = "true";
+        updateSelectionSummary();
+        applyCandidateFilter();
       } catch (error) {
         button.disabled = false;
         button.textContent = "Retry";

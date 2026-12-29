@@ -397,3 +397,14 @@ def test_popup_supports_stable_sorting_and_hide_added_filter() -> None:
         assert "matchesAdded" in js
         assert 'node.dataset.added = "true"' in js
         assert ".sort-filter-label" in css
+
+
+def test_individual_handoff_clears_bulk_selection_and_disables_readd() -> None:
+    for browser in ("chromium", "firefox"):
+        source = (EXT / browser / "popup.js").read_text(encoding="utf-8")
+        success = source.split('button.textContent = doneLabel;', 1)[0].rsplit('if (!response || response.ok !== true)', 1)[-1]
+        assert "selectedCandidates.delete(url);" in success
+        assert 'node.querySelector(".candidate-select")' in success
+        assert "checkbox.disabled = true;" in success
+        assert 'node.classList.remove("selected");' in success
+        assert "updateSelectionSummary();" in success
