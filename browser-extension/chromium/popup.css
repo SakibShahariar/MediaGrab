@@ -125,3 +125,11 @@ body.sidebar-page .topbar { gap: 0; }
 .detail-row { display: grid; grid-template-columns: minmax(78px, 0.34fr) minmax(0, 1fr); gap: 8px; align-items: start; font-size: 10px; line-height: 1.4; }
 .detail-label { color: var(--muted); font-weight: 650; }
 .detail-value { min-width: 0; color: var(--browser-popup-text, CanvasText); overflow-wrap: anywhere; user-select: text; }
+
+
+.crawl-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.crawl-controls label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 10px; }
+.crawl-controls select { min-height: 32px; padding: 5px 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-raised); color: var(--browser-popup-text, CanvasText); font: inherit; font-size: 10px; }
+#crawl-start { flex: 1 1 120px; }
+#crawl-status { margin: -4px 0 0; color: var(--muted); font-size: 10px; line-height: 1.4; }
+#crawl-cancel[hidden] { display: none; }

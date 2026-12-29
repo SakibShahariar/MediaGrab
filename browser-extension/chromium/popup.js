@@ -9,6 +9,14 @@ const filterInput = document.getElementById("candidate-filter");
 const queueStatus = document.getElementById("queue-status");
 const connectionDot = document.querySelector(".status-dot");
 const recheckButton = document.getElementById("recheck");
+const crawlStartButton = document.getElementById("crawl-start");
+const crawlCancelButton = document.getElementById("crawl-cancel");
+const crawlDepthSelect = document.getElementById("crawl-depth");
+const crawlPagesSelect = document.getElementById("crawl-pages");
+const crawlStatusNode = document.getElementById("crawl-status");
+let crawlController = null;
+let currentTabForCrawl = null;
+const renderedCandidateUrls = new Set();
 const pinToggleButton = document.getElementById("pin-toggle");
 const isSidebarPage = location.pathname.endsWith("/sidebar.html");
 if (isSidebarPage) document.body.classList.add("sidebar-page");
@@ -689,8 +697,8 @@ function candidateDetailRows(url, item, pageUrl, titleText, outputFormat) {
     ["Size information", sizeSource],
     ["Host", parsed.host],
     ["Resource URL", parsed.href],
-    ["Page title", cleanPageTitle(pageMeta.title) || "Untitled page"],
-    ["Found on", pageUrl || "Current page"]
+    ["Page title", cleanPageTitle(item.sourceTitle || pageMeta.title) || "Untitled page"],
+    ["Found on", item.sourcePage || pageUrl || "Current page"]
   ];
   const height = Number(item.height) || Number(String(item.label || "").match(/(?:^|\D)(\d{2,4})p(?:\D|$)/i)?.[1]) || 0;
   if (height > 0) rows.push(["Resolution", resolutionLabel(height)]);
@@ -701,6 +709,202 @@ function candidateDetailRows(url, item, pageUrl, titleText, outputFormat) {
     rows.push(["Language", languageLabel(String(language).split(/[-_]/, 1)[0])]);
   }
   return rows;
+}
+
+function isSafeCrawlPageUrl(raw, rootUrl) {
+  let url;
+  let root;
+  try { url = new URL(raw, rootUrl); root = new URL(rootUrl); } catch { return null; }
+  const host = url.hostname.toLowerCase();
+  if (!/^https?:$/.test(url.protocol) || url.username || url.password || url.origin !== root.origin ||
+      !host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
+      host.endsWith(".lan") || host.endsWith(".internal") || host.endsWith(".test") ||
+      host.endsWith(".invalid") || host.endsWith(".example") || host.startsWith("[") ||
+      /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) return null;
+  url.hash = "";
+  return url.href;
+}
+
+async function crawlPages(rootUrl, maxDepth, maxPages, fetchPage, onProgress, signal) {
+  const root = isSafeCrawlPageUrl(rootUrl, rootUrl);
+  if (!root) throw new Error("Crawling is limited to public HTTP(S) pages on the current origin.");
+  const visited = new Set([root]);
+  const candidates = new Map();
+  let frontier = [{url: root, depth: 0}];
+  let pagesScanned = 0;
+  let pagesQueued = 1;
+  const pageLimit = Math.max(1, Math.min(50, Number(maxPages) || 20));
+  const depthLimit = Math.max(0, Math.min(3, Number(maxDepth) || 0));
+  const report = () => {
+    if (typeof onProgress === "function") onProgress({pagesScanned, pagesQueued, resources: candidates.size});
+  };
+  report();
+  while (frontier.length) {
+    if (signal && signal.aborted) throw new DOMException("Crawl cancelled", "AbortError");
+    const next = [];
+    for (let offset = 0; offset < frontier.length; offset += 3) {
+      const batch = frontier.slice(offset, offset + 3);
+      const results = await Promise.all(batch.map(async (page) => {
+        if (signal && signal.aborted) throw new DOMException("Crawl cancelled", "AbortError");
+        try { return {page, result: await fetchPage(page.url, signal)}; }
+        catch (error) {
+          if (error && error.name === "AbortError") throw error;
+          return {page, result: null};
+        }
+      }));
+      for (const {page, result} of results) {
+        pagesScanned++;
+        if (result) {
+          for (const resource of result.resources || []) {
+            if (!resource || typeof resource.url !== "string") continue;
+            const kind = classify(resource.url, resource.hint || "");
+            if (!kind || kind === "Media segment") continue;
+            if (!candidates.has(resource.url)) candidates.set(resource.url, {
+              url: resource.url, kind, priority: priorityFor(kind), observed: false,
+              sourcePage: page.url, sourceTitle: result.title || ""
+            });
+          }
+          if (page.depth < depthLimit) {
+            for (const rawPage of result.pages || []) {
+              if (pagesQueued >= pageLimit) break;
+              const target = isSafeCrawlPageUrl(rawPage, root);
+              if (!target || visited.has(target)) continue;
+              visited.add(target);
+              next.push({url: target, depth: page.depth + 1});
+              pagesQueued++;
+            }
+          }
+        }
+        report();
+      }
+    }
+    frontier = next;
+  }
+  return {candidates: [...candidates.values()], pagesScanned, pagesQueued};
+}
+
+async function fetchCrawlPage(pageUrl, outerSignal) {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (outerSignal) {
+    if (outerSignal.aborted) controller.abort();
+    else outerSignal.addEventListener("abort", abort, {once: true});
+  }
+  const timeoutId = setTimeout(() => controller.abort(), 8000);
+  try {
+    const response = await fetch(pageUrl, {
+      method: "GET", credentials: "omit", redirect: "error", cache: "no-store",
+      headers: {Accept: "text/html,application/xhtml+xml"},
+      signal: controller.signal
+    });
+    const finalUrl = new URL(response.url || pageUrl);
+    if (!response.ok || finalUrl.origin !== new URL(pageUrl).origin) return null;
+    const type = (response.headers.get("content-type") || "").toLowerCase();
+    if (type && !type.includes("text/html") && !type.includes("application/xhtml+xml")) return null;
+    const declared = Number(response.headers.get("content-length"));
+    if (Number.isFinite(declared) && declared > 2 * 1024 * 1024) return null;
+    let html = "";
+    if (response.body && typeof response.body.getReader === "function") {
+      const reader = response.body.getReader();
+      const chunks = [];
+      let total = 0;
+      while (true) {
+        const part = await reader.read();
+        if (part.done) break;
+        total += part.value.byteLength;
+        if (total > 2 * 1024 * 1024) {
+          await reader.cancel();
+          return null;
+        }
+        chunks.push(part.value);
+      }
+      const bytes = new Uint8Array(total);
+      let offset = 0;
+      for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+      html = new TextDecoder("utf-8").decode(bytes);
+    } else {
+      html = await response.text();
+      if (new TextEncoder().encode(html).byteLength > 2 * 1024 * 1024) return null;
+    }
+    return parseCrawlHtml(html, finalUrl.href);
+  } finally {
+    clearTimeout(timeoutId);
+    if (outerSignal) outerSignal.removeEventListener("abort", abort);
+  }
+}
+
+function parseCrawlHtml(html, pageUrl) {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const page = new URL(pageUrl);
+  let base = page;
+  try {
+    const rawBase = doc.querySelector("base[href]")?.getAttribute("href");
+    if (rawBase) {
+      const candidate = new URL(rawBase, page);
+      if (candidate.origin === page.origin) base = candidate;
+    }
+  } catch { /* Ignore invalid or cross-origin base elements. */ }
+  const resources = [];
+  const pages = [];
+  const seenResources = new Set();
+  const seenPages = new Set();
+  const addResource = (raw, hint = "") => {
+    if (!raw || resources.length >= 1000) return;
+    try {
+      const url = new URL(String(raw).trim(), base);
+      const host = url.hostname.toLowerCase();
+      if (!/^https?:$/.test(url.protocol) || url.username || url.password ||
+          host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
+          host.endsWith(".lan") || host.endsWith(".internal") || host.startsWith("[") ||
+          /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) || seenResources.has(url.href)) return;
+      seenResources.add(url.href);
+      resources.push({url: url.href, hint});
+    } catch { /* Ignore malformed resource references. */ }
+  };
+  const addPage = (raw) => {
+    const target = isSafeCrawlPageUrl(raw, page.href);
+    if (target && !seenPages.has(target)) { seenPages.add(target); pages.push(target); }
+  };
+  const addSrcset = (raw, hint) => {
+    if (raw) for (const part of raw.split(",")) addResource(part.trim().split(/\s+/)[0], hint);
+  };
+  const nodes = doc.querySelectorAll("a[href], area[href], img, video, audio, source, track[src], iframe[src], frame[src], embed[src], object[data], link[href], meta[content], [style*='url(']");
+  for (const element of nodes) {
+    const tag = (element.tagName || "").toLowerCase();
+    if (tag === "a" || tag === "area") {
+      const href = element.getAttribute("href");
+      const hint = element.hasAttribute("download") ? "download" : "";
+      const kind = href ? classify(new URL(href, base).href, hint) : null;
+      if (kind) addResource(href, hint); else addPage(href);
+    } else if (tag === "img") {
+      for (const attr of ["src", "data-src", "data-original", "data-lazy-src"]) addResource(element.getAttribute(attr), "image");
+      addSrcset(element.getAttribute("srcset"), "image");
+      addSrcset(element.getAttribute("data-srcset"), "image");
+    } else if (tag === "video" || tag === "audio") {
+      addResource(element.getAttribute("src"), tag);
+      if (tag === "video") addResource(element.getAttribute("poster"), "image");
+    } else if (tag === "source") {
+      const mime = (element.getAttribute("type") || "").toLowerCase();
+      const hint = mime.startsWith("image/") ? "image" : mime.startsWith("audio/") ? "audio" : mime.startsWith("video/") ? "video" : "";
+      addResource(element.getAttribute("src"), hint);
+      addSrcset(element.getAttribute("srcset"), hint);
+    } else if (tag === "track") addResource(element.getAttribute("src"), "subtitle");
+    else if (tag === "iframe" || tag === "frame") addPage(element.getAttribute("src"));
+    else if (tag === "embed") addResource(element.getAttribute("src"), "download");
+    else if (tag === "object") addResource(element.getAttribute("data"), "download");
+    else if (tag === "link") {
+      const rel = (element.getAttribute("rel") || "").toLowerCase();
+      if (/icon|preload|attachment/.test(rel)) addResource(element.getAttribute("href"), /icon/.test(rel) ? "image" : "");
+    } else if (tag === "meta") {
+      const key = (element.getAttribute("property") || element.getAttribute("name") || "").toLowerCase();
+      if (/^(og:image|twitter:image)$/.test(key)) addResource(element.getAttribute("content"), "image");
+      else if (/^(og:video|twitter:player:stream)$/.test(key)) addResource(element.getAttribute("content"), "video");
+      else if (/^og:audio$/.test(key)) addResource(element.getAttribute("content"), "audio");
+    }
+    const style = element.getAttribute("style") || "";
+    for (const match of style.matchAll(/url\(\s*['"]?([^'")]+)['"]?\s*\)/g)) addResource(match[1], "image");
+  }
+  return {title: doc.title || "", resources, pages};
 }
 
 function addCandidate(url, item, tabId, pageUrl = "") {
@@ -866,6 +1070,7 @@ function addCandidate(url, item, tabId, pageUrl = "") {
   node.dataset.format = outputFormat || "";
   node.dataset.search = (title.textContent + " " + item.kind + " " + parsed.host + " " + parsed.pathname).toLowerCase();
   list.append(node);
+  renderedCandidateUrls.add(url);
   applyCandidateFilter();
 }
 
@@ -929,10 +1134,15 @@ if (api.storage && api.storage.onChanged) {
 async function scanActiveTab() {
   if (recheckButton) { recheckButton.disabled = true; recheckButton.textContent = "Checking…"; }
   list.replaceChildren();
+  renderedCandidateUrls.clear();
+  currentTabForCrawl = null;
+  if (crawlStartButton) crawlStartButton.disabled = true;
+  if (crawlStatusNode) crawlStatusNode.textContent = "";
   statusNode.textContent = "Scanning…";
   try {
     const [tab] = await api.tabs.query({active: true, currentWindow: true});
     if (!tab || typeof tab.id !== "number") throw new Error("No active tab");
+    currentTabForCrawl = tab;
     const [resources, observed, meta] = await Promise.all([
       scanTab(tab.id), getObservedCandidates(tab.id), readPageMeta(tab.id)
     ]);
@@ -983,6 +1193,7 @@ async function scanActiveTab() {
     for (const [, item] of sorted.slice(0, MAX_CANDIDATES)) addCandidate(item.url, item, tab.id, tab.url);
     applyCandidateFilter();
     statusNode.textContent = sorted.length ? "" : "No downloadable resources found on this page yet.";
+    if (crawlStartButton) crawlStartButton.disabled = !isSafeCrawlPageUrl(tab.url, tab.url);
   } catch (error) {
     statusNode.textContent = "Scan unavailable on this page.";
     console.error("MediaGrab scan failed:", error.message);
@@ -1030,6 +1241,54 @@ if (pinToggleButton) {
     });
   }
 }
+
+async function startLinkedCrawl() {
+  const tab = currentTabForCrawl;
+  if (!tab || !isSafeCrawlPageUrl(tab.url, tab.url) || crawlController) return;
+  crawlController = new AbortController();
+  if (crawlStartButton) crawlStartButton.disabled = true;
+  if (crawlCancelButton) crawlCancelButton.hidden = false;
+  if (crawlStatusNode) crawlStatusNode.textContent = "Starting same-origin crawl…";
+  try {
+    const result = await crawlPages(tab.url, Number(crawlDepthSelect?.value || 1),
+      Number(crawlPagesSelect?.value || 20), fetchCrawlPage, (progress) => {
+        if (crawlStatusNode) crawlStatusNode.textContent =
+          "Pages " + progress.pagesScanned + "/" + progress.pagesQueued +
+          " · " + progress.resources + " resources found";
+      }, crawlController.signal);
+    const additional = [];
+    for (const item of result.candidates) {
+      if (renderedCandidateUrls.has(item.url)) continue;
+      if (item.kind === "HLS playlist" || item.kind === "DASH manifest") {
+        try {
+          const expanded = item.kind === "HLS playlist"
+            ? await expandHlsManifest(item.url, item) : await expandDashManifest(item.url, item);
+          for (const row of expanded) {
+            row.sourcePage = item.sourcePage;
+            row.sourceTitle = item.sourceTitle;
+            if (!renderedCandidateUrls.has(row.url)) additional.push(row);
+          }
+        } catch (error) { console.debug("MediaGrab crawled manifest expansion unavailable:", error.message); }
+      } else additional.push(item);
+    }
+    for (const item of additional) {
+      if (renderedCandidateUrls.has(item.url)) continue;
+      addCandidate(item.url, item, tab.id, item.sourcePage || tab.url);
+    }
+    if (crawlStatusNode) crawlStatusNode.textContent =
+      "Crawl complete · " + result.pagesScanned + " pages scanned · " + additional.length + " additional resources";
+  } catch (error) {
+    if (crawlStatusNode) crawlStatusNode.textContent = error && error.name === "AbortError"
+      ? "Crawl cancelled." : "Crawl could not be completed: " + (error.message || "unknown error");
+  } finally {
+    crawlController = null;
+    if (crawlCancelButton) crawlCancelButton.hidden = true;
+    if (crawlStartButton) crawlStartButton.disabled = !currentTabForCrawl || !isSafeCrawlPageUrl(currentTabForCrawl.url, currentTabForCrawl.url);
+  }
+}
+
+crawlStartButton?.addEventListener("click", () => startLinkedCrawl());
+crawlCancelButton?.addEventListener("click", () => crawlController?.abort());
 
 recheckButton?.addEventListener("click", () => scanActiveTab());
 scanActiveTab();

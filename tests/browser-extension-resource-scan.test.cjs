@@ -156,6 +156,57 @@ for (const browserName of EXTENSIONS) {
   });
 
 
+
+  test(browserName + ": restricts recursive crawl URLs to the public current origin", () => {
+    const start = source.indexOf("function isSafeCrawlPageUrl(");
+    const end = source.indexOf("\nasync function crawlPages(", start);
+    assert.notEqual(start, -1);
+    const context = {URL};
+    vm.runInNewContext(source.slice(start, end) + "\nthis.isSafeCrawlPageUrl = isSafeCrawlPageUrl;", context);
+    assert.equal(context.isSafeCrawlPageUrl("/chapter/2", "https://site.example.org/"), "https://site.example.org/chapter/2");
+    assert.equal(context.isSafeCrawlPageUrl("https://cdn.example.net/file", "https://site.example.org/"), null);
+    assert.equal(context.isSafeCrawlPageUrl("http://127.0.0.1/admin", "http://127.0.0.1/"), null);
+    assert.equal(context.isSafeCrawlPageUrl("https://user:pass@site.example.org/a", "https://site.example.org/"), null);
+  });
+
+  test(browserName + ": crawls within depth and page limits while deduplicating cycles", async () => {
+    const start = source.indexOf("function isSafeCrawlPageUrl(");
+    const end = source.indexOf("\nasync function fetchCrawlPage(", start);
+    const context = {URL, DOMException};
+    vm.runInNewContext(source.slice(start, end) + "\nthis.crawlPages = crawlPages;", context);
+    const graph = {
+      "https://site.example.org/": {title:"Home", resources:[{url:"https://cdn.example.org/home.pdf"}],
+        pages:["/a", "/b", "https://outside.example.net/skip"]},
+      "https://site.example.org/a": {title:"A", resources:[{url:"https://cdn.example.org/a.pdf"}], pages:["/", "/deep"]},
+      "https://site.example.org/b": {title:"B", resources:[{url:"https://cdn.example.org/b.pdf"}], pages:["/a"]},
+      "https://site.example.org/deep": {title:"Deep", resources:[{url:"https://cdn.example.org/deep.pdf"}], pages:[]}
+    };
+    const visited=[];
+    const result=await context.crawlPages("https://site.example.org/",1,3,async url=>{visited.push(url);return graph[url];});
+    assert.deepEqual(visited,["https://site.example.org/","https://site.example.org/a","https://site.example.org/b"]);
+    assert.equal(result.pagesScanned,3);
+    assert.equal(result.pagesQueued,3);
+    assert.equal(result.candidates.length,3);
+    assert.ok(result.candidates.every(item=>item.sourceTitle));
+  });
+
+  test(browserName + ": handles failed pages and stops promptly on cancellation", async () => {
+    const start = source.indexOf("function isSafeCrawlPageUrl(");
+    const end = source.indexOf("\nasync function fetchCrawlPage(", start);
+    const context = {URL, DOMException};
+    vm.runInNewContext(source.slice(start, end) + "\nthis.crawlPages = crawlPages;", context);
+    const result=await context.crawlPages("https://site.example.org/",2,5,async url=>{
+      if(url.endsWith("/")) return {resources:[],pages:["/broken"]};
+      throw new Error("network failure");
+    });
+    assert.equal(result.pagesScanned,2);
+    assert.equal(result.candidates.length,0);
+    const controller=new AbortController();
+    controller.abort();
+    await assert.rejects(context.crawlPages("https://site.example.org/",1,5,async()=>({resources:[],pages:[]}),null,controller.signal),
+      error=>error && error.name==="AbortError");
+  });
+
   test(browserName + ": exposes useful scan result details and size confidence", () => {
     const start = source.indexOf("function candidateDetailRows(");
     const end = source.indexOf("\nfunction addCandidate(", start);
