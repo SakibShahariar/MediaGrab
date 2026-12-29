@@ -682,7 +682,10 @@ async function addSelectedCandidates() {
       const node = [...list.querySelectorAll(".candidate")].find(entry => entry.dataset.url === item.url);
       if (node) {
         const checkbox = node.querySelector(".candidate-select");
-        if (checkbox) checkbox.checked = false;
+        if (checkbox) {
+          checkbox.checked = false;
+          checkbox.disabled = true;
+        }
         node.classList.remove("selected");
         const action = node.querySelector("button.download");
         if (action) { action.disabled = true; action.textContent = "Added"; }

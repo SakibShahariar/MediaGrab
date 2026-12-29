@@ -418,3 +418,14 @@ def test_recheck_ignores_stale_scan_results_and_finalizers() -> None:
         assert "if (scanSequence !== activeScanSequence) return;" in scan
         assert "if (scanSequence === activeScanSequence) {" in scan
         assert "if (scanSequence === activeScanSequence && recheckButton)" in scan
+
+
+def test_bulk_handoff_disables_already_added_candidate_selection() -> None:
+    for browser in ("chromium", "firefox"):
+        source = (EXT / browser / "popup.js").read_text(encoding="utf-8")
+        bulk = source.split("async function addSelectedCandidates() {", 1)[1].split("function selectVisibleCandidates", 1)[0]
+        assert "selectedCandidates.delete(item.url);" in bulk
+        assert 'node.querySelector(".candidate-select")' in bulk
+        assert "checkbox.checked = false;" in bulk
+        assert "checkbox.disabled = true;" in bulk
+        assert 'node.dataset.added = "true";' in bulk
