@@ -1660,30 +1660,31 @@ async function scanActiveTab() {
         item.height = item.height || pageMeta.height || null;
       }
     }
-    const unresolvedVideos = [...expanded.values()]
-      .filter((item) => item.kind === "Video file" && !candidateHeight(item) &&
-        item.url && !/\.(?:m3u8|mpd)(?:$|[?#])/i.test(item.url))
-      .slice(0, 6)
-      .map((item) => item.url);
-    if (unresolvedVideos.length) {
-      const probed = await probeVideoMetadata(tab.id, unresolvedVideos);
-      for (const metadata of probed) {
-        if (!metadata || !metadata.height) continue;
-        for (const item of expanded.values()) {
-          if (candidateDedupKey(item.url) !== candidateDedupKey(metadata.url)) continue;
-          item.width = item.width || metadata.width;
-          item.height = item.height || metadata.height;
-          item.duration = item.duration || metadata.duration;
-          item.label = item.label && item.label !== "Video" ? item.label : resolutionLabel(metadata.height);
-          break;
-        }
-      }
-    }
     const sorted = [...expanded.entries()].sort((a, b) => {
       const rank = (item) => item.kind.includes("Video") || item.kind === "Preview clip" ? 0
         : item.kind.includes("Audio") ? 1 : item.kind.includes("Subtitle") ? 2 : 3;
       return rank(a[1]) - rank(b[1]) || (Number(b[1].height) || 0) - (Number(a[1].height) || 0);
     });
+    // Probe every unresolved direct-video candidate that can appear in the
+    // result list, not an arbitrary first six. Keep network concurrency bounded.
+    const unresolvedVideos = sorted.slice(0, MAX_CANDIDATES)
+      .map(([, item]) => item)
+      .filter((item) => item.kind === "Video file" && !candidateHeight(item) &&
+        item.url && !/\.(?:m3u8|mpd)(?:$|[?#])/i.test(item.url));
+    for (let offset = 0; offset < unresolvedVideos.length; offset += 10) {
+      const batch = unresolvedVideos.slice(offset, offset + 10);
+      const probed = await probeVideoMetadata(tab.id, batch.map((item) => item.url));
+      const byUrl = new Map(probed.filter((entry) => entry && entry.height)
+        .map((entry) => [candidateDedupKey(entry.url), entry]));
+      for (const item of batch) {
+        const metadata = byUrl.get(candidateDedupKey(item.url));
+        if (!metadata) continue;
+        item.width = item.width || metadata.width;
+        item.height = item.height || metadata.height;
+        item.duration = item.duration || metadata.duration;
+        item.label = item.label && item.label !== "Video" ? item.label : resolutionLabel(metadata.height);
+      }
+    }
     for (const [, item] of sorted.slice(0, MAX_CANDIDATES)) {
       const retained = retainCandidateMetadata(candidateMetadataCache, tab.id, item);
       addCandidate(retained.url, retained, tab.id, tab.url);
