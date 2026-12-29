@@ -789,9 +789,20 @@ function candidateIdentityKey(item) {
 }
 
 function candidateKindsCompatible(left, right) {
-  if (left === right) return true;
-  const isVideo = (kind) => kind === "Preview clip" || /Video/.test(String(kind || ""));
-  return isVideo(left) && isVideo(right);
+  // upsertCandidate/retainCandidateMetadata have already matched canonical URLs.
+  // A resource must not split into multiple rows merely because two detectors
+  // classified the same URL differently.
+  return Boolean(left && right);
+}
+
+function candidateKindScore(kind) {
+  const value = String(kind || "");
+  if (value === "HLS playlist" || value === "DASH manifest") return 100;
+  if (value === "Preview clip" || /Video/.test(value)) return 90;
+  if (/Audio|Subtitle/.test(value)) return 80;
+  if (/Image|Document|Archive|Font/.test(value)) return 70;
+  if (value === "Downloadable file" || value === "Web page") return 10;
+  return 40;
 }
 
 async function fetchMediaResource(url, options = {}) {
@@ -1532,6 +1543,11 @@ function retainCandidateMetadata(cache, tabId, item) {
 
 function mergeCandidateMetadata(existing, incoming) {
   const merged = {...existing};
+  // Prefer the more informative classification for a single canonical URL.
+  if (candidateKindScore(incoming && incoming.kind) > candidateKindScore(merged.kind)) {
+    merged.kind = incoming.kind;
+    merged.priority = incoming.priority;
+  }
   for (const key of ["height", "width", "duration", "thumbnail", "label", "language",
     "format", "filename", "sizeSource", "audioUrl", "sourcePage", "sourceTitle",
     "bandwidth", "mimeType", "representationId"]) {
