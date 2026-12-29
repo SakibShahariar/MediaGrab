@@ -24,7 +24,7 @@ def test_both_extensions_expose_scan_popup_with_opt_in_detection() -> None:
 
 def test_popup_scan_is_user_triggered_and_redacts_secrets_in_display() -> None:
     source = (EXT / "chromium" / "popup.js").read_text(encoding="utf-8")
-    assert "async function scanActiveTab()" in source
+    assert "async function scanActiveTab(options = {})" in source
     assert "performance.getEntriesByType" in source
     assert 'display.textContent = [languageText, updatedSize, durationLabel ? "Duration " + durationLabel : ""].filter(Boolean).join(" · ");' in source
     assert 'parsed.host + " · "' not in source
@@ -427,7 +427,7 @@ def test_individual_handoff_clears_bulk_selection_and_disables_readd() -> None:
 def test_recheck_ignores_stale_scan_results_and_finalizers() -> None:
     for browser in ("chromium", "firefox"):
         source = (EXT / browser / "popup.js").read_text(encoding="utf-8")
-        scan = source.split("async function scanActiveTab() {", 1)[1].split("\n}\n", 1)[0]
+        scan = source.split("async function scanActiveTab(options = {}) {", 1)[1].split("\n}\n", 1)[0]
         assert "const scanSequence = ++activeScanSequence;" in scan
         assert scan.count("if (scanSequence !== activeScanSequence) return;") >= 5
         assert "await fetchHlsManifestText(item.url)" in scan
