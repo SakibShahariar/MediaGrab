@@ -621,6 +621,8 @@ const sortSelect = document.getElementById("sort-candidates");
 const hideAddedCheckbox = document.getElementById("hide-added");
 let candidateFoundSequence = 0;
 let activeScanSequence = 0;
+let activeScanInProgress = false;
+let autoRefreshQueued = false;
 
 function candidateGroupForKind(kind) {
   if (/HLS|DASH|stream|manifest/i.test(kind)) return "Streams";
@@ -1714,13 +1716,13 @@ function scheduleCandidateRefresh() {
       autoScanTimer = setTimeout(() => {
         autoScanTimer = null;
         lastAutoScanAt = Date.now();
-        scanActiveTab();
+        scanActiveTab({automatic: true});
       }, wait);
       return;
     }
     autoScanTimer = null;
     lastAutoScanAt = Date.now();
-    scanActiveTab();
+    scanActiveTab({automatic: true});
   }, 1200);
 }
 
@@ -1897,7 +1899,13 @@ async function probeVideoMetadata(tabId, urls) {
   }
 }
 
-async function scanActiveTab() {
+async function scanActiveTab(options = {}) {
+  const automatic = options.automatic === true;
+  if (activeScanInProgress) {
+    if (automatic) autoRefreshQueued = true;
+    return;
+  }
+  activeScanInProgress = true;
   const scanSequence = ++activeScanSequence;
   if (crawlController) crawlController.abort();
   if (recheckButton) { recheckButton.disabled = true; recheckButton.textContent = "Checking…"; }
@@ -2086,6 +2094,11 @@ async function scanActiveTab() {
     if (scanSequence === activeScanSequence && recheckButton) {
       recheckButton.disabled = false;
       recheckButton.textContent = "Recheck";
+    }
+    activeScanInProgress = false;
+    if (autoRefreshQueued) {
+      autoRefreshQueued = false;
+      scheduleCandidateRefresh();
     }
   }
 }
