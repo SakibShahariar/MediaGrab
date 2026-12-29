@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from install_native_host import (
+try:\n    from .install_native_host import (
     BROWSER_CHOICES,
     CHROMIUM_EXTENSION_ID,
     main as install_native_host_main,
