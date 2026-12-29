@@ -368,6 +368,15 @@ for (const browserName of EXTENSIONS) {
     assert.equal(richer.size, 9000, "a later estimate cannot replace an existing size");
   });
 
+  test(browserName + ": carries video element dimensions into discovered resource candidates", () => {
+    assert.match(source, /const mediaMetadata = tag === "video" \? \{/);
+    assert.match(source, /width: Number\(element\.videoWidth\) \|\| null/);
+    assert.match(source, /height: Number\(element\.videoHeight\) \|\| null/);
+    assert.match(source, /add\(element\.currentSrc \|\| element\.getAttribute\("src"\), hint, mediaMetadata\)/);
+    assert.match(source, /for \(const child of element\.querySelectorAll\("source"\)\) add\(child\.getAttribute\("src"\), hint, mediaMetadata\)/);
+    assert.match(source, /width: Number\.isFinite\(item\.width\).*height: Number\.isFinite\(item\.height\)/s);
+  });
+
   test(browserName + ": parses resolution labels as a fallback when dimensions are absent", () => {
     const code = functionSource(source, "candidateHeight", "safeFilenamePart");
     const context = {};
