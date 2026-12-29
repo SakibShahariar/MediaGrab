@@ -18,6 +18,7 @@ function makeEvent() {
 
 function loadBackground(browserName, fetchImpl = undefined) {
   const session = {};
+  let storageWrites = 0;
   const menus = [];
   const sentMessages = [];
   const errors = [];
@@ -33,7 +34,7 @@ function loadBackground(browserName, fetchImpl = undefined) {
   const api = {
     storage: {session: {
       async get(key) { return {[key]: session[key]}; },
-      async set(values) { Object.assign(session, values); },
+      async set(values) { storageWrites++; Object.assign(session, values); },
       async remove(key) { delete session[key]; }
     }},
     webRequest: {onHeadersReceived: {
@@ -78,7 +79,7 @@ function loadBackground(browserName, fetchImpl = undefined) {
   const file = path.join(ROOT, "browser-extension", browserName, "background.js");
   vm.runInNewContext(fs.readFileSync(file, "utf8"), context, {filename: file});
   return {
-    session, menus, sentMessages, errors, webRequestRegistration,
+    session, get storageWrites() { return storageWrites; }, menus, sentMessages, errors, webRequestRegistration,
     tabsUpdated, tabsRemoved, permissionRemoved, installed, startup, menuClicked
   };
 }
@@ -119,6 +120,12 @@ for (const browserName of ["firefox", "chromium"]) {
     await settle();
     await settle();
     assert.equal(requests.length, 1, "a successful size probe is not repeated for a known-size candidate");
+    const writesAfterInitialDetection = h.storageWrites;
+    observe(videoResponse);
+    await settle();
+    await settle();
+    assert.equal(h.storageWrites, writesAfterInitialDetection,
+      "repeated responses for a fully recorded resource must not rewrite session storage");
     assert.equal(requests[0].options.method, "HEAD");
     assert.equal(requests[0].options.credentials, "omit");
     assert.equal(requests[0].options.redirect, "error");
