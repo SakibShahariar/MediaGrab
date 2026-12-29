@@ -31,10 +31,11 @@ def test_popup_scan_is_user_triggered_and_redacts_secrets_in_display() -> None:
     assert "parsed.pathname" in source
     assert 'type = "add-candidate"' in source
     assert "MAX_CANDIDATES = 100" in source
-    assert "const existing = found.get(item.url);" in source
-    assert "if (item.hint === \"subtitle\") existing.kind = \"Subtitle file\";" in source
-    assert "if (language) existing.language = language;" in source
-    assert "if (label) existing.label = label;" in source
+    assert "upsertCandidate(found, candidate)" in source
+    assert "upsertCandidate(expanded, row)" in source
+    assert "candidateCanMerge(existing, item)" in source
+    assert "Probe every unresolved direct-video candidate" in source
+    assert "for (let offset = 0; offset < unresolvedVideos.length; offset += 10)" in source
     assert "element.currentSrc" in source
     assert 'a[href], area[href], img, video, audio, source' in source
     assert 'track[src], iframe[src], frame[src]' in source
