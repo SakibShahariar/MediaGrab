@@ -770,9 +770,12 @@ bulkDownloadButton?.addEventListener("click", () => addSelectedCandidates());
 function candidateDedupKey(url) {
   const parsed = new URL(url);
   for (const key of [...parsed.searchParams.keys()]) {
-    if (/^(?:token|access_token|sig|signature|expires?|auth|authorization|policy|key-pair-id|hdnts|jwt|nonce|session)$/i.test(key) ||
+    if (/^(?:token|access[_-]?token|access[_-]?key|sig|sign(?:ature)?|hmac|hash|expires?(?:[_-]?at)?|exp|auth(?:[_-]?(?:key|token|signature))?|authorization|policy|key-pair-id|hdnea|hdnts|jwt|nonce|session[_-]?id|sid)$/i.test(key) ||
         /^x-amz-/i.test(key) || /^x-goog-/i.test(key)) parsed.searchParams.delete(key);
   }
+  // Query parameter order does not change the resource. Keep meaningful
+  // parameters (quality, itag, representation, etc.) but canonicalize order.
+  parsed.searchParams.sort();
   parsed.hash = "";
   return parsed.href;
 }
