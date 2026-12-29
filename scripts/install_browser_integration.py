@@ -429,9 +429,9 @@ def main(argv: list[str] | None = None) -> int:
                 else:
                     assert staged_zen_extension is not None
                     install_zen_extension(zen_profile, staged_zen_extension)
-                    print(f"Installed MediaGrab extension in Zen profile: {zen_profile}")
-                    print(f"Extension files: {staged_zen_extension}")
-                    print("Restart Zen now to finish loading MediaGrab.")
+                    ui.success(f"Installed MediaGrab extension in Zen profile: {zen_profile}")
+                    ui.detail("Extension files", str(staged_zen_extension))
+                    ui.note("Restart Zen to finish loading the extension.")
             except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
                 print(f"Zen extension setup failed: {exc}")
                 return 1
