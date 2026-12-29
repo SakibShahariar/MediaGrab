@@ -2971,7 +2971,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             )
             return True
 
-        self._show_download_review(
+        return self._show_download_review(
             url,
             filename=filename,
             expected_checksum=expected_checksum,
@@ -2981,7 +2981,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             repeat=repeat,
             speed_limit_kbps=speed_limit_kbps,
         )
-        return True
 
     def _show_download_review(
         self,
@@ -2994,7 +2993,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         destination: str | None = None,
         repeat: str | None = None,
         speed_limit_kbps: int | None = None,
-    ) -> None:
+    ) -> bool:
         """Show a final, compact review before a direct download enters the queue."""
         routing = _routing_rule(url)
         chosen_destination = destination or (
@@ -3006,7 +3005,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             self.toast_overlay.add_toast(
                 Adw.Toast.new("Choose an existing absolute destination folder.")
             )
-            return
+            return False
 
         source_name = filename_from_url(url)
         output_name = safe_output_filename(filename or source_name)
@@ -3059,6 +3058,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             width=640,
             height=520,
         )
+        return True
 
     def inspect_media_url(
         self, url: str, filename: str | None = None, *,
