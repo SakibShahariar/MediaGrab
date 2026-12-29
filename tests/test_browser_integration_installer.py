@@ -156,3 +156,35 @@ def test_zen_uninstall_removes_extension_entry(monkeypatch, tmp_path) -> None:
     addons = json.loads((profile / "extensions.json").read_text())["addons"]
     assert [addon["id"] for addon in addons] == ["another-addon"]
     assert calls[0][-1] == "--uninstall"
+
+
+
+def test_zen_profile_discovery_uses_install_default_path(tmp_path) -> None:
+    root = tmp_path / ".zen"
+    profile = root / "Profiles" / "release"
+    profile.mkdir(parents=True)
+    (profile / "extensions.json").write_text('{"addons":[]}')
+    (root / "profiles.ini").write_text(
+        "[Profile0]\nName=old\nIsRelative=1\nPath=Profiles/old\n"
+        "[InstallABC]\nDefault=Profiles/release\n"
+    )
+    assert installer.discover_zen_profile(root) == profile.resolve()
+
+
+def test_zen_setup_refuses_to_edit_a_running_profile(monkeypatch, tmp_path) -> None:
+    profile = tmp_path / "zen-profile"
+    profile.mkdir()
+    (profile / "extensions.json").write_text('{"addons":[]}')
+    monkeypatch.setattr(installer, "zen_is_running", lambda: True)
+    calls = []
+    monkeypatch.setattr(
+        installer, "install_native_host_main",
+        lambda args: calls.append(args) or 0,
+    )
+    try:
+        installer.main(["--browser", "zen", "--profile", str(profile)])
+    except SystemExit as exc:
+        assert exc.code == 2
+    else:
+        raise AssertionError("running Zen must block profile mutation")
+    assert calls == []
