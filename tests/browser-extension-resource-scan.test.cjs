@@ -125,4 +125,26 @@ for (const browserName of EXTENSIONS) {
     const found = await context.scanTab(4);
     assert.equal(found.length, 0);
   });
+  test(browserName + ": keeps resource timing and DOM scans independently bounded", async () => {
+    const anchors = Array.from({length: 1100}, (_, index) =>
+      element("a", {href: "/files/" + index + ".pdf", download: ""}));
+    const doc = {
+      baseURI: "https://page.test/",
+      querySelectorAll(selector) {
+        if (selector.startsWith("a[href]")) return anchors;
+        if (selector === "iframe, frame") return [];
+        return [];
+      }
+    };
+    const api = {scripting: {executeScript({func}) { return Promise.resolve([{result: func()}]); }}};
+    const entries = Array.from({length: 1100}, (_, index) => ({name: "https://cdn.test/resource-" + index + ".mp4"}));
+    const context = {URL, api, document: doc, performance: {getEntriesByType() { return entries; }}};
+    vm.runInNewContext(functionSource(source, "scanTab", "getObservedCandidates") + "\nthis.scanTab = scanTab;", context);
+    const found = await context.scanTab(5);
+    assert.equal(found.length, 2000, "1000 recent resource entries plus 1000 DOM candidates");
+    assert.ok(found.some(item => item.url.endsWith("/resource-100.mp4")));
+    assert.ok(found.some(item => item.url.endsWith("/files/999.pdf")));
+    assert.ok(!found.some(item => item.url.endsWith("/files/1000.pdf")));
+  });
+
 }

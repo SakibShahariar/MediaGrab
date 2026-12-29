@@ -37,7 +37,8 @@ def test_popup_scan_is_user_triggered_and_redacts_secrets_in_display() -> None:
     assert 'a[href], area[href], img, video, audio, source' in source
     assert 'track[src], iframe[src], frame[src]' in source
     assert "const subtitleTracks = [];" in source
-    assert "return [...candidates.slice(-1000), ...subtitleTracks];" in source
+    assert "return [...resources, ...candidates, ...subtitleTracks];" in source
+    assert "performance.getEntriesByType(\"resource\").slice(-1000)" in source
     assert "label: typeof item.label === \"string\" ? item.label : \"\"" in source
     assert "MAX_CANDIDATES = 100" in source
     assert 'language: typeof item.language === "string" ? item.language : null' in source

@@ -313,11 +313,12 @@ function scanTab(tabId) {
   return api.scripting.executeScript({
     target: {tabId},
     func: () => {
-      const candidates = performance.getEntriesByType("resource").map((entry) => ({url: entry.name, hint: ""}));
+      const resources = performance.getEntriesByType("resource").slice(-1000).map((entry) => ({url: entry.name, hint: ""}));
+      const candidates = [];
       const subtitleTracks = [];
       const seen = new Set();
       const add = (raw, hint = "", extra = {}) => {
-        if (!raw || candidates.length >= 2000) return;
+        if (!raw || candidates.length >= 1000) return;
         let url;
         try { url = new URL(String(raw).trim(), document.baseURI); } catch { return; }
         if (!/^https?:$/.test(url.protocol) || url.username || url.password) return;
@@ -402,7 +403,7 @@ function scanTab(tabId) {
           }
         } catch { /* Cross-origin frames are intentionally not inspected. */ }
       }
-      return [...candidates.slice(-1000), ...subtitleTracks];
+      return [...resources, ...candidates, ...subtitleTracks];
     }
   }).then((results) => (results && results[0] && results[0].result) || []);
 }
