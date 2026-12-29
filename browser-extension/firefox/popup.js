@@ -823,11 +823,20 @@ function candidateDedupKey(url) {
 }
 
 function candidateIdentityKey(item) {
-  const base = candidateDedupKey(item.url) + "|" + (item.kind || "");
-  const height = Number(item.height) > 0 ? Number(item.height) : "";
-  const width = Number(item.width) > 0 ? Number(item.width) : "";
-  const bandwidth = Number(item.bandwidth) > 0 ? Number(item.bandwidth) : "";
-  return [base, height, width, bandwidth, item.format || "", item.language || ""].join("|");
+  // Metadata enrichment must not change identity; representation fields do.
+  const bandwidth = Number(item && item.bandwidth) > 0 ? Number(item.bandwidth) : "";
+  return [candidateDedupKey(item.url), String(item && item.representationId || ""),
+    bandwidth, String(item && item.language || "")].join("|");
+}
+
+function candidateVariantsCompatible(left, right) {
+  if (!left || !right) return false;
+  const a = String(left.representationId || ""), b = String(right.representationId || "");
+  if (a && b && a !== b) return false;
+  const x = Number(left.bandwidth) || 0, y = Number(right.bandwidth) || 0;
+  if (x && y && x !== y) return false;
+  const l = String(left.language || ""), r = String(right.language || "");
+  return !(l && r && l !== r);
 }
 
 function candidateKindsCompatible(left, right) {
@@ -1243,9 +1252,8 @@ function parseCrawlHtml(html, pageUrl) {
 }
 
 function addCandidate(url, item, tabId, pageUrl = "") {
-  const resourceKey = candidateDedupKey(url);
-  // Final rendering boundary: no scan, crawl, or manifest caller may create a
-  // second visible row for an already-rendered canonical resource.
+  const resourceKey = candidateIdentityKey({...item, url});
+  // Keep one row per stable representation, even after metadata enrichment.
   if (renderedCandidateUrls.has(resourceKey)) return;
   const node = document.createElement("li");
   node.className = "candidate card";
@@ -1583,6 +1591,7 @@ function upsertCandidate(map, item) {
   for (const [key, existing] of map.entries()) {
     if (candidateDedupKey(existing.url) !== resourceKey ||
         !candidateKindsCompatible(existing.kind, item.kind) ||
+        !candidateVariantsCompatible(existing, item) ||
         !candidateCanMerge(existing, item)) continue;
     map.set(key, mergeCandidateMetadata(existing, item));
     return key;
@@ -1601,6 +1610,7 @@ function retainCandidateMetadata(cache, tabId, item) {
     if (!key.startsWith(tabPrefix) ||
         candidateDedupKey(cached.url) !== resourceKey ||
         !candidateKindsCompatible(cached.kind, item.kind) ||
+        !candidateVariantsCompatible(cached, item) ||
         !candidateCanMerge(cached, item)) continue;
     match = [key, cached];
     break;
@@ -1880,7 +1890,7 @@ async function startLinkedCrawl() {
       }, crawlController.signal);
     const additional = [];
     for (const item of result.candidates) {
-      if (renderedCandidateUrls.has(candidateDedupKey(item.url))) continue;
+      if (renderedCandidateUrls.has(candidateIdentityKey(item))) continue;
       if (item.kind === "HLS playlist" || item.kind === "DASH manifest") {
         try {
           const expanded = item.kind === "HLS playlist"
@@ -1888,13 +1898,13 @@ async function startLinkedCrawl() {
           for (const row of expanded) {
             row.sourcePage = item.sourcePage;
             row.sourceTitle = item.sourceTitle;
-            if (!renderedCandidateUrls.has(candidateDedupKey(row.url))) additional.push(row);
+            if (!renderedCandidateUrls.has(candidateIdentityKey(row))) additional.push(row);
           }
         } catch (error) { console.debug("MediaGrab crawled manifest expansion unavailable:", error.message); }
       } else additional.push(item);
     }
     for (const item of additional) {
-      if (renderedCandidateUrls.has(candidateDedupKey(item.url))) continue;
+      if (renderedCandidateUrls.has(candidateIdentityKey(item))) continue;
       addCandidate(item.url, item, tab.id, item.sourcePage || tab.url);
     }
     if (crawlStatusNode) crawlStatusNode.textContent =
