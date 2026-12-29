@@ -127,6 +127,81 @@ def discover_zen_profile(zen_root: Path, explicit: Path | None = None) -> Path:
     )
 
 
+def browser_profile_root(browser: str) -> Path:
+    """Return the profile container for a supported browser."""
+    if browser == "zen":
+        return Path.home() / ".zen"
+    if browser == "firefox":
+        return Path.home() / ".mozilla" / "firefox"
+    try:
+        from .install_native_host import browser_config_root
+    except ImportError:
+        from install_native_host import browser_config_root
+    return browser_config_root(browser)
+
+
+def discover_browser_profiles(browser: str) -> list[tuple[str, Path, bool]]:
+    """Discover Firefox-style or Chromium-family profiles."""
+    root = browser_profile_root(browser)
+    found: list[tuple[str, Path, bool]] = []
+    if browser in {"firefox", "zen"}:
+        parser = configparser.ConfigParser()
+        ini = root / "profiles.ini"
+        if ini.is_file():
+            parser.read(ini, encoding="utf-8")
+            install_defaults: set[Path] = set()
+            for section in parser.sections():
+                if section.lower().startswith("install") and parser[section].get("Default"):
+                    candidate = Path(parser[section]["Default"])
+                    if not candidate.is_absolute(): candidate = root / candidate
+                    install_defaults.add(candidate.expanduser().resolve())
+            for section in parser.sections():
+                if not section.lower().startswith("profile"): continue
+                value = parser[section].get("Path")
+                if not value: continue
+                candidate = Path(value)
+                if parser[section].getboolean("IsRelative", fallback=True): candidate = root / candidate
+                candidate = candidate.expanduser().resolve()
+                if (candidate / "extensions.json").is_file():
+                    default = candidate in install_defaults or parser[section].getboolean("Default", fallback=False)
+                    found.append((parser[section].get("Name", candidate.name), candidate, default))
+        if not found and root.is_dir():
+            candidates = sorted({p.parent.resolve() for pattern in ("*/extensions.json", "Profiles/*/extensions.json") for p in root.glob(pattern) if p.is_file()})
+            found = [(p.name, p, False) for p in candidates]
+        return found
+    state = root / "Local State"
+    if not state.is_file(): return found
+    try: data = json.loads(state.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError): return found
+    profile_data = data.get("profile", {})
+    for directory, details in profile_data.get("info_cache", {}).items():
+        candidate = (root / directory).resolve()
+        if (candidate / "Preferences").is_file():
+            found.append((details.get("name") or directory, candidate, directory == profile_data.get("last_used")))
+    return found
+
+
+def choose_browser_profile(browser: str, profiles: list[tuple[str, Path, bool]]) -> Path:
+    """Let the user choose when multiple profiles are installed."""
+    if not profiles:
+        raise FileNotFoundError(f"No {browser.title()} profiles found. Start the browser once, then retry.")
+    if len(profiles) == 1:
+        name, path, _ = profiles[0]
+        print(f"Found one {browser.title()} profile: {name} ({path})")
+        return path
+    print(f"\\n{browser.title()} profiles found:")
+    for number, (name, path, default) in enumerate(profiles, 1):
+        suffix = " [suggested default]" if default else ""
+        print(f"  {number}. {name}{suffix}\\n     {path}")
+    defaults = [i for i, item in enumerate(profiles, 1) if item[2]]
+    preferred = defaults[0] if len(defaults) == 1 else None
+    while True:
+        suffix = f" [{preferred}]" if preferred else ""
+        answer = input(f"Choose a profile (1-{len(profiles)}){suffix}: ").strip()
+        if not answer and preferred: return profiles[preferred - 1][1]
+        if answer.isdigit() and 1 <= int(answer) <= len(profiles): return profiles[int(answer) - 1][1]
+        print("Enter one of the listed profile numbers.")
+
 def zen_is_running() -> bool:
     """Return whether a Zen browser process is currently running."""
     proc = Path("/proc")
