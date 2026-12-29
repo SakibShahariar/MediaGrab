@@ -7,6 +7,7 @@ import configparser
 import json
 import os
 import shutil
+import shlex
 import tempfile
 import time
 import uuid
@@ -416,7 +417,8 @@ def main(argv: list[str] | None = None) -> int:
         profile = selected_profiles[browser]
         print(f"\nSelected {browser.title()} profile: {profile}")
         if browser == "firefox":
-            print("Open this Firefox profile, visit about:debugging#/runtime/this-firefox, and choose")
+            print(f"Launch the selected profile with: firefox --no-remote --profile {shlex.quote(str(profile))}")
+            print("Then visit about:debugging#/runtime/this-firefox and choose")
             print(f"Load Temporary Add-on…, then select {directory / 'manifest.json'}")
             print("Firefox removes temporary add-ons when it restarts; a signed")
             print("distribution is required for permanent installation.")
