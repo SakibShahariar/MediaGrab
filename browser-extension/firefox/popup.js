@@ -249,7 +249,7 @@ async function probeResourceSize(rawUrl, referer = "") {
       referrer: pageReferrer || undefined,
       referrerPolicy: "strict-origin-when-cross-origin",
       headers: range ? {Range: "bytes=0-0"} : {},
-      signal: AbortSignal.timeout(8000)
+      signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"\n        ? AbortSignal.timeout(8000) : undefined
     });
     return response;
   };
