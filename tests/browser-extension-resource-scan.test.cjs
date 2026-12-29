@@ -368,8 +368,8 @@ for (const browserName of EXTENSIONS) {
   });
 
   test(browserName + ": enriches duplicate scan and manifest candidates instead of discarding metadata", () => {
-    assert.match(source, /Object\\.assign\\(existing, mergeCandidateMetadata\\(existing, item\\)\\)/);
-    assert.match(source, /expanded\\.set\\(key, expanded\\.has\\(key\\) \\? mergeCandidateMetadata/);
+    assert.match(source, /Object\.assign\(existing, mergeCandidateMetadata\(existing, item\)\)/);
+    assert.match(source, /expanded\.set\(key, expanded\.has\(key\) \? mergeCandidateMetadata/);
   });
 
 }
