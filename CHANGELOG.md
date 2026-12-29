@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Browser popup is now compact and background media detection starts automatically (all-HTTP(S)-sites permission is requested at install instead of via a popup toggle).
-- Added a permanent Zen Browser extension registration helper (`scripts/install_zen_extension.py`).
+- Integrated Zen extension installation into the guided browser setup; no separate Zen script is needed.
 
 ## v0.1.0 — 2026-11-29
 
