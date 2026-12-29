@@ -83,6 +83,7 @@ python3 /usr/share/mediagrab/install_browser_integration.py --browser firefox
 Use `--browser brave` (or another Chromium-family browser) for Chromium-based browsers. The RPM includes the extension files under `/usr/share/mediagrab/browser-extension/`. Restart the browser after setup. Use `--uninstall` with the same browser selection to remove native-host registrations; this does not remove the extension from the browser.
 
 The extension's all-sites permission is needed for its automatic response observation; detection does not start downloads without your action. See the [browser installation guide](docs/browser-native-host-installer.md) for custom IDs, Zen setup, and removal details.
+
 ## Quick use
 
 Once MediaGrab is installed, the command-line client can send work to the running desktop application:
