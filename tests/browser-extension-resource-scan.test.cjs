@@ -344,7 +344,7 @@ for (const browserName of EXTENSIONS) {
   });
 
   test(browserName + ": ignores storage metadata refreshes but rescans when resource identities change", () => {
-    const code = functionSource(source, "candidateStorageChangeRequiresScan", "candidateCanMerge") +
+    const code = functionSource(source, "candidateStorageChangeRequiresScan", "upsertCandidate") +
       "\nthis.candidateStorageChangeRequiresScan = candidateStorageChangeRequiresScan;";
     const context = {};
     vm.runInNewContext(code, context);
