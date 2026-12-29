@@ -21,20 +21,20 @@ const pinToggleButton = document.getElementById("pin-toggle");
 const isSidebarPage = location.pathname.endsWith("/sidebar.html");
 if (isSidebarPage) document.body.classList.add("sidebar-page");
 const MAX_CANDIDATES = 100;
-let pageMeta = {title: "", thumbnail: "", duration: 0, width: 0, height: 0};
+let pageMeta = {title: "", thumbnail: "", videoUrl: "", duration: 0, width: 0, height: 0};
 
 let capturedThumbnailUrl = "";
 let capturedThumbnailPromise = null;
 
-async function capturePageThumbnail() {
-  if (!pageMeta.thumbnail || typeof OffscreenCanvas === "undefined" ||
+async function capturePageThumbnail(thumbnailUrl = "") {
+  if (!thumbnailUrl || typeof OffscreenCanvas === "undefined" ||
       typeof createImageBitmap !== "function") return null;
-  if (capturedThumbnailUrl === pageMeta.thumbnail && capturedThumbnailPromise) {
+  if (capturedThumbnailUrl === thumbnailUrl && capturedThumbnailPromise) {
     return capturedThumbnailPromise;
   }
-  capturedThumbnailUrl = pageMeta.thumbnail;
+  capturedThumbnailUrl = thumbnailUrl;
   capturedThumbnailPromise = (async () => {
-    const posterUrl = new URL(pageMeta.thumbnail);
+    const posterUrl = new URL(thumbnailUrl);
     const posterHost = posterUrl.hostname.toLowerCase();
     if (posterUrl.protocol !== "https:" || posterUrl.username || posterUrl.password ||
         posterHost === "localhost" || posterHost.endsWith(".localhost") ||
@@ -130,9 +130,9 @@ function sendNative(url, type = "add-candidate", extra = {}) {
     media_kind: extra.kind === "HLS playlist" ? "hls" : extra.kind === "DASH manifest" ? "dash" : undefined,
     audio_url: extra.audio_url || undefined,
     thumbnail_data: extra.thumbnailData || undefined,
-    duration_seconds: pageMeta.duration || undefined,
-    width: pageMeta.width || undefined,
-    height: pageMeta.height || undefined
+    duration_seconds: extra.duration || undefined,
+    width: extra.width || undefined,
+    height: extra.height || undefined
   });
 }
 
@@ -213,22 +213,26 @@ function readPageMeta(tabId) {
     target: {tabId},
     func: () => {
       const video = document.querySelector("video");
-      const rawThumbnail = (document.querySelector('meta[property="og:image"]') || {}).content ||
-        (document.querySelector('meta[name="twitter:image"]') || {}).content ||
-        (video && video.poster) ||
+      const rawThumbnail = (video && video.poster) ||
         (document.querySelector("video[poster]") || {}).poster || "";
       let thumbnail = "";
-      try { thumbnail = rawThumbnail ? new URL(rawThumbnail, document.baseURI).href : ""; } catch {}
+      let videoUrl = "";
+      try {
+        thumbnail = rawThumbnail ? new URL(rawThumbnail, document.baseURI).href : "";
+        const rawVideoUrl = video && (video.currentSrc || video.src);
+        videoUrl = rawVideoUrl ? new URL(rawVideoUrl, document.baseURI).href : "";
+      } catch {}
       return {
         title: document.title || "",
         thumbnail,
+        videoUrl,
         duration: video && Number.isFinite(video.duration) ? video.duration : 0,
         width: video ? video.videoWidth : 0,
         height: video ? video.videoHeight : 0
       };
     }
   }).then((results) => (results && results[0] && results[0].result) ||
-    {title: "", thumbnail: "", duration: 0, width: 0, height: 0});
+    {title: "", thumbnail: "", videoUrl: "", duration: 0, width: 0, height: 0});
 }
 
 async function probeResourceSize(rawUrl, referer = "") {
@@ -592,7 +596,8 @@ async function addSelectedCandidates() {
     try {
       const filename = downloadFilename(item.url, item, displayTitle(item.url, item.kind, item.filename, item.language || ""), item.format || null);
       const response = await sendNative(item.url, "add-url", {
-        filename, format: item.format || null, kind: item.kind
+        filename, format: item.format || null, kind: item.kind,
+        duration: item.duration, width: item.width, height: item.height
       });
       if (!response || response.ok !== true) throw new Error((response && response.error) || "Rejected");
       added++;
@@ -760,11 +765,13 @@ async function expandHlsManifest(url, sourceItem, depth = 0) {
     } catch {}
     if (nested && nested.length) { output.push(...nested.slice(0, 32 - output.length)); continue; }
     const details = await estimateHlsPlaylist(variant.url, variant.bandwidth);
-    const duration = details.duration || pageMeta.duration || null;
+    const duration = details.duration || (pageMeta.videoUrl && candidateDedupKey(pageMeta.videoUrl) === candidateDedupKey(url)
+      ? pageMeta.duration : null);
     const size = details.size !== null ? details.size :
       (duration && variant.bandwidth ? Math.round(duration * variant.bandwidth / 8) : null);
     output.push({url: variant.url, kind: "Video file", priority: 2, observed: sourceItem.observed,
       filename: "", size, estimatedSize: details.estimated || (details.size === null && size !== null), duration,
+      thumbnail: pageMeta.videoUrl && candidateDedupKey(pageMeta.videoUrl) === candidateDedupKey(url) ? pageMeta.thumbnail : "",
       height: variant.height, format: "mp4", label: variant.height ? variant.height + "p" : "Video",
       audioUrl: (renditions.find((track) => track.kind === "audio" && track.group === variant.audioGroup && track.isDefault) ||
         renditions.find((track) => track.kind === "audio" && track.group === variant.audioGroup) || {}).url || null});
@@ -1117,10 +1124,10 @@ function addCandidate(url, item, tabId, pageUrl = "") {
       button.textContent = "Sending…";
       try {
         const filename = downloadFilename(url, item, titleText, outputFormat);
-        const thumbnailData = isVideoCandidate ? await capturePageThumbnail() : null;
+        const thumbnailData = isVideoCandidate ? await capturePageThumbnail(item.thumbnail) : null;
         const response = await sendNative(url, type, {
           filename, format: outputFormat, kind: item.kind, audio_url: item.audioUrl,
-          thumbnailData
+          thumbnailData, duration: item.duration, width: item.width, height: item.height
         });
         if (!response || response.ok !== true) throw new Error((response && response.error) || "MediaGrab rejected the URL");
         if (item.observed) removeObservedCandidate(tabId, url).catch((error) => {
@@ -1180,9 +1187,9 @@ function addCandidate(url, item, tabId, pageUrl = "") {
   if (isVideoCandidate || item.kind.includes("Audio") || item.kind.includes("Subtitle")) {
     const thumb = document.createElement("div");
     thumb.className = "thumb";
-    if (isVideoCandidate && pageMeta.thumbnail) {
+    if (isVideoCandidate && item.thumbnail) {
       const image = document.createElement("img");
-      image.src = pageMeta.thumbnail;
+      image.src = item.thumbnail;
       image.alt = "";
       image.loading = "lazy";
       image.referrerPolicy = "no-referrer";
@@ -1333,7 +1340,8 @@ async function scanActiveTab() {
         filename: typeof item.filename === "string" ? item.filename : "",
         size: Number.isSafeInteger(item.size) ? item.size : null,
         language: typeof item.language === "string" ? item.language : null,
-        label: typeof item.label === "string" ? item.label : "", duration: pageMeta.duration || null});
+        label: typeof item.label === "string" ? item.label : "",
+        duration: Number.isFinite(item.duration) ? item.duration : null});
     }
     for (const item of resources) {
       if (!item || typeof item.url !== "string") continue;
@@ -1353,7 +1361,7 @@ async function scanActiveTab() {
         continue;
       }
       found.set(item.url, {kind, priority: priorityFor(kind), observed: false, language, label,
-        duration: pageMeta.duration || null});
+        duration: Number.isFinite(item.duration) ? item.duration : null});
     }
     const expanded = new Map();
     for (const [url, item] of found.entries()) {
@@ -1363,6 +1371,14 @@ async function scanActiveTab() {
           for (const row of rows) expanded.set(candidateDedupKey(row.url), row);
         } catch (error) { console.debug("MediaGrab manifest expansion unavailable:", error.message); }
       } else expanded.set(candidateDedupKey(url), {...item, url});
+    }
+    for (const item of expanded.values()) {
+      if (pageMeta.videoUrl && candidateDedupKey(pageMeta.videoUrl) === candidateDedupKey(item.url)) {
+        item.duration = item.duration || pageMeta.duration || null;
+        item.thumbnail = item.thumbnail || pageMeta.thumbnail || "";
+        item.width = item.width || pageMeta.width || null;
+        item.height = item.height || pageMeta.height || null;
+      }
     }
     const sorted = [...expanded.entries()].sort((a, b) => {
       const rank = (item) => item.kind.includes("Video") || item.kind === "Preview clip" ? 0
