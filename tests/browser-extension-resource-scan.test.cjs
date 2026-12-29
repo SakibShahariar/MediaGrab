@@ -44,6 +44,7 @@ for (const browserName of EXTENSIONS) {
     assert.equal(context.classify("https://cdn.test/manual.pdf"), "Document file");
     assert.equal(context.classify("https://cdn.test/bundle.tar.gz"), "Archive file");
     assert.equal(context.classify("https://cdn.test/font.woff2"), "Font file");
+    assert.equal(context.classify("https://cdn.test/embed", "document"), "Web page");
     assert.equal(context.classify("https://cdn.test/no-extension", "download"), "Downloadable file");
     assert.equal(context.classify("https://cdn.test/unrelated"), null);
   });

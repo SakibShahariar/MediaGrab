@@ -92,6 +92,7 @@ function classify(url, hint = "", mime = "") {
   if (/^(?:zip|7z|rar|tar|gz|bz2|xz|zst|tgz)$/.test(extension) || hint === "archive") return "Archive file";
   if (/^(?:woff2?|ttf|otf|eot)$/.test(extension) || hint === "font") return "Font file";
   if (hint === "download") return "Downloadable file";
+  if (hint === "document") return "Web page";
   return null;
 }
 
@@ -185,7 +186,7 @@ function candidateTitle(url, kind, language = "") {
     const label = code ? languageLabel(code) + " subtitles" : "Subtitles";
     return pageTitle ? label + " · " + pageTitle : label;
   }
-  if (/^(?:Image|Document|Archive|Font|Downloadable) file$/.test(kind)) return leaf;
+  if (/^(?:Image|Document|Archive|Font|Downloadable) file$/.test(kind) || kind === "Web page") return leaf;
   if (pageTitle) return pageTitle;
   const stem = leaf
     .replace(/\.[a-z0-9]+$/i, "")
@@ -264,7 +265,7 @@ function downloadFilename(url, item, titleText, outputFormat) {
     const safe = safeFilenamePart(leaf);
     if (safe) {
       const stem = safe.replace(/\.[a-z0-9]{1,8}$/i, "");
-      return stem + "." + extension;
+      return extension ? stem + "." + extension : stem;
     }
   }
 
@@ -284,7 +285,7 @@ function downloadFilename(url, item, titleText, outputFormat) {
   }
 
   const stem = [pageTitle, descriptor].filter(Boolean).join(" - ") || safeFilenamePart(titleText) || "Media";
-  return stem + "." + extension;
+  return extension ? stem + "." + extension : stem;
 }
 
 function displayTitle(url, kind, serverFilename = "", language = "") {
