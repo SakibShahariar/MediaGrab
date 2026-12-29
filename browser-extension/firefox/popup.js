@@ -269,8 +269,10 @@ function downloadFilename(url, item, titleText, outputFormat) {
     }
   }
 
-  const pageTitle = safeFilenamePart(pageMeta.title) ||
-    safeFilenamePart(candidateTitle(url, item.kind, item.language || ""));
+  const isGenericResource = /^(?:Image|Document|Archive|Font|Downloadable) file$/.test(item.kind) || item.kind === "Web page";
+  const resourceTitle = safeFilenamePart(candidateTitle(url, item.kind, item.language || ""));
+  const pageTitle = isGenericResource ? resourceTitle :
+    (safeFilenamePart(pageMeta.title) || resourceTitle);
   let descriptor = "";
   if (item.kind.includes("Subtitle")) {
     const language = item.language || item.label || "Subtitles";
@@ -359,7 +361,8 @@ function scanTab(tabId) {
           const label = element.label || "";
           try {
             const url = new URL(element.getAttribute("src"), document.baseURI);
-            if (/^https?:$/.test(url.protocol) && !url.username && !url.password) {
+            if (/^https?:$/.test(url.protocol) && !url.username && !url.password &&
+                subtitleTracks.length < 500 && !subtitleTracks.some((item) => item.url === url.href)) {
               subtitleTracks.push({url: url.href, hint: "subtitle", language, label});
             }
           } catch { /* Ignore malformed subtitle URLs without failing the page scan. */ }

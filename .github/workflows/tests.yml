@@ -36,6 +36,8 @@ jobs:
           node --check browser-extension/chromium/background.js
           node --check browser-extension/firefox/popup.js
           node --check browser-extension/chromium/popup.js
+          node --check tests/browser-extension-resource-scan.test.cjs
+          node --test tests/browser-extension-resource-scan.test.cjs
 
       - name: Validate browser manifests and Python scripts
         run: |
