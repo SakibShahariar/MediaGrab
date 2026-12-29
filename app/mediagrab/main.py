@@ -1668,7 +1668,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         clear_button.connect("clicked", confirm_clear)
 
         def save_filter_preferences(_window: Adw.Window) -> bool:
-            status_options = ("All statuses", "Completed", "Failed", "Cancelled", "Paused")
+            status_options = ("All statuses", "Completed", "Failed", "Cancelled", "Paused", "Interrupted")
             type_options = ("All files", "Video", "Audio", "HLS/DASH", "Subtitles", "Other")
             date_options = ("Any time", "Last 24 hours", "Last 7 days", "Last 30 days")
             size_options = ("Any size", "Unknown size", "Under 100 MB", "100 MB–1 GB", "Over 1 GB")

@@ -159,3 +159,12 @@ def test_interrupted_history_can_be_filtered_and_saved(tmp_path):
     preferences = {"status": "Interrupted"}
     save_history_filter_preferences(preferences, path)
     assert load_history_filter_preferences(path)["status"] == "Interrupted"
+
+
+def test_history_window_persists_every_selectable_status() -> None:
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    selectable = '("All statuses", "Completed", "Failed", "Cancelled", "Paused", "Interrupted")'
+    assert source.count(selectable) >= 2
+    assert '"status": status_options[status_filter.get_selected()]' in source
