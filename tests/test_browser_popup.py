@@ -36,7 +36,8 @@ def test_popup_scan_is_user_triggered_and_redacts_secrets_in_display() -> None:
     assert "candidateCanMerge(existing, item)" in source
     assert "Probe every unresolved direct-video candidate" in source
     assert "genericVideoLabel" in source
-    assert "for (let offset = 0; offset < unresolvedVideos.length; offset += 10)" in source
+    assert '.slice(0, 3)' in source
+    assert '"metadataProbeAttemptedAt"' in source
     assert "element.currentSrc" in source
     assert 'a[href], area[href], img, video, audio, source' in source
     assert 'track[src], iframe[src], frame[src]' in source
@@ -465,3 +466,17 @@ def test_bulk_handoff_cleanup_uses_original_tab_after_rescan() -> None:
         assert "const handoffTabId = currentTabForCrawl" in bulk
         assert "removeObservedCandidate(handoffTabId, item.url)" in bulk
         assert "removeObservedCandidate(currentTabForCrawl.id, item.url)" not in bulk
+
+
+def test_candidate_identity_is_stable_across_metadata_enrichment_and_keeps_variants() -> None:
+    for browser in ("chromium", "firefox"):
+        source = (EXT / browser / "popup.js").read_text(encoding="utf-8")
+        identity = source.split("function candidateIdentityKey(item) {", 1)[1].split("\\n}", 1)[0]
+        assert "item.height" not in identity
+        assert "item.width" not in identity
+        assert "item.representationId" in identity
+        assert "item.bandwidth" in identity
+        assert "candidateVariantsCompatible(existing, item)" in source
+        assert "candidateVariantsCompatible(cached, item)" in source
+        assert "candidateIdentityKey({...item, url})" in source
+        assert "candidateIdentityKey(row)" in source
