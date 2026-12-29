@@ -715,14 +715,11 @@ for (const browserName of EXTENSIONS) {
       URL,
       pageMeta: {videoUrl: "", duration: 0, thumbnail: ""},
       candidateDedupKey: value => value,
-      fetchManifestText: async url => ({
-        url,
-        text: url === masterUrl ? playlist : "#EXTM3U\\n#EXTINF:60,\nsegment.ts\n"
-      }),
-      estimateHlsPlaylist: async () => ({duration: 60, size: null, estimated: false})
+      fetchHlsManifestText: async () => ({url: masterUrl, text: playlist})
     };
     vm.runInNewContext(code, context);
-    const rows = await context.expandHlsManifest(masterUrl, {kind: "HLS playlist", observed: false});
+    const rows = await context.expandHlsManifest(masterUrl, {kind: "HLS playlist", observed: false},
+      {url: masterUrl, text: playlist});
     const videos = rows.filter(item => item.kind === "Video file");
     const audio = rows.filter(item => item.kind === "Audio file");
     assert.equal(videos.length, 1, "all master variants belong to one popup video row");
@@ -731,6 +728,24 @@ for (const browserName of EXTENSIONS) {
     assert.equal(videos[0].variants[1].url, "https://media.example.org/movie/hls-720p.m3u8");
     assert.equal(videos[0].variants[1].audioUrl, "https://media.example.org/audio/en.m3u8");
     assert.equal(audio.length, 1, "the separate audio rendition remains available");
+  });
+
+  test(browserName + ": bounds HLS inspection and reuses the public-host probe guard", () => {
+    const start = source.indexOf("function isSafeProbeUrl(");
+    const end = source.indexOf("\nasync function probeResourceSize(", start);
+    const code = source.slice(start, end) + "\nthis.isSafeProbeUrl = isSafeProbeUrl;";
+    const context = {URL};
+    vm.runInNewContext(code, context);
+    assert.equal(context.isSafeProbeUrl("https://cdn.example.net/master.m3u8"), true);
+    assert.equal(context.isSafeProbeUrl("http://127.0.0.1/master.m3u8"), false);
+    assert.equal(context.isSafeProbeUrl("http://localhost/master.m3u8"), false);
+    assert.equal(context.isSafeProbeUrl("http://[::1]/master.m3u8"), false);
+    assert.match(source, /credentials: "omit"/);
+    assert.match(source, /setTimeout\(\(\) => controller\.abort\(\), 6000\)/);
+    assert.match(source, /total > 1024 \* 1024/);
+    assert.match(source, /hiddenHlsChildren\.add\(matchingChild\.url\)/);
+    assert.match(source, /audio_url: activeAudioUrl/);
+    assert.match(source, /audio_url: item\.audioUrl/);
   });
 
 }

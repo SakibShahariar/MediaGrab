@@ -97,7 +97,11 @@ def test_popup_has_compact_layout_and_automatic_detection() -> None:
     assert '"View stream options"' not in source
     assert "async function expandHlsManifest(" in source
     assert "async function expandDashManifest(" in source
-    assert "await expandHlsManifest(url, item)" in source
+    assert "await expandHlsManifest(item.url, item, result)" in source
+    assert 'credentials: "omit"' in source
+    assert "function isSafeProbeUrl(rawUrl)" in source
+    assert "hiddenHlsChildren.add(matchingChild.url)" in source
+    assert 'className = "hls-quality-select"' in source
     assert 'kind: item.kind' in source
     assert "scanButton" not in source
     assert "editButton" not in source

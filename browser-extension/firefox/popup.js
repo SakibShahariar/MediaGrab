@@ -127,7 +127,7 @@ function sendNative(url, type = "add-candidate", extra = {}) {
     version: 1, type, url,
     title: safeFilenamePart(extra.filename || extra.title || pageMeta.title) || undefined,
     format: extra.format || undefined,
-    media_kind: extra.kind === "HLS playlist" ? "hls" : extra.kind === "DASH manifest" ? "dash" : undefined,
+    media_kind: extra.media_kind || (extra.kind === "HLS playlist" ? "hls" : extra.kind === "DASH manifest" ? "dash" : undefined),
     audio_url: extra.audio_url || undefined,
     thumbnail_data: extra.thumbnailData || undefined,
     duration_seconds: extra.duration || undefined,
@@ -235,16 +235,22 @@ function readPageMeta(tabId) {
     {title: "", thumbnail: "", videoUrl: "", duration: 0, width: 0, height: 0});
 }
 
+function isSafeProbeUrl(rawUrl) {
+  let url;
+  try { url = new URL(rawUrl); } catch { return false; }
+  if (!/^https?:$/.test(url.protocol) || url.username || url.password) return false;
+  const host = url.hostname.toLowerCase();
+  return Boolean(host && host !== "localhost" && !host.endsWith(".localhost") &&
+    !host.endsWith(".local") && !host.endsWith(".internal") &&
+    !host.endsWith(".test") && !host.endsWith(".invalid") &&
+    !host.endsWith(".example") && !host.startsWith("[") &&
+    !/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host));
+}
+
 async function probeResourceSize(rawUrl, referer = "") {
   let url;
   try { url = new URL(rawUrl); } catch { return null; }
-  if (!/^https?:$/.test(url.protocol) || url.username || url.password) return null;
-  const host = url.hostname.toLowerCase();
-  if (!host || host === "localhost" || host.endsWith(".localhost") ||
-      host.endsWith(".local") || host.endsWith(".internal") ||
-      host.endsWith(".test") || host.endsWith(".invalid") ||
-      host.endsWith(".example") || host.startsWith("[") ||
-      /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) return null;
+  if (!isSafeProbeUrl(url.href)) return null;
 
   let pageReferrer = "";
   try {
@@ -724,8 +730,8 @@ async function addSelectedCandidates() {
     try {
       const filename = downloadFilename(item.url, item, displayTitle(item.url, item.kind, item.filename, item.language || ""), item.format || null);
       const response = await sendNative(item.url, "add-url", {
-        filename, format: item.format || null, kind: item.kind,
-        duration: item.duration, width: item.width, height: item.height
+        filename, format: item.format || null, kind: item.kind, media_kind: item.mediaKind,
+        audio_url: item.audioUrl, duration: item.duration, width: item.width, height: item.height
       });
       if (!response || response.ok !== true) throw new Error((response && response.error) || "Rejected");
       added++;
@@ -874,6 +880,50 @@ async function fetchManifestText(url) {
   if (text.length > 1024 * 1024) throw new Error("Manifest is too large");
   return {url: response.url || url, text};
 }
+
+async function fetchHlsManifestText(rawUrl) {
+  if (!isSafeProbeUrl(rawUrl)) throw new Error("Unsafe HLS playlist host");
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 6000);
+  try {
+    const response = await fetch(rawUrl, {
+      method: "GET", credentials: "omit", redirect: "follow", cache: "no-store",
+      headers: {Accept: "application/vnd.apple.mpegurl, application/x-mpegURL, text/plain"},
+      signal: controller.signal
+    });
+    const finalUrl = response.url || rawUrl;
+    if (!isSafeProbeUrl(finalUrl)) throw new Error("HLS redirect target is not a public host");
+    if (!response.ok) throw new Error("HLS playlist request failed");
+    const declared = Number(response.headers && response.headers.get("content-length"));
+    if (Number.isFinite(declared) && declared > 1024 * 1024) throw new Error("HLS playlist is too large");
+    let text = "";
+    if (response.body && typeof response.body.getReader === "function") {
+      const reader = response.body.getReader();
+      const chunks = [];
+      let total = 0;
+      while (true) {
+        const part = await reader.read();
+        if (part.done) break;
+        total += part.value.byteLength;
+        if (total > 1024 * 1024) {
+          await reader.cancel();
+          throw new Error("HLS playlist is too large");
+        }
+        chunks.push(part.value);
+      }
+      const bytes = new Uint8Array(total);
+      let offset = 0;
+      for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+      text = new TextDecoder("utf-8").decode(bytes);
+    } else {
+      text = await response.text();
+      if (new TextEncoder().encode(text).byteLength > 1024 * 1024) throw new Error("HLS playlist is too large");
+    }
+    return {url: finalUrl, text};
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 function parseHlsAttributes(value) {
   const attrs = {};
   for (const match of value.matchAll(/([A-Z0-9-]+)=("(?:[^"\\]|\\.)*"|[^,]*)/g)) attrs[match[1]] = match[2].replace(/^"|"$/g, "");
@@ -917,67 +967,77 @@ async function estimateHlsPlaylist(url, bandwidth = 0) {
     return {duration: duration || null, size, estimated};
   } catch { return {duration: null, size: null, estimated: false}; }
 }
-async function expandHlsManifest(url, sourceItem, depth = 0) {
-  const result = await fetchManifestText(url);
-  if (!result.text.trimStart().startsWith("#EXTM3U")) return [];
+async function expandHlsManifest(url, sourceItem, result = null) {
+  const playlist = result || await fetchHlsManifestText(url);
+  if (!playlist.text.trimStart().startsWith("#EXTM3U")) return [];
   const variants = [];
   const renditions = [];
   let pending = null;
-  for (const line of result.text.split(/\r?\n/).map((value) => value.trim())) {
-    if (line.startsWith("#EXT-X-STREAM-INF:")) pending = parseHlsAttributes(line.slice(line.indexOf(":") + 1));
-    else if (line.startsWith("#EXT-X-MEDIA:")) {
+  for (const line of playlist.text.split(/\r?\n/).map(value => value.trim())) {
+    if (line.startsWith("#EXT-X-STREAM-INF:")) {
+      pending = parseHlsAttributes(line.slice(line.indexOf(":") + 1));
+    } else if (line.startsWith("#EXT-X-MEDIA:")) {
       const attrs = parseHlsAttributes(line.slice(line.indexOf(":") + 1));
       const kind = (attrs.TYPE || "").toLowerCase();
-      if ((kind === "audio" || kind === "subtitles") && attrs.URI) renditions.push({
-        kind, name: attrs.NAME || "", language: attrs.LANGUAGE || attrs["ASSOC-LANGUAGE"] || "",
-        group: attrs["GROUP-ID"] || "", isDefault: attrs.DEFAULT === "YES", url: new URL(attrs.URI, result.url).href
-      });
+      if ((kind === "audio" || kind === "subtitles") && attrs.URI) {
+        renditions.push({
+          kind, name: attrs.NAME || "", language: attrs.LANGUAGE || attrs["ASSOC-LANGUAGE"] || "",
+          group: attrs["GROUP-ID"] || "", isDefault: attrs.DEFAULT === "YES",
+          url: new URL(attrs.URI, playlist.url).href
+        });
+      }
     } else if (line && !line.startsWith("#") && pending) {
       const resolution = (pending.RESOLUTION || "").split("x");
+      const height = Number(resolution[1]) || null;
+      const audioTrack = renditions.find(track =>
+        track.kind === "audio" && track.group === (pending.AUDIO || "") && track.isDefault) ||
+        renditions.find(track => track.kind === "audio" && track.group === (pending.AUDIO || ""));
       variants.push({
-        url: new URL(line, result.url).href, height: Number(resolution[1]) || null,
+        url: new URL(line, playlist.url).href, height,
         bandwidth: Number(pending["AVERAGE-BANDWIDTH"] || pending.BANDWIDTH) || 0,
-        audioGroup: pending.AUDIO || ""
+        audioGroup: pending.AUDIO || "", audioUrl: audioTrack ? audioTrack.url : null,
+        label: height ? height + "p" : "Variant " + (variants.length + 1)
       });
       pending = null;
     }
   }
   const output = [];
-  for (const variant of variants) {
-    if (output.length >= 32) break;
-    let nested = null;
-    try {
-      const child = await fetchManifestText(variant.url);
-      if (child.text.includes("#EXT-X-STREAM-INF") && depth < 2) nested = await expandHlsManifest(variant.url, sourceItem, depth + 1);
-    } catch {}
-    if (nested && nested.length) { output.push(...nested.slice(0, 32 - output.length)); continue; }
-    const details = await estimateHlsPlaylist(variant.url, variant.bandwidth);
-    const duration = details.duration || (pageMeta.videoUrl && candidateDedupKey(pageMeta.videoUrl) === candidateDedupKey(url)
-      ? pageMeta.duration : null);
-    const size = details.size !== null ? details.size :
-      (duration && variant.bandwidth ? Math.round(duration * variant.bandwidth / 8) : null);
-    output.push({url: variant.url, kind: "Video file", priority: 2, observed: sourceItem.observed,
-      filename: "", size, estimatedSize: details.estimated || (details.size === null && size !== null), duration,
-      thumbnail: pageMeta.videoUrl && candidateDedupKey(pageMeta.videoUrl) === candidateDedupKey(url) ? pageMeta.thumbnail : "",
-      height: variant.height, bandwidth: variant.bandwidth, format: "mp4", label: variant.height ? variant.height + "p" : "Video",
-      audioUrl: (renditions.find((track) => track.kind === "audio" && track.group === variant.audioGroup && track.isDefault) ||
-        renditions.find((track) => track.kind === "audio" && track.group === variant.audioGroup) || {}).url || null});
-  }
-  if (!variants.length) {
-    const details = await estimateHlsPlaylist(url, 0);
-    if (details.duration || sourceItem.kind === "HLS playlist") output.push({
-      url, kind: "Video file", priority: 2, observed: sourceItem.observed, filename: "",
-      size: details.size, estimatedSize: false, duration: details.duration, format: "mp4", label: "Video"
+  if (variants.length) {
+    const preferred = [...variants].sort((left, right) =>
+      (Number(right.height) || 0) - (Number(left.height) || 0) ||
+      right.bandwidth - left.bandwidth)[0];
+    output.push({
+      url, kind: "Video file", priority: 2, observed: sourceItem.observed,
+      filename: "", format: "mp4", mediaKind: "hls", variants,
+      height: preferred.height, bandwidth: preferred.bandwidth, label: preferred.label,
+      audioUrl: preferred.audioUrl, duration: pageMeta.videoUrl &&
+        candidateDedupKey(pageMeta.videoUrl) === candidateDedupKey(url) ? pageMeta.duration : null,
+      thumbnail: pageMeta.videoUrl &&
+        candidateDedupKey(pageMeta.videoUrl) === candidateDedupKey(url) ? pageMeta.thumbnail : ""
+    });
+  } else {
+    const duration = playlist.text.split(/\r?\n/).reduce((total, line) => {
+      if (!line.startsWith("#EXTINF:")) return total;
+      const seconds = Number.parseFloat(line.slice(8).split(",", 1)[0]);
+      return total + (Number.isFinite(seconds) && seconds > 0 ? seconds : 0);
+    }, 0);
+    output.push({
+      url, kind: "Video file", priority: 2, observed: sourceItem.observed,
+      filename: "", format: "mp4", mediaKind: "hls",
+      variants: [{url: playlist.url, height: null, bandwidth: 0, audioUrl: null, label: "Original"}],
+      duration: duration || null, label: "HLS stream"
     });
   }
   for (const track of renditions) {
-    const details = await estimateHlsPlaylist(track.url, 0);
     const language = track.language || track.name;
-    output.push({url: track.url, kind: track.kind === "audio" ? "Audio file" : "Subtitle file",
-      priority: track.kind === "audio" ? 3 : 1, observed: sourceItem.observed, filename: "",
-      size: details.size, estimatedSize: false, duration: details.duration, language,
+    output.push({
+      url: track.url, kind: track.kind === "audio" ? "Audio file" : "Subtitle file",
+      priority: track.kind === "audio" ? 3 : 1, observed: sourceItem.observed,
+      filename: "", size: null, estimatedSize: false, duration: null, language,
       format: track.kind === "audio" ? "m4a" : "vtt",
-      label: (track.kind === "audio" ? "Audio · " : "Subtitle · ") + (language || "Unknown language")});
+      mediaKind: track.kind === "audio" ? "hls" : null,
+      label: (track.kind === "audio" ? "Audio · " : "Subtitle · ") + (language || "Unknown language")
+    });
   }
   return output;
 }
@@ -1247,6 +1307,12 @@ function addCandidate(url, item, tabId, pageUrl = "") {
   const resourceKey = candidateIdentityKey({...item, url});
   // Keep one row per stable representation, even after metadata enrichment.
   if (renderedCandidateUrls.has(resourceKey)) return;
+  const variants = Array.isArray(item.variants) ? item.variants : [];
+  let selectedVariant = variants.length
+    ? [...variants].sort((left, right) => (Number(right.height) || 0) - (Number(left.height) || 0) ||
+      (Number(right.bandwidth) || 0) - (Number(left.bandwidth) || 0))[0] : null;
+  let activeUrl = selectedVariant ? selectedVariant.url : url;
+  let activeAudioUrl = selectedVariant ? selectedVariant.audioUrl : item.audioUrl || null;
   const node = document.createElement("li");
   node.className = "candidate card";
   node.dataset.foundOrder = String(candidateFoundSequence++);
@@ -1296,7 +1362,7 @@ function addCandidate(url, item, tabId, pageUrl = "") {
   const durationLabel = formatDuration(item.duration || 0);
   display.textContent = [languageText, sizeLabel, durationLabel ? "Duration " + durationLabel : ""].filter(Boolean).join(" · ");
   const hasKnownSize = Number.isSafeInteger(item.size) && item.size >= 0;
-  if (!hasKnownSize && !item.estimatedSize && !isManifest && item.kind !== "Media segment") {
+  if (!hasKnownSize && !item.estimatedSize && !isManifest && item.kind !== "Media segment" && !item.mediaKind) {
     probeResourceSize(url, pageUrl).then((result) => {
       if (!result || !node.isConnected) return;
       item.size = result.bytes;
@@ -1320,19 +1386,20 @@ function addCandidate(url, item, tabId, pageUrl = "") {
       button.disabled = true;
       button.textContent = "Sending…";
       try {
-        const filename = downloadFilename(url, item, titleText, outputFormat);
+        const filename = downloadFilename(activeUrl, item, titleText, outputFormat);
         const thumbnailData = isVideoCandidate ? await capturePageThumbnail(item.thumbnail) : null;
-        const response = await sendNative(url, type, {
-          filename, format: outputFormat, kind: item.kind, audio_url: item.audioUrl,
-          thumbnailData, duration: item.duration, width: item.width, height: item.height
+        const response = await sendNative(activeUrl, type, {
+          filename, format: outputFormat, kind: item.kind, media_kind: item.mediaKind,
+          audio_url: activeAudioUrl, thumbnailData, duration: item.duration,
+          width: item.width, height: item.height
         });
         if (!response || response.ok !== true) throw new Error((response && response.error) || "MediaGrab rejected the URL");
-        if (item.observed) removeObservedCandidate(tabId, url).catch((error) => {
+        if (item.observed) removeObservedCandidate(tabId, activeUrl).catch((error) => {
           console.error("MediaGrab candidate cleanup failed:", error.message);
         });
         // A successful individual handoff must also leave the bulk-selection
         // set; otherwise Hide added can conceal a still-selected resource.
-        selectedCandidates.delete(url);
+        selectedCandidates.delete(activeUrl);
         const checkbox = node.querySelector(".candidate-select");
         if (checkbox) {
           checkbox.checked = false;
@@ -1355,6 +1422,44 @@ function addCandidate(url, item, tabId, pageUrl = "") {
 
   const actions = document.createElement("div");
   actions.className = "actions";
+  if (variants.length > 1) {
+    const qualitySelect = document.createElement("select");
+    qualitySelect.className = "hls-quality-select";
+    qualitySelect.setAttribute("aria-label", "Video quality");
+    for (const variant of [...variants].sort((left, right) =>
+      (Number(right.height) || 0) - (Number(left.height) || 0) ||
+      (Number(right.bandwidth) || 0) - (Number(left.bandwidth) || 0))) {
+      const option = document.createElement("option");
+      option.value = variant.url;
+      option.textContent = variant.label || (variant.height ? variant.height + "p" : "Variant");
+      option.selected = variant === selectedVariant;
+      qualitySelect.append(option);
+    }
+    qualitySelect.addEventListener("change", () => {
+      const previousUrl = activeUrl;
+      selectedVariant = variants.find(variant => variant.url === qualitySelect.value) || selectedVariant;
+      activeUrl = selectedVariant.url;
+      activeAudioUrl = selectedVariant.audioUrl || null;
+      item.url = activeUrl;
+      item.audioUrl = activeAudioUrl;
+      item.height = selectedVariant.height || null;
+      item.bandwidth = selectedVariant.bandwidth || 0;
+      item.label = selectedVariant.label || "HLS stream";
+      node.dataset.url = activeUrl;
+      const activeParsed = new URL(activeUrl);
+      node.dataset.search = (title.textContent + " " + item.kind + " " + activeParsed.host +
+        " " + activeParsed.pathname + " " + item.label).toLowerCase();
+      if (selectedCandidates.has(previousUrl)) {
+        selectedCandidates.delete(previousUrl);
+        selectedCandidates.set(activeUrl, item);
+      }
+      const qualityChip = meta.querySelector(".quality-chip");
+      if (qualityChip) qualityChip.textContent = item.label;
+      if (!detailsPanel.hidden) updateDetailsPanel();
+      updateSelectionSummary();
+    });
+    actions.append(qualitySelect);
+  }
   const downloadGroup = document.createElement("div");
   downloadGroup.className = "download-split";
   if (!isManifest) {
@@ -1371,7 +1476,7 @@ function addCandidate(url, item, tabId, pageUrl = "") {
   detailsPanel.hidden = true;
   const updateDetailsPanel = () => {
     detailsPanel.replaceChildren();
-    for (const [label, value] of candidateDetailRows(url, item, pageUrl, titleText, outputFormat)) {
+    for (const [label, value] of candidateDetailRows(activeUrl, item, pageUrl, titleText, outputFormat)) {
       const row = document.createElement("div");
       row.className = "detail-row";
       const key = document.createElement("span");
@@ -1422,7 +1527,8 @@ function addCandidate(url, item, tabId, pageUrl = "") {
   }
   const groupName = candidateGroupForKind(item.kind);
   node.dataset.group = groupName;
-  item.url = url;
+  item.url = activeUrl;
+  item.audioUrl = activeAudioUrl;
   node._mediagrabItem = item;
   if (candidateIsBulkDownloadable(node._mediagrabItem)) {
     const selectLabel = document.createElement("label");
@@ -1437,7 +1543,7 @@ function addCandidate(url, item, tabId, pageUrl = "") {
   }
   body.append(title, meta, display, actions, detailsPanel);
   node.append(body);
-  node.dataset.url = url;
+  node.dataset.url = activeUrl;
   node.dataset.title = titleText;
   node.dataset.format = outputFormat || "";
   node.dataset.search = (title.textContent + " " + item.kind + " " + parsed.host + " " + parsed.pathname).toLowerCase();
@@ -1776,15 +1882,69 @@ async function scanActiveTab() {
       upsertCandidate(found, candidate);
     }
     const expanded = new Map();
+    const hlsCandidates = [...found.values()].filter(item => item.kind === "HLS playlist");
+    const hlsResults = new Map();
+    // Inspect every HLS candidate once, with bounded concurrency and no cookies.
+    // Failed inspections are deliberately fail-open: original rows remain.
+    for (let offset = 0; offset < hlsCandidates.length; offset += 4) {
+      await Promise.all(hlsCandidates.slice(offset, offset + 4).map(async item => {
+        try { hlsResults.set(item.url, await fetchHlsManifestText(item.url)); }
+        catch (error) { console.debug("MediaGrab HLS inspection unavailable:", error.message); }
+      }));
+      if (scanSequence !== activeScanSequence) return;
+    }
+    const hiddenHlsChildren = new Set();
+    const masterRows = new Map();
+    for (const item of hlsCandidates) {
+      const result = hlsResults.get(item.url);
+      if (!result || !result.text.includes("#EXT-X-STREAM-INF:")) continue;
+      try {
+        const rows = await expandHlsManifest(item.url, item, result);
+        const group = rows.find(row => Array.isArray(row.variants) && row.variants.length > 1);
+        if (group) {
+          for (const variant of group.variants) {
+            const matchingChild = hlsCandidates.find(candidate =>
+              candidate.url === variant.url || hlsResults.get(candidate.url)?.url === variant.url);
+            // Only suppress a child that was itself inspected successfully.
+            if (matchingChild && hlsResults.has(matchingChild.url)) {
+              hiddenHlsChildren.add(matchingChild.url);
+              hiddenHlsChildren.add(hlsResults.get(matchingChild.url).url);
+            }
+          }
+          masterRows.set(item.url, rows);
+        }
+      } catch (error) {
+        console.debug("MediaGrab master playlist expansion unavailable:", error.message);
+      }
+    }
+    for (const item of hlsCandidates) {
+      const result = hlsResults.get(item.url);
+      if (hiddenHlsChildren.has(item.url) || (result && hiddenHlsChildren.has(result.url))) continue;
+      if (masterRows.has(item.url)) {
+        for (const row of masterRows.get(item.url)) upsertCandidate(expanded, row);
+        continue;
+      }
+      if (!result) {
+        upsertCandidate(expanded, item);
+        continue;
+      }
+      try {
+        const rows = await expandHlsManifest(item.url, item, result);
+        if (rows.length) for (const row of rows) upsertCandidate(expanded, row);
+        else upsertCandidate(expanded, item);
+      } catch {
+        upsertCandidate(expanded, item);
+      }
+    }
     for (const item of found.values()) {
-      const url = item.url;
-      if (item.kind === "HLS playlist" || item.kind === "DASH manifest") {
+      if (item.kind === "HLS playlist" || hiddenHlsChildren.has(item.url)) continue;
+      if (item.kind === "DASH manifest") {
         try {
-          const rows = item.kind === "HLS playlist" ? await expandHlsManifest(url, item) : await expandDashManifest(url, item);
+          const rows = await expandDashManifest(item.url, item);
           if (scanSequence !== activeScanSequence) return;
           for (const row of rows) upsertCandidate(expanded, row);
         } catch (error) { console.debug("MediaGrab manifest expansion unavailable:", error.message); }
-      } else upsertCandidate(expanded, {...item, url});
+      } else upsertCandidate(expanded, item);
     }
     for (const item of expanded.values()) {
       if (pageMeta.videoUrl && candidateDedupKey(pageMeta.videoUrl) === candidateDedupKey(item.url)) {
