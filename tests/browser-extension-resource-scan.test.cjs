@@ -172,7 +172,7 @@ for (const browserName of EXTENSIONS) {
   test(browserName + ": crawls within depth and page limits while deduplicating cycles", async () => {
     const start = source.indexOf("function isSafeCrawlPageUrl(");
     const end = source.indexOf("\nasync function fetchCrawlPage(", start);
-    const context = {URL, DOMException, classify: (url, hint = "") => /\\.pdf$/i.test(new URL(url).pathname) || hint === "download" ? "Document file" : null, priorityFor: () => 4};
+    const context = {URL, DOMException, classify: (url, hint = "") => /\.pdf$/i.test(new URL(url).pathname) || hint === "download" ? "Document file" : null, priorityFor: () => 4};
     vm.runInNewContext(source.slice(start, end) + "\nthis.crawlPages = crawlPages;", context);
     const graph = {
       "https://site.example.org/": {title:"Home", resources:[{url:"https://cdn.example.org/home.pdf"}],
@@ -193,7 +193,7 @@ for (const browserName of EXTENSIONS) {
   test(browserName + ": handles failed pages and stops promptly on cancellation", async () => {
     const start = source.indexOf("function isSafeCrawlPageUrl(");
     const end = source.indexOf("\nasync function fetchCrawlPage(", start);
-    const context = {URL, DOMException, classify: (url, hint = "") => /\\.pdf$/i.test(new URL(url).pathname) || hint === "download" ? "Document file" : null, priorityFor: () => 4};
+    const context = {URL, DOMException, classify: (url, hint = "") => /\.pdf$/i.test(new URL(url).pathname) || hint === "download" ? "Document file" : null, priorityFor: () => 4};
     vm.runInNewContext(source.slice(start, end) + "\nthis.crawlPages = crawlPages;", context);
     const result=await context.crawlPages("https://site.example.org/",2,5,async url=>{
       if(url.endsWith("/")) return {resources:[],pages:["/broken"]};
