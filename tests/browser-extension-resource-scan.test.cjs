@@ -408,6 +408,14 @@ for (const browserName of EXTENSIONS) {
       "reordered query parameters and alternate auth-key names must not create duplicate rows");
     assert.match(reordered.url, /auth_key=new/,
       "the merged row must retain the latest working signed URL");
+    const conflictingMetadata = context.retainCandidateMetadata(queryCache, 8, {
+      url:"https://cdn.example.com/movie.mp4?quality=1080&token=refreshed",
+      kind:"Video file", height:720, width:1280, label:"720p"
+    });
+    assert.equal(queryCache.size, 1,
+      "conflicting metadata for one canonical URL must not create another resource row");
+    assert.equal(conflictingMetadata.height, 1080,
+      "a conflicting later probe must not overwrite already-known dimensions");
     context.retainCandidateMetadata(queryCache, 8, {
       url:"https://cdn.example.com/movie.mp4?quality=720&auth_key=third",
       kind:"Video file", height:720, width:1280, label:"720p"
@@ -415,7 +423,7 @@ for (const browserName of EXTENSIONS) {
     assert.equal(queryCache.size, 2,
       "meaningful quality query parameters must remain part of resource identity");
     const lower = context.retainCandidateMetadata(cache, 7, {
-      url:"https://cdn.example.com/movie.m3u8?token=third", kind:"Video file",
+      url:"https://cdn.example.com/movie.m3u8?quality=720&token=third", kind:"Video file",
       height:720, width:1280, bandwidth:2500000, label:"720p"
     });
     assert.equal(lower.height, 720, "a distinct quality variant remains separate");
@@ -453,7 +461,7 @@ for (const browserName of EXTENSIONS) {
     assert.equal([...candidates.values()][0].height, 1080,
       "the duplicate discovery must inherit the known resolution");
     context.upsertCandidate(candidates, {
-      url:"https://cdn.example.com/movie.mp4?token=third", kind:"Video file",
+      url:"https://cdn.example.com/movie.mp4?quality=720&token=third", kind:"Video file",
       height:720, width:1280, bandwidth:2500000, label:"720p"
     });
     assert.equal(candidates.size, 2, "different quality variants must remain separate");
