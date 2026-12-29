@@ -887,7 +887,7 @@ async function fetchHlsManifestText(rawUrl) {
   const timeout = setTimeout(() => controller.abort(), 6000);
   try {
     const response = await fetch(rawUrl, {
-      method: "GET", credentials: "omit", redirect: "follow", cache: "no-store",
+      method: "GET", credentials: "omit", redirect: "error", cache: "no-store",
       headers: {Accept: "application/vnd.apple.mpegurl, application/x-mpegURL, text/plain"},
       signal: controller.signal
     });
@@ -989,17 +989,21 @@ async function expandHlsManifest(url, sourceItem, result = null) {
     } else if (line && !line.startsWith("#") && pending) {
       const resolution = (pending.RESOLUTION || "").split("x");
       const height = Number(resolution[1]) || null;
-      const audioTrack = renditions.find(track =>
-        track.kind === "audio" && track.group === (pending.AUDIO || "") && track.isDefault) ||
-        renditions.find(track => track.kind === "audio" && track.group === (pending.AUDIO || ""));
       variants.push({
         url: new URL(line, playlist.url).href, height,
         bandwidth: Number(pending["AVERAGE-BANDWIDTH"] || pending.BANDWIDTH) || 0,
-        audioGroup: pending.AUDIO || "", audioUrl: audioTrack ? audioTrack.url : null,
+        audioGroup: pending.AUDIO || "", audioUrl: null,
         label: height ? height + "p" : "Variant " + (variants.length + 1)
       });
       pending = null;
     }
+  }
+  // EXT-X-MEDIA may appear before or after EXT-X-STREAM-INF entries.
+  for (const variant of variants) {
+    const audioTrack = renditions.find(track =>
+      track.kind === "audio" && track.group === variant.audioGroup && track.isDefault) ||
+      renditions.find(track => track.kind === "audio" && track.group === variant.audioGroup);
+    variant.audioUrl = audioTrack ? audioTrack.url : null;
   }
   const output = [];
   if (variants.length) {

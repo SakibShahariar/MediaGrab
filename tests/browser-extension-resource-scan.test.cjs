@@ -748,4 +748,49 @@ for (const browserName of EXTENSIONS) {
     assert.match(source, /audio_url: item\.audioUrl/);
   });
 
+  test(browserName + ": resolves audio groups regardless of tag order and safely fetches HLS playlists", async () => {
+    const start = source.indexOf("async function expandHlsManifest(");
+    const end = source.indexOf("\nasync function expandDashManifest(", start);
+    const parserStart = source.indexOf("function parseHlsAttributes(");
+    const parserEnd = source.indexOf("\nasync function estimateHlsPlaylist(", parserStart);
+    const code = source.slice(parserStart, parserEnd) + "\n" +
+      source.slice(start, end) + "\nthis.expandHlsManifest = expandHlsManifest;";
+    const masterUrl = "https://media.example.org/movie/master.m3u8";
+    const playlist = [
+      "#EXTM3U",
+      '#EXT-X-STREAM-INF:BANDWIDTH=2400000,RESOLUTION=1280x720,AUDIO="aud"',
+      "hls-720p.m3u8",
+      '#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360,AUDIO="aud"',
+      "hls-360p.m3u8",
+      '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="English",LANGUAGE="en",DEFAULT=YES,URI="../audio/en.m3u8"',
+      ""
+    ].join("\n");
+    const context = {URL, pageMeta: {videoUrl: "", duration: 0, thumbnail: ""},
+      candidateDedupKey: value => value};
+    vm.runInNewContext(code, context);
+    const rows = await context.expandHlsManifest(masterUrl, {observed: false}, {url: masterUrl, text: playlist});
+    const group = rows.find(item => item.variants);
+    assert.ok(group);
+    assert.equal(group.variants[0].audioUrl, "https://media.example.org/audio/en.m3u8");
+    assert.equal(group.variants[1].audioUrl, "https://media.example.org/audio/en.m3u8");
+
+    const safeStart = source.indexOf("function isSafeProbeUrl(");
+    const safeEnd = source.indexOf("\nasync function probeResourceSize(", safeStart);
+    const fetchStart = source.indexOf("async function fetchHlsManifestText(");
+    const fetchEnd = source.indexOf("\nfunction parseHlsAttributes(", fetchStart);
+    const fetchCode = source.slice(safeStart, safeEnd) + "\n" +
+      source.slice(fetchStart, fetchEnd) + "\nthis.fetchHlsManifestText = fetchHlsManifestText;";
+    const calls = [];
+    const response = {ok: true, url: "https://cdn.example.net/master.m3u8",
+      headers: {get: () => null}, body: null, text: async () => "#EXTM3U"};
+    const fetchContext = {URL, AbortController, setTimeout, clearTimeout, TextEncoder, TextDecoder,
+      Uint8Array, fetch: async (url, options) => { calls.push({url, options}); return response; }};
+    vm.runInNewContext(fetchCode, fetchContext);
+    await fetchContext.fetchHlsManifestText("https://cdn.example.net/master.m3u8");
+    assert.equal(calls[0].options.credentials, "omit");
+    assert.equal(calls[0].options.redirect, "error");
+    await assert.rejects(fetchContext.fetchHlsManifestText("http://127.0.0.1/master.m3u8"));
+    assert.equal(calls.length, 1, "unsafe hosts are rejected before any request");
+  });
+
 }
