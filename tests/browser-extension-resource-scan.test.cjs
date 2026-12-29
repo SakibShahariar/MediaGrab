@@ -234,6 +234,14 @@ for (const browserName of EXTENSIONS) {
       "four URL observations with changing request/session parameters must collapse to one resource");
     assert.ok(result.candidates.some(item => /quality=720/.test(item.url)),
       "a distinct quality URL remains visible");
+    const identityContext = {URL};
+    vm.runInNewContext(source.slice(identityStart, identityEnd) +
+      "\nthis.candidateDedupKey = candidateDedupKey;", identityContext);
+    assert.notEqual(
+      identityContext.candidateDedupKey("https://cdn.example.org/download?id=alpha&token=1"),
+      identityContext.candidateDedupKey("https://cdn.example.org/download?id=beta&token=2"),
+      "stable resource IDs must remain distinct even when the endpoint path is shared"
+    );
   });
 
 
