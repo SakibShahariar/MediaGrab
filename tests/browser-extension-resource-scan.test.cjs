@@ -99,7 +99,6 @@ for (const browserName of EXTENSIONS) {
     const urls = found.map(item => item.url);
     for (const expected of [
       "https://page.example.org/images/lazy.webp",
-      "https://page.example.org/images/small.webp",
       "https://page.example.org/images/large.webp",
       "https://page.example.org/images/background.webp",
       "https://page.example.org/images/hero.webp",
@@ -115,6 +114,7 @@ for (const browserName of EXTENSIONS) {
       "https://page.example.org/social/preview.png",
       "https://media.test/network.mp4"
     ]) assert.ok(urls.includes(expected), "missing " + expected);
+    assert.ok(!urls.includes("https://page.example.org/images/small.webp"), "alternate responsive renditions are not duplicated");
     assert.ok(!urls.includes("https://page.example.org/images/tracker.gif"), "1×1 tracking pixels are suppressed");
     assert.ok(!urls.includes("https://page.example.org/favicon.ico"), "site icons are not grabber results");
     assert.equal(urls.filter(url => url === "https://page.example.org/files/manual.pdf").length, 1,
