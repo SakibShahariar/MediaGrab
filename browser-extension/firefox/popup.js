@@ -777,6 +777,14 @@ function candidateDedupKey(url) {
   return parsed.href;
 }
 
+function candidateIdentityKey(item) {
+  const base = candidateDedupKey(item.url) + "|" + (item.kind || "");
+  const height = Number(item.height) > 0 ? Number(item.height) : "";
+  const width = Number(item.width) > 0 ? Number(item.width) : "";
+  const bandwidth = Number(item.bandwidth) > 0 ? Number(item.bandwidth) : "";
+  return [base, height, width, bandwidth, item.format || "", item.language || ""].join("|");
+}
+
 async function fetchMediaResource(url, options = {}) {
   const request = {...options, redirect: "follow"};
   // Public CDNs commonly return Access-Control-Allow-Origin: *. Such
@@ -1461,8 +1469,25 @@ if (api.storage && api.storage.onChanged) {
 }
 
 function retainCandidateMetadata(cache, tabId, item) {
-  const key = String(tabId) + "|" + item.url;
-  const previous = cache.get(key);
+  const tabPrefix = String(tabId) + "|";
+  const base = tabPrefix + candidateDedupKey(item.url) + "|" + (item.kind || "");
+  let match = null;
+  for (const [key, cached] of cache.entries()) {
+    if (!key.startsWith(base + "|")) continue;
+    const oldHeight = Number(cached.height) || 0;
+    const newHeight = Number(item.height) || 0;
+    const oldWidth = Number(cached.width) || 0;
+    const newWidth = Number(item.width) || 0;
+    const oldBandwidth = Number(cached.bandwidth) || 0;
+    const newBandwidth = Number(item.bandwidth) || 0;
+    if ((oldHeight && newHeight && oldHeight !== newHeight) ||
+        (oldWidth && newWidth && oldWidth !== newWidth) ||
+        (oldBandwidth && newBandwidth && oldBandwidth !== newBandwidth)) continue;
+    match = [key, cached];
+    break;
+  }
+  const key = match ? match[0] : tabPrefix + candidateIdentityKey(item);
+  const previous = match && match[1];
   const merged = previous ? mergeCandidateMetadata(previous, item) : {...item};
   cache.set(key, merged);
   return merged;
@@ -1471,17 +1496,22 @@ function retainCandidateMetadata(cache, tabId, item) {
 function mergeCandidateMetadata(existing, incoming) {
   const merged = {...existing};
   for (const key of ["height", "width", "duration", "thumbnail", "label", "language",
-    "format", "filename", "sizeSource", "audioUrl", "sourcePage", "sourceTitle"]) {
+    "format", "filename", "sizeSource", "audioUrl", "sourcePage", "sourceTitle",
+    "bandwidth", "mimeType", "representationId"]) {
     const value = incoming && incoming[key];
     const missing = merged[key] === undefined || merged[key] === null || merged[key] === "" || merged[key] === 0;
     if (missing && value !== undefined && value !== null && value !== "") merged[key] = value;
   }
-  if (!Number.isSafeInteger(merged.size) || merged.size < 0) {
-    if (Number.isSafeInteger(incoming && incoming.size) && incoming.size >= 0) {
-      merged.size = incoming.size;
-      merged.estimatedSize = Boolean(incoming.estimatedSize);
-    }
+  const existingHasSize = Number.isSafeInteger(merged.size) && merged.size >= 0;
+  const incomingHasSize = Number.isSafeInteger(incoming && incoming.size) && incoming.size >= 0;
+  if (incomingHasSize && (!existingHasSize ||
+      (merged.estimatedSize === true && incoming.estimatedSize !== true))) {
+    merged.size = incoming.size;
+    merged.estimatedSize = Boolean(incoming.estimatedSize);
+    if (incoming.sizeSource) merged.sizeSource = incoming.sizeSource;
   }
+  // Keep the latest signed URL: an earlier token may have expired after a recheck.
+  if (incoming && typeof incoming.url === "string") merged.url = incoming.url;
   if (incoming && incoming.observed) merged.observed = true;
   return merged;
 }
@@ -1555,7 +1585,7 @@ async function scanActiveTab() {
         try {
           const rows = item.kind === "HLS playlist" ? await expandHlsManifest(url, item) : await expandDashManifest(url, item);
           for (const row of rows) {
-            const key = candidateDedupKey(row.url);
+            const key = candidateIdentityKey(row);
             expanded.set(key, expanded.has(key) ? mergeCandidateMetadata(expanded.get(key), row) : row);
           }
         } catch (error) { console.debug("MediaGrab manifest expansion unavailable:", error.message); }
