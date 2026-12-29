@@ -28,3 +28,12 @@ def test_download_details_show_destination_and_size_context() -> None:
     assert '("Size", format_size(row.expected_size) if row.expected_size is not None else "Unknown")' in source
     assert '("Destination", str(destination_path))' in source
     assert '("Output path", str(output_path))' in source
+
+
+def test_direct_download_uses_a_separate_confirmation_step() -> None:
+    source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert "def _show_download_review(" in source
+    assert '"Confirm download"' in source
+    assert '("Full path", str(output_path))' in source
+    assert '("File size", "Not checked yet · size is probed after queueing")' in source
+    assert "return self.add_download_url(" in source

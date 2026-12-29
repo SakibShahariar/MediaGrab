@@ -2971,10 +2971,93 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             )
             return True
 
-        return self.add_download_url(
-            url, expected_checksum=expected_checksum, filename=filename,
-            start_at=start_at, mirrors=mirrors, destination=destination,
-            repeat=repeat, speed_limit_kbps=speed_limit_kbps,
+        self._show_download_review(
+            url,
+            filename=filename,
+            expected_checksum=expected_checksum,
+            start_at=start_at,
+            mirrors=mirrors,
+            destination=destination,
+            repeat=repeat,
+            speed_limit_kbps=speed_limit_kbps,
+        )
+        return True
+
+    def _show_download_review(
+        self,
+        url: str,
+        *,
+        filename: str | None = None,
+        expected_checksum: str | None = None,
+        start_at: str | None = None,
+        mirrors: list[str] | None = None,
+        destination: str | None = None,
+        repeat: str | None = None,
+        speed_limit_kbps: int | None = None,
+    ) -> None:
+        """Show a final, compact review before a direct download enters the queue."""
+        routing = _routing_rule(url)
+        chosen_destination = destination or (
+            str(routing["destination"]) if routing and routing.get("destination")
+            else str(self.download_directory)
+        )
+        destination_path = Path(chosen_destination).expanduser()
+        if not destination_path.is_absolute() or not destination_path.is_dir():
+            self.toast_overlay.add_toast(
+                Adw.Toast.new("Choose an existing absolute destination folder.")
+            )
+            return
+
+        source_name = filename_from_url(url)
+        output_name = safe_output_filename(filename or source_name)
+        if filename and not Path(output_name).suffix:
+            suffix = Path(source_name).suffix
+            if suffix:
+                output_name += suffix
+        output_path = destination_path / output_name
+
+        group = Adw.PreferencesGroup(
+            title="Review download",
+            description="Check the file name and save location before adding it to the queue.",
+        )
+        for label, value in (
+            ("File name", output_name),
+            ("File type", file_type_label(url)),
+            ("Source", redact_url(url)),
+            ("Save to", str(destination_path)),
+            ("Full path", str(output_path)),
+            ("File size", "Not checked yet · size is probed after queueing"),
+        ):
+            group.add(Adw.ActionRow(title=label, subtitle=value))
+
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        content.set_margin_top(12)
+        content.set_margin_bottom(12)
+        content.set_margin_start(12)
+        content.set_margin_end(12)
+        content.append(group)
+
+        def confirm(response: str, _dialog: Adw.Dialog) -> bool:
+            if response != "download":
+                return True
+            return self.add_download_url(
+                url,
+                expected_checksum=expected_checksum,
+                filename=filename,
+                start_at=start_at,
+                mirrors=mirrors,
+                destination=str(destination_path),
+                repeat=repeat,
+                speed_limit_kbps=speed_limit_kbps,
+            )
+
+        self._present_form_dialog(
+            "Confirm download",
+            [("cancel", "Cancel", None), ("download", "Download", "suggested")],
+            content,
+            confirm,
+            width=640,
+            height=520,
         )
 
     def inspect_media_url(
