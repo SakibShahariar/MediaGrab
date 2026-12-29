@@ -486,6 +486,32 @@ for (const browserName of EXTENSIONS) {
       "the same video URL discovered under a different video kind must not create a duplicate");
     assert.equal([...candidates.values()][0].height, 1080,
       "the duplicate discovery must inherit the known resolution");
+
+    context.upsertCandidate(candidates, {
+      url:"https://cdn.example.com/movie.mp4?token=other", kind:"Downloadable file",
+      height:null, width:null, label:""
+    });
+    assert.equal(candidates.size, 1,
+      "a generic download classification of the same URL must not create another row");
+    assert.equal([...candidates.values()][0].height, 1080,
+      "a weaker classification must not erase the known video resolution");
+
+    const genericFirst = new Map();
+    context.upsertCandidate(genericFirst, {
+      url:"https://cdn.example.com/another.mp4?token=old", kind:"Downloadable file",
+      height:null, width:null, label:""
+    });
+    context.upsertCandidate(genericFirst, {
+      url:"https://cdn.example.com/another.mp4?token=new", kind:"Video resource",
+      height:720, width:1280, label:"720p"
+    });
+    assert.equal(genericFirst.size, 1,
+      "a later video classification must enrich the original generic candidate");
+    assert.equal([...genericFirst.values()][0].kind, "Video resource",
+      "the most informative resource classification must win");
+    assert.equal([...genericFirst.values()][0].height, 720,
+      "the enriched candidate must retain its detected resolution");
+
     context.upsertCandidate(candidates, {
       url:"https://cdn.example.com/movie.mp4?quality=720&token=third", kind:"Video file",
       height:720, width:1280, bandwidth:2500000, label:"720p"
