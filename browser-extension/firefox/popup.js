@@ -840,7 +840,7 @@ async function scanActiveTab() {
     });
     for (const [, item] of sorted.slice(0, MAX_CANDIDATES)) addCandidate(item.url, item, tab.id);
     applyCandidateFilter();
-    statusNode.textContent = sorted.length ? "" : "No media found on this page yet.";
+    statusNode.textContent = sorted.length ? "" : "No downloadable resources found on this page yet.";
   } catch (error) {
     statusNode.textContent = "Scan unavailable on this page.";
     console.error("MediaGrab scan failed:", error.message);

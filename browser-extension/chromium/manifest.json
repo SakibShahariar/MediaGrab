@@ -19,7 +19,7 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "Scan page media with MediaGrab",
+    "default_title": "Scan page resources with MediaGrab",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/mediagrab-16.png",
