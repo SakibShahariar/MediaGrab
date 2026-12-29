@@ -423,8 +423,20 @@ def main(argv: list[str] | None = None) -> int:
             print("Firefox removes temporary add-ons when it restarts; a signed")
             print("distribution is required for permanent installation.")
         else:
-            print(f"\n{browser.title()}: open the browser's extensions page, enable")
-            print(f"Developer mode, choose Load unpacked, and select {directory}")
+            executable = {
+                "chromium": "chromium",
+                "chrome": "google-chrome",
+                "brave": "brave-browser",
+                "vivaldi": "vivaldi",
+                "edge": "microsoft-edge",
+            }[browser]
+            print(
+                "Launch the selected profile with: "
+                f"{executable} --user-data-dir={shlex.quote(str(profile.parent))} "
+                f"--profile-directory={shlex.quote(profile.name)}"
+            )
+            print("Then open the browser's extensions page, enable Developer mode,")
+            print(f"choose Load unpacked, and select {directory}")
             print(f"Extension ID expected by the native host: {args.extension_id}")
     print("\nRestart the browser after registering the native host.")
     return 0
