@@ -147,6 +147,7 @@ def test_popup_does_not_block_browser_permitted_private_windows() -> None:
 def test_popup_filters_detected_candidates_without_reloading_scan() -> None:
     for browser in ("firefox", "chromium"):
         html = (EXT / browser / "popup.html").read_text(encoding="utf-8")
+        css = (EXT / browser / "popup.css").read_text(encoding="utf-8")
         source = (EXT / browser / "popup.js").read_text(encoding="utf-8")
         assert 'id="candidate-filter"' in html
         assert 'class="crawl-options"' in html
