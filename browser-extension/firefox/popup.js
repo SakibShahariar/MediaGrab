@@ -1469,9 +1469,19 @@ if (api.theme && api.theme.onUpdated) {
   });
 }
 
+function candidateStorageChangeRequiresScan(change, tabId) {
+  if (!change || !Number.isInteger(tabId)) return false;
+  const identity = (items) => JSON.stringify((Array.isArray(items) ? items : [])
+    .filter((item) => item && item.tabId === tabId && typeof item.url === "string")
+    .map((item) => [item.url, item.kind || ""])
+    .sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1])));
+  return identity(change.oldValue) !== identity(change.newValue);
+}
+
 if (api.storage && api.storage.onChanged) {
   api.storage.onChanged.addListener((changes, areaName) => {
-    if (areaName === "session" && changes[STORAGE_KEY]) {
+    if (areaName === "session" && changes[STORAGE_KEY] &&
+        candidateStorageChangeRequiresScan(changes[STORAGE_KEY], candidateMetadataCacheTabId)) {
       scanActiveTab();
     }
   });
