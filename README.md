@@ -21,6 +21,56 @@ The browser extensions support manual link/page handoff, user-triggered tab scan
 
 Background observation classifies response URLs and Content-Type headers, deduplicates candidates per tab, and keeps them in browser-session storage. The extension does not read request headers, request bodies, response bodies, cookies, or authorization headers. Private-window access is controlled by the browser's own extension permission. See the [browser installation guide](docs/browser-native-host-installer.md) and [privacy guide](docs/privacy.md).
 
+## Installation
+
+### Fedora 45 (recommended packaged install)
+
+Download the RPM attached to the [latest release](https://github.com/SakibShahariar/MediaGrab/releases/latest), then install it with DNF:
+
+```sh
+curl -LO https://github.com/SakibShahariar/MediaGrab/releases/download/v0.1.0/mediagrab-0.1.0-1.fc45.noarch.rpm
+sudo dnf install ./mediagrab-0.1.0-1.fc45.noarch.rpm
+```
+
+Launch **MediaGrab** from the GNOME app grid, or run:
+
+```sh
+mediagrab
+```
+
+The RPM is built for Fedora 45. Other Fedora releases and Linux distributions are not yet packaged or validated. Flatpak is not currently available.
+
+### Install from source
+
+For Fedora 45, install the system dependencies first:
+
+```sh
+sudo dnf install git python3 python3-devel python3-gobject gtk4 libadwaita ffmpeg-free
+```
+
+Then clone and install MediaGrab in a virtual environment that can access the system GTK/PyGObject bindings:
+
+```sh
+git clone https://github.com/SakibShahariar/MediaGrab.git
+cd MediaGrab
+python3 -m venv --system-site-packages .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install .
+mediagrab
+```
+
+The source install requires Python 3.11 or newer, GTK 4, libadwaita, and PyGObject. FFmpeg is optional and is used for HLS/DASH stream downloads. On other distributions, install the equivalent system packages using that distribution's package manager before running the Python installation steps.
+
+### Set up browser integration
+
+Installing the desktop app does not automatically install a browser extension. Install the extension and register its native-messaging host separately:
+
+- **Firefox:** load `browser-extension/firefox` from `about:debugging#/runtime/this-firefox` as a temporary add-on, then register the host. For a source install, run `python scripts/install_native_host.py --browser firefox`. For the Fedora RPM, run `python3 /usr/share/mediagrab/install_native_host.py --browser firefox`.
+- **Chromium, Chrome, Brave, Vivaldi, or Edge:** load `browser-extension/chromium` as an unpacked extension, copy its ID, then register the host with `--browser brave` (or the browser you use) and `--extension-id YOUR_EXTENSION_ID`. The committed extension ID is `mblmpbogjdhlipmpfhiihmoobomfedpe`.
+
+Restart the browser after registering the host. The extension's all-sites permission is needed for its automatic response observation; detection does not start downloads without your action. See the [browser installation guide](docs/browser-native-host-installer.md) for exact commands, browser-specific paths, Zen setup, and removal instructions.
+
 ## Quick use
 
 Once MediaGrab is installed, the command-line client can send work to the running desktop application:
