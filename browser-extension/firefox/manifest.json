@@ -2,7 +2,7 @@
   "manifest_version": 2,
   "name": "MediaGrab — Send to desktop",
   "version": "0.1.0",
-  "description": "Send links to MediaGrab and detect media responses in the background.",
+  "description": "Send links to MediaGrab and discover downloadable resources on webpages.",
   "browser_specific_settings": {
     "gecko": {
       "id": "mediagrab@github.com",
