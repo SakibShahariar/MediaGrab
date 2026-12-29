@@ -480,3 +480,12 @@ def test_candidate_identity_is_stable_across_metadata_enrichment_and_keeps_varia
         assert "candidateVariantsCompatible(cached, item)" in source
         assert "candidateIdentityKey({...item, url})" in source
         assert "candidateIdentityKey(row)" in source
+
+
+def test_candidate_store_never_merges_ambiguous_variants_or_downgrades_resolution() -> None:
+    for browser in ("chromium", "firefox"):
+        source = (EXT / browser / "popup.js").read_text(encoding="utf-8")
+        assert "if (compatible.length === 1)" in source
+        assert "An observation without representation details must not be merged" in source
+        assert "Missing variant metadata is ambiguous" in source
+        assert "incomingWidth * incomingHeight > existingWidth * existingHeight" in source
