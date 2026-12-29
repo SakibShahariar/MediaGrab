@@ -157,10 +157,10 @@ for (const browserName of EXTENSIONS) {
 
   test(browserName + ": probes resource sizes with authenticated HEAD and exact range fallback", async () => {
     const start = source.indexOf("async function probeResourceSize(");
-    const end = source.indexOf("\\nfunction formatBytes(", start);
+    const end = source.indexOf("\nfunction formatBytes(", start);
     assert.notEqual(start, -1, "probeResourceSize exists");
     assert.notEqual(end, -1, "probeResourceSize ends before formatBytes");
-    const code = source.slice(start, end) + "\\nthis.probeResourceSize = probeResourceSize;";
+    const code = source.slice(start, end) + "\nthis.probeResourceSize = probeResourceSize;";
     const calls = [];
     const response = (status, headers = {}) => ({
       status, ok: status >= 200 && status < 300,
