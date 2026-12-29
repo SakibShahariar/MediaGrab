@@ -41,6 +41,12 @@ def test_installer_registers_both_bridges_and_prints_load_steps(
 
     monkeypatch.setattr(installer, "install_native_host_main", fake_install)
     monkeypatch.setattr(installer, "stage_extension", fake_stage)
+    firefox_profile = tmp_path / "firefox-profile"
+    chromium_profile = tmp_path / "chromium-profile"
+    monkeypatch.setattr(
+        installer, "discover_browser_profiles",
+        lambda browser: [(browser + " profile", firefox_profile if browser == "firefox" else chromium_profile, True)],
+    )
 
     assert installer.main(["--browser", "both"]) == 0
     assert calls == [["--browser", "both", "--extension-id", installer.CHROMIUM_EXTENSION_ID]]
@@ -50,6 +56,8 @@ def test_installer_registers_both_bridges_and_prints_load_steps(
     assert "Load unpacked" in output
     assert str(tmp_path / "firefox" / "manifest.json") in output
     assert str(tmp_path / "chromium") in output
+    assert str(firefox_profile) in output
+    assert str(chromium_profile) in output
 
 
 def test_uninstall_does_not_stage_extensions(monkeypatch, capsys) -> None:
@@ -188,3 +196,50 @@ def test_zen_setup_refuses_to_edit_a_running_profile(monkeypatch, tmp_path) -> N
     else:
         raise AssertionError("running Zen must block profile mutation")
     assert calls == []
+
+
+
+def test_chromium_profile_discovery_uses_local_state_last_used(tmp_path, monkeypatch) -> None:
+    root = tmp_path / "chromium"
+    default = root / "Default"
+    work = root / "Profile 2"
+    default.mkdir(parents=True)
+    work.mkdir()
+    (default / "Preferences").write_text("{}")
+    (work / "Preferences").write_text("{}")
+    (root / "Local State").write_text(json.dumps({
+        "profile": {
+            "last_used": "Profile 2",
+            "info_cache": {
+                "Default": {"name": "Personal"},
+                "Profile 2": {"name": "Work"},
+            },
+        }
+    }))
+    monkeypatch.setattr(installer, "browser_profile_root", lambda browser: root)
+    profiles = installer.discover_browser_profiles("chromium")
+    assert [(name, path, default) for name, path, default in profiles] == [
+        ("Personal", default.resolve(), False),
+        ("Work", work.resolve(), True),
+    ]
+
+
+def test_profile_chooser_selects_user_choice(monkeypatch, capsys, tmp_path) -> None:
+    profiles = [
+        ("Personal", tmp_path / "Default", True),
+        ("Work", tmp_path / "Profile 2", False),
+    ]
+    monkeypatch.setattr("builtins.input", lambda prompt: "2")
+    assert installer.choose_browser_profile("chrome", profiles) == profiles[1][1]
+    output = capsys.readouterr().out
+    assert "Personal [suggested default]" in output
+    assert "Work" in output
+
+
+def test_profile_chooser_uses_suggested_default_on_empty_input(monkeypatch, tmp_path) -> None:
+    profiles = [
+        ("Personal", tmp_path / "Default", True),
+        ("Work", tmp_path / "Profile 2", False),
+    ]
+    monkeypatch.setattr("builtins.input", lambda prompt: "")
+    assert installer.choose_browser_profile("firefox", profiles) == profiles[0][1]
