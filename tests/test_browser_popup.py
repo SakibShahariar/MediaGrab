@@ -307,7 +307,7 @@ def test_popup_recheck_button_and_video_first_quality_sorting() -> None:
         assert 'item.kind.includes("Video") || item.kind === "Preview clip" ? 0' in js
         assert '(Number(b[1].height) || 0) - (Number(a[1].height) || 0)' in js
         assert "topbar-actions" in css
-        assert "const parsedHeight = Number(item.height)" in js
+        assert "const parsedHeight = candidateHeight(item) || null" in js
 
 
 def test_persistent_sidebar_is_available_in_both_browsers() -> None:
