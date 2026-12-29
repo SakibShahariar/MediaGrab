@@ -226,7 +226,9 @@ def test_popup_hands_off_server_or_generated_download_filename() -> None:
         assert 'const filename = downloadFilename(url, item, titleText, outputFormat);' in js
         assert 'sendNative(url, type, {' in js
         assert 'thumbnail_data: extra.thumbnailData || undefined' in js
-        assert 'await capturePageThumbnail()' in js
+        assert 'await capturePageThumbnail(item.thumbnail)' in js
+        assert 'item.thumbnail = item.thumbnail || pageMeta.thumbnail || ""' in js
+        assert 'duration_seconds: extra.duration || undefined' in js
         assert 'posterUrl.protocol !== "https:"' in js
         assert 'posterHost.endsWith(".local")' in js
         assert 'new URL(rawThumbnail, document.baseURI).href' in js
