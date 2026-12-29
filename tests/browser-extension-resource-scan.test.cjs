@@ -42,6 +42,19 @@ for (const browserName of EXTENSIONS) {
   const popupPath = path.join(ROOT, "browser-extension", browserName, "popup.js");
   const source = fs.readFileSync(popupPath, "utf8");
 
+  test(browserName + ": serializes automatic rescans and coalesces refreshes", () => {
+    assert.match(source, /let activeScanInProgress = false;/);
+    assert.match(source, /let autoRefreshQueued = false;/);
+    assert.match(source, /async function scanActiveTab\(options = \{\}\)/);
+    assert.match(source, /if \(activeScanInProgress\) \{\s*if \(automatic\) autoRefreshQueued = true;\s*return;/);
+    assert.match(source, /activeScanInProgress = false;\s*if \(autoRefreshQueued\) \{\s*autoRefreshQueued = false;\s*scheduleCandidateRefresh\(\);/);
+    const schedulerStart = source.indexOf("function scheduleCandidateRefresh()");
+    const schedulerEnd = source.indexOf("\\nif (api.storage && api.storage.onChanged)", schedulerStart);
+    const scheduler = source.slice(schedulerStart, schedulerEnd);
+    assert.equal((scheduler.match(/scanActiveTab\\(\\{automatic: true\\}\\)/g) || []).length, 2,
+      "both auto-refresh timer paths must use the serialized automatic-scan entry point");
+  });
+
   test(browserName + ": classifies common webpage download types", () => {
     const code = functionSource(source, "classify", "priorityFor") + "\nthis.classify = classify;";
     const context = {URL};
