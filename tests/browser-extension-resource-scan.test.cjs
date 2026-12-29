@@ -376,7 +376,7 @@ for (const browserName of EXTENSIONS) {
 
   test(browserName + ": merges refreshed signed URLs without losing metadata or collapsing quality variants", () => {
     const code = source.slice(source.indexOf("function candidateDedupKey("), source.indexOf("\nasync function fetchMediaResource", source.indexOf("function candidateDedupKey("))) +
-      "\n" + source.slice(source.indexOf("function retainCandidateMetadata("), source.indexOf("\nasync function scanActiveTab", source.indexOf("function retainCandidateMetadata("))) +
+      "\n" + source.slice(source.indexOf("function candidateCanMerge("), source.indexOf("\nasync function probeVideoMetadata", source.indexOf("function candidateCanMerge("))) +
       "\nthis.candidateIdentityKey = candidateIdentityKey; this.retainCandidateMetadata = retainCandidateMetadata; this.mergeCandidateMetadata = mergeCandidateMetadata;";
     const context = {URL};
     vm.runInNewContext(code, context);
