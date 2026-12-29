@@ -37,7 +37,8 @@ def test_popup_scan_is_user_triggered_and_redacts_secrets_in_display() -> None:
     assert "Probe every unresolved direct-video candidate" in source
     assert "genericVideoLabel" in source
     assert 'Math.min(4, targets.length)' in source
-    assert '.slice(0, 3)' not in source
+    probe_block = source[source.index("const unresolvedVideos ="):source.index("if (unresolvedVideos.length)")]
+    assert ".slice(0, 3)" not in probe_block
     assert '"metadataProbeAttemptedAt"' in source
     assert "element.currentSrc" in source
     assert 'a[href], area[href], img, video, audio, source' in source
@@ -183,7 +184,7 @@ def test_popup_shows_rich_candidate_cards_and_queue_status() -> None:
         assert ".format-chip" in css
         assert "function formatChip(" in js
         assert "function cleanPageTitle(" in js
-        assert "node.dataset.url = url" in js
+        assert "node.dataset.url = activeUrl" in js
         assert 'node.dataset.format = outputFormat || ""' in js
         assert "format: extra.format" in js
         assert "const pageTitle = cleanPageTitle(pageMeta.title);" in js
@@ -236,8 +237,8 @@ def test_popup_hands_off_server_or_generated_download_filename() -> None:
         js = (EXT / browser / "popup.js").read_text(encoding="utf-8")
         assert "function safeFilenamePart(value)" in js
         assert "function downloadFilename(url, item, titleText, outputFormat)" in js
-        assert 'const filename = downloadFilename(url, item, titleText, outputFormat);' in js
-        assert 'sendNative(url, type, {' in js
+        assert 'const filename = downloadFilename(activeUrl, item, titleText, outputFormat);' in js
+        assert 'sendNative(activeUrl, type, {' in js
         assert 'thumbnail_data: extra.thumbnailData || undefined' in js
         assert 'await capturePageThumbnail(item.thumbnail)' in js
         assert 'item.thumbnail = item.thumbnail || pageMeta.thumbnail || ""' in js
@@ -412,7 +413,7 @@ def test_individual_handoff_clears_bulk_selection_and_disables_readd() -> None:
         source = (EXT / browser / "popup.js").read_text(encoding="utf-8")
         action = source.split("function makeAction(type, label, doneLabel, className) {", 1)[1].split("\n  const actions =", 1)[0]
         success = action.split('if (!response || response.ok !== true)', 1)[1].split('applyCandidateFilter();', 1)[0]
-        assert "selectedCandidates.delete(url);" in success
+        assert "selectedCandidates.delete(activeUrl);" in success
         assert 'node.querySelector(".candidate-select")' in success
         assert "checkbox.disabled = true;" in success
         assert 'node.classList.remove("selected");' in success
@@ -425,7 +426,9 @@ def test_recheck_ignores_stale_scan_results_and_finalizers() -> None:
         scan = source.split("async function scanActiveTab() {", 1)[1].split("\n}\n", 1)[0]
         assert "const scanSequence = ++activeScanSequence;" in scan
         assert scan.count("if (scanSequence !== activeScanSequence) return;") >= 5
-        assert "await expandHlsManifest(url, item) : await expandDashManifest(url, item);" in scan
+        assert "await fetchHlsManifestText(item.url)" in scan
+        assert "await expandHlsManifest(item.url, item, result)" in scan
+        assert "await expandDashManifest(item.url, item)" in scan
         assert "await probeVideoMetadata(tab.id, batch.map((item) => item.url));" in scan
         assert scan.index("await probeVideoMetadata(tab.id, batch.map((item) => item.url));") < scan.rindex("if (scanSequence !== activeScanSequence) return;")
         assert scan.index("if (scanSequence !== activeScanSequence) return;") < scan.index("currentTabForCrawl = tab;")

@@ -322,7 +322,9 @@ for (const browserName of EXTENSIONS) {
     const end = source.indexOf("\nfunction formatBytes(", start);
     assert.notEqual(start, -1, "probeResourceSize exists");
     assert.notEqual(end, -1, "probeResourceSize ends before formatBytes");
-    const code = source.slice(start, end) + "\nthis.probeResourceSize = probeResourceSize;";
+    const safetyStart = source.indexOf("function isSafeProbeUrl(");
+    const code = source.slice(safetyStart, start) + source.slice(start, end) +
+      "\nthis.probeResourceSize = probeResourceSize;";
     const calls = [];
     const response = (status, headers = {}) => ({
       status, ok: status >= 200 && status < 300,
