@@ -62,6 +62,12 @@ for (const browserName of EXTENSIONS) {
     const download = element("a", {href: "/files/manual.pdf", download: ""});
     const archive = element("area", {href: "https://cdn.test/archive.zip"});
     const mediaLink = element("a", {href: "https://cdn.test/direct.mp4"});
+    const duplicateDownload = element("a", {href: "/files/manual.pdf", download: ""});
+    const frameImage = element("img", {src: "/frame/image.webp"});
+    const frameDocument = {querySelectorAll() { return [frameImage]; }};
+    const frame = element("iframe", {src: "/embedded"}, {contentDocument: frameDocument});
+    const blockedFrame = element("iframe", {src: "https://external.test/blocked"});
+    Object.defineProperty(blockedFrame, "contentDocument", {get() { throw new Error("cross-origin frame"); }});
     const video = element("video", {poster: "/images/poster.jpg"}, {
       currentSrc: "https://media.test/movie.mp4",
       children: {"source": [element("source", {src: "/media/alternate.webm"})]}
@@ -70,12 +76,12 @@ for (const browserName of EXTENSIONS) {
     const track = element("track", {src: "/captions/en.vtt"}, {srclang: "en", label: "English"});
     const frame = element("iframe", {src: "/embedded"});
     const meta = element("meta", {property: "og:image", content: "/social/preview.png"});
-    const nodes = [lazyImage, download, archive, mediaLink, video, audio, track, frame, meta];
+    const nodes = [lazyImage, download, duplicateDownload, archive, mediaLink, video, audio, track, frame, blockedFrame, meta];
     const doc = {
       baseURI: "https://page.test/watch/index.html",
       querySelectorAll(selector) {
         if (selector.startsWith("a[href]")) return nodes;
-        if (selector === "iframe, frame") return [];
+        if (selector === "iframe, frame") return [frame, blockedFrame];
         return [];
       }
     };
@@ -100,9 +106,12 @@ for (const browserName of EXTENSIONS) {
       "https://page.test/audio/episode.ogg",
       "https://page.test/captions/en.vtt",
       "https://page.test/embedded",
+      "https://page.test/frame/image.webp",
       "https://page.test/social/preview.png",
       "https://media.test/network.mp4"
     ]) assert.ok(urls.includes(expected), "missing " + expected);
+    assert.equal(urls.filter(url => url === "https://page.test/files/manual.pdf").length, 1,
+      "duplicate DOM references are emitted once");
     const subtitle = found.find(item => item.hint === "subtitle");
     assert.equal(subtitle.language, "en");
     assert.equal(subtitle.label, "English");
