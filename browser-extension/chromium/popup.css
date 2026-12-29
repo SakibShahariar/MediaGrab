@@ -138,8 +138,8 @@ body.sidebar-page .topbar { gap: 0; }
 .selection-toolbar { display: grid; gap: 7px; padding: 9px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
 .selection-topline, .selection-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .selection-topline { justify-content: space-between; }
-.type-filter-label { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 10px; }
-#type-filter { max-width: 120px; min-height: 29px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-raised); color: var(--browser-popup-text, CanvasText); font: inherit; font-size: 10px; }
+.type-filter-label, .size-filter-label { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 10px; }
+#type-filter, #minimum-size-filter { max-width: 120px; min-height: 29px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-raised); color: var(--browser-popup-text, CanvasText); font: inherit; font-size: 10px; }
 #selection-summary { color: var(--muted); font-size: 10px; text-align: right; }
 .selection-actions button { min-height: 29px; padding: 5px 8px; font-size: 10px; }
 #bulk-download { margin-left: auto; }
