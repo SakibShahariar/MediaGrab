@@ -328,6 +328,11 @@ function resolutionLabel(height) {
   return Number.isFinite(height) && height > 0 ? String(Math.round(height)) + "p" : "";
 }
 
+function candidateHeight(item) {
+  return Number(item && item.height) ||
+    Number(String(item && item.label || "").match(/(?:^|\\D)(\\d{2,4})p(?:\\D|$)/i)?.[1]) || 0;
+}
+
 function safeFilenamePart(value) {
   return cleanPageTitle(value)
     .replace(/[<>:"/\\|?*\x00-\x1f\x7f]/g, " ")
@@ -944,7 +949,7 @@ function candidateDetailRows(url, item, pageUrl, titleText, outputFormat) {
     ["Page title", cleanPageTitle(item.sourceTitle || pageMeta.title) || "Untitled page"],
     ["Found on", item.sourcePage || pageUrl || "Current page"]
   ];
-  const height = Number(item.height) || Number(String(item.label || "").match(/(?:^|\D)(\d{2,4})p(?:\D|$)/i)?.[1]) || 0;
+  const height = candidateHeight(item);
   if (height > 0) rows.push(["Resolution", resolutionLabel(height)]);
   const duration = formatDuration(item.duration || 0);
   if (duration) rows.push(["Duration", duration]);
@@ -1188,7 +1193,7 @@ function addCandidate(url, item, tabId, pageUrl = "") {
   chip.className = "format-chip";
   chip.textContent = chipText;
   meta.append(chip);
-  const parsedHeight = Number(item.height) || Number(String(item.label || "").match(/(?:^|\\D)(\\d{2,4})p(?:\\D|$)/i)?.[1]) || null;
+  const parsedHeight = candidateHeight(item) || null;
   const qualityText = isVideoCandidate && item.kind !== "HLS playlist" && item.kind !== "DASH manifest"
     ? (parsedHeight ? resolutionLabel(parsedHeight) : (item.label || "")) : "";
   if (qualityText) {
