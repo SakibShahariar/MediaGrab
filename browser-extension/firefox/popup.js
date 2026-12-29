@@ -896,7 +896,7 @@ async function expandHlsManifest(url, sourceItem, depth = 0) {
     output.push({url: variant.url, kind: "Video file", priority: 2, observed: sourceItem.observed,
       filename: "", size, estimatedSize: details.estimated || (details.size === null && size !== null), duration,
       thumbnail: pageMeta.videoUrl && candidateDedupKey(pageMeta.videoUrl) === candidateDedupKey(url) ? pageMeta.thumbnail : "",
-      height: variant.height, format: "mp4", label: variant.height ? variant.height + "p" : "Video",
+      height: variant.height, bandwidth: variant.bandwidth, format: "mp4", label: variant.height ? variant.height + "p" : "Video",
       audioUrl: (renditions.find((track) => track.kind === "audio" && track.group === variant.audioGroup && track.isDefault) ||
         renditions.find((track) => track.kind === "audio" && track.group === variant.audioGroup) || {}).url || null});
   }
@@ -940,7 +940,7 @@ async function expandDashManifest(url, sourceItem) {
     const size = duration && bandwidth ? Math.round(duration * bandwidth / 8) : null;
     output.push({url: new URL(base, url).href, kind: isAudio ? "Audio file" : isText ? "Subtitle file" : "Video file",
       priority: isText ? 1 : isVideo ? 2 : 3, observed: sourceItem.observed, filename: "",
-      size, estimatedSize: size !== null, duration, height, language: adaptation?.getAttribute("lang") || "",
+      size, estimatedSize: size !== null, duration, height, bandwidth, language: adaptation?.getAttribute("lang") || "",
       format: isAudio ? "m4a" : isText ? "vtt" : "mp4",
       label: isVideo ? (height ? height + "p" : "Video") : (isAudio ? "Audio · " : "Subtitle · ") + (adaptation?.getAttribute("lang") || "Unknown language")});
   }
