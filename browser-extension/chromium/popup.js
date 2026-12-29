@@ -232,7 +232,7 @@ async function probeResourceSize(rawUrl, referer = "") {
       host.endsWith(".local") || host.endsWith(".internal") ||
       host.endsWith(".test") || host.endsWith(".invalid") ||
       host.endsWith(".example") || host.startsWith("[") ||
-      /^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(host)) return null;
+      /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) return null;
 
   let pageReferrer = "";
   try {
@@ -255,7 +255,7 @@ async function probeResourceSize(rawUrl, referer = "") {
   };
   const declaredLength = (response) => {
     const raw = response.headers && response.headers.get("content-length");
-    if (!raw || !/^\\d+$/.test(raw)) return null;
+    if (!raw || !/^\d+$/.test(raw)) return null;
     const value = Number(raw);
     return Number.isSafeInteger(value) && value > 0 ? value : null;
   };
@@ -270,7 +270,7 @@ async function probeResourceSize(rawUrl, referer = "") {
     try {
       if (response.status === 206) {
         const value = response.headers && response.headers.get("content-range");
-        const match = typeof value === "string" && value.match(/^bytes\\s+0-0\\/(\\d+)$/i);
+        const match = typeof value === "string" && value.match(/^bytes\s+0-0\/(\d+)$/i);
         if (match) {
           const size = Number(match[1]);
           if (Number.isSafeInteger(size) && size > 0) {
