@@ -189,10 +189,10 @@ def choose_browser_profile(browser: str, profiles: list[tuple[str, Path, bool]])
         name, path, _ = profiles[0]
         print(f"Found one {browser.title()} profile: {name} ({path})")
         return path
-    print(f"\\n{browser.title()} profiles found:")
+    print(f"\n{browser.title()} profiles found:")
     for number, (name, path, default) in enumerate(profiles, 1):
         suffix = " [suggested default]" if default else ""
-        print(f"  {number}. {name}{suffix}\\n     {path}")
+        print(f"  {number}. {name}{suffix}\n     {path}")
     defaults = [i for i, item in enumerate(profiles, 1) if item[2]]
     preferred = defaults[0] if len(defaults) == 1 else None
     while True:
@@ -367,8 +367,8 @@ def main(argv: list[str] | None = None) -> int:
                 selected_profiles[browser] = selected
             if not args.uninstall:
                 staged_directories = {browser: stage_extension(browser) for browser in browsers}
-        except (OSError, ValueError) as exc:
-            parser.error(str(exc))
+        except (OSError, ValueError, EOFError) as exc:
+            parser.error(str(exc) or "Profile selection was cancelled.")
     zen_profile = selected_profiles.get("zen")
     staged_zen_extension = staged_directories.get("zen")
     native_browser = "firefox" if args.browser == "zen" else args.browser
