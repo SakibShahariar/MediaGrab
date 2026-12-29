@@ -809,7 +809,7 @@ for (const browserName of EXTENSIONS) {
     assert.match(source, /async function expandHlsVariantTree\(/);
     assert.match(source, /state\.remaining <= 0 \|\| depth >= 4/);
     assert.match(source, /state\.hiddenChildren\.add\(variant\.url\)/);
-    assert.match(source, /hiddenHlsChildren\.add\(matchingChild\.url\)/);
+    assert.match(source, /for \(const childUrl of state\.hiddenChildren\) hiddenHlsChildren\.add\(childUrl\)/);
     assert.match(source, /audio_url: activeAudioUrl/);
     assert.match(source, /audio_url: item\.audioUrl/);
     assert.match(source, /removeObservedCandidate\(tabId, observedUrl\)/);
