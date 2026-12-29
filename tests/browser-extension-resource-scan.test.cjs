@@ -343,6 +343,32 @@ for (const browserName of EXTENSIONS) {
     assert.equal(unsafeRequests, 0, "local endpoints are never probed");
   });
 
+  test(browserName + ": ignores storage metadata refreshes but rescans when resource identities change", () => {
+    const code = functionSource(source, "candidateStorageChangeRequiresScan", "candidateCanMerge") +
+      "\nthis.candidateStorageChangeRequiresScan = candidateStorageChangeRequiresScan;";
+    const context = {};
+    vm.runInNewContext(code, context);
+    const original = [{tabId: 7, url: "https://cdn.example.com/movie.mp4", kind: "Video resource",
+      height: 1080, size: 1200, lastSeenAt: 100}];
+    const metadataOnly = [{...original[0], size: 2400, lastSeenAt: 200}];
+    assert.equal(context.candidateStorageChangeRequiresScan(
+      {oldValue: original, newValue: metadataOnly}, 7), false,
+    "size and activity timestamp updates must not restart the page scan");
+    assert.equal(context.candidateStorageChangeRequiresScan(
+      {oldValue: original, newValue: [...metadataOnly, {tabId: 7,
+        url: "https://cdn.example.com/extra.mp4", kind: "Video resource"}]}, 7), true,
+    "a newly observed resource must be added to the results");
+    assert.equal(context.candidateStorageChangeRequiresScan(
+      {oldValue: original, newValue: [{...original[0], kind: "Preview clip"}]}, 7), true,
+    "a meaningful resource classification change must refresh the result");
+    assert.equal(context.candidateStorageChangeRequiresScan(
+      {oldValue: original, newValue: []}, 7), true,
+    "removed resources must be reflected in the result list");
+    assert.equal(context.candidateStorageChangeRequiresScan(
+      {oldValue: original, newValue: [{...original[0], tabId: 8}]}, 7), true,
+    "tab-scoped resource removal must be detected");
+  });
+
   test(browserName + ": preserves richer resolution metadata when refreshed candidates merge", () => {
     const code = functionSource(source, "mergeCandidateMetadata", "scanActiveTab") +
       "\nthis.mergeCandidateMetadata = mergeCandidateMetadata;";
