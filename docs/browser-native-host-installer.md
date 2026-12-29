@@ -1,6 +1,6 @@
 # Browser Integration Installer
 
-Use the guided installer to register MediaGrab's native-messaging host and get the extension-loading instructions in one step. It does not silently modify browser profiles or bypass browser extension security.
+Use the guided installer to register MediaGrab's native-messaging host and prepare the extension in one step. Zen's supported profile is updated automatically; Firefox and Chromium-family browsers still require their normal extension-loading approval. The installer does not bypass browser security.
 
 ## Guided setup
 
