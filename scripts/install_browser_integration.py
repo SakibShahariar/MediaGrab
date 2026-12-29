@@ -359,8 +359,9 @@ def main(argv: list[str] | None = None) -> int:
                 profiles = discover_browser_profiles(browser)
                 if args.profile:
                     selected = args.profile.expanduser().resolve()
-                    if not any(path.resolve() == selected for _, path, _ in profiles):
-                        raise FileNotFoundError(f"Selected {browser} profile was not found in the discovered profile list: {selected}")
+                    valid_markers = ("extensions.json",) if browser in {"firefox", "zen"} else ("Preferences",)
+                    if not any(path.resolve() == selected for _, path, _ in profiles) and not any((selected / marker).is_file() for marker in valid_markers):
+                        raise FileNotFoundError(f"Selected {browser} profile is not valid: {selected}")
                 else:
                     selected = choose_browser_profile(browser, profiles)
                 selected_profiles[browser] = selected
