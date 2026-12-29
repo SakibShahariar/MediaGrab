@@ -151,3 +151,21 @@ body.sidebar-page .topbar { gap: 0; }
 .candidate-select-wrap { display: inline-flex; align-items: center; padding: 2px; }
 .candidate-select { width: 14px; height: 14px; margin: 0; accent-color: var(--accent); }
 .candidate .actions { align-items: center; }
+
+/* Keep the common scan action visible; tuck infrequent crawl limits away. */
+.crawl-controls { align-items: center; }
+#crawl-start { flex: 1 1 150px; }
+.crawl-options { position: relative; flex: 0 0 auto; }
+.crawl-options > summary {
+  display: flex; min-height: 32px; align-items: center; padding: 6px 9px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--surface-raised);
+  color: var(--browser-popup-text, CanvasText); cursor: pointer; font-size: 10px; font-weight: 650;
+  list-style-position: inside;
+}
+.crawl-option-fields {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px; min-width: 220px;
+  margin-top: 5px; padding: 9px; border: 1px solid var(--border); border-radius: 9px;
+  background: var(--browser-popup, Canvas);
+}
+.crawl-option-fields label { justify-content: space-between; }
+.crawl-option-fields select { min-width: 58px; }
