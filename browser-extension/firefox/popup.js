@@ -355,8 +355,12 @@ function scanTab(tabId) {
         } else if (tag === "track") {
           const language = element.srclang || element.track?.language || "";
           const label = element.label || "";
-          const item = {url: new URL(element.getAttribute("src"), document.baseURI).href, hint: "subtitle", language, label};
-          subtitleTracks.push(item);
+          try {
+            const url = new URL(element.getAttribute("src"), document.baseURI);
+            if (/^https?:$/.test(url.protocol) && !url.username && !url.password) {
+              subtitleTracks.push({url: url.href, hint: "subtitle", language, label});
+            }
+          } catch { /* Ignore malformed subtitle URLs without failing the page scan. */ }
         } else if (tag === "iframe" || tag === "frame") {
           add(element.getAttribute("src"), "document");
         } else if (tag === "embed") {

@@ -1,0 +1,121 @@
+const {test} = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const ROOT = path.resolve(__dirname, "..");
+const EXTENSIONS = ["firefox", "chromium"];
+
+function functionSource(source, name, nextName) {
+  const start = source.indexOf("function " + name + "(");
+  const end = source.indexOf("function " + nextName + "(", start);
+  assert.notEqual(start, -1, name + " exists");
+  assert.notEqual(end, -1, nextName + " exists");
+  return source.slice(start, end);
+}
+
+function element(tagName, attrs = {}, extra = {}) {
+  return {
+    tagName: tagName.toUpperCase(),
+    currentSrc: extra.currentSrc || "",
+    src: extra.src || "",
+    poster: extra.poster || "",
+    srclang: extra.srclang || "",
+    label: extra.label || "",
+    track: extra.track,
+    parentElement: extra.parentElement || null,
+    contentDocument: extra.contentDocument,
+    getAttribute(name) { return Object.prototype.hasOwnProperty.call(attrs, name) ? attrs[name] : null; },
+    hasAttribute(name) { return Object.prototype.hasOwnProperty.call(attrs, name); },
+    querySelectorAll(selector) { return extra.children && extra.children[selector] || []; }
+  };
+}
+
+for (const browserName of EXTENSIONS) {
+  const popupPath = path.join(ROOT, "browser-extension", browserName, "popup.js");
+  const source = fs.readFileSync(popupPath, "utf8");
+
+  test(browserName + ": classifies common webpage download types", () => {
+    const code = functionSource(source, "classify", "priorityFor") + "\nthis.classify = classify;";
+    const context = {URL};
+    vm.runInNewContext(code, context);
+    assert.equal(context.classify("https://cdn.test/photo.webp"), "Image file");
+    assert.equal(context.classify("https://cdn.test/manual.pdf"), "Document file");
+    assert.equal(context.classify("https://cdn.test/bundle.tar.gz"), "Archive file");
+    assert.equal(context.classify("https://cdn.test/font.woff2"), "Font file");
+    assert.equal(context.classify("https://cdn.test/no-extension", "download"), "Downloadable file");
+    assert.equal(context.classify("https://cdn.test/unrelated"), null);
+  });
+
+  test(browserName + ": scans live DOM resource sources and resolves relative URLs", async () => {
+    const lazyImage = element("img", {
+      "data-src": "/images/lazy.webp",
+      "data-srcset": "/images/small.webp 1x, /images/large.webp 2x",
+      style: "background-image: url('/images/background.webp')"
+    });
+    const download = element("a", {href: "/files/manual.pdf", download: ""});
+    const archive = element("area", {href: "https://cdn.test/archive.zip"});
+    const video = element("video", {poster: "/images/poster.jpg"}, {
+      currentSrc: "https://media.test/movie.mp4",
+      children: {"source": [element("source", {src: "/media/alternate.webm"})]}
+    });
+    const audio = element("audio", {src: "/audio/episode.ogg"});
+    const track = element("track", {src: "/captions/en.vtt"}, {srclang: "en", label: "English"});
+    const frame = element("iframe", {src: "/embedded"});
+    const meta = element("meta", {property: "og:image", content: "/social/preview.png"});
+    const nodes = [lazyImage, download, archive, video, audio, track, frame, meta];
+    const doc = {
+      baseURI: "https://page.test/watch/index.html",
+      querySelectorAll(selector) {
+        if (selector.startsWith("a[href]")) return nodes;
+        if (selector === "iframe, frame") return [];
+        return [];
+      }
+    };
+    const api = {scripting: {executeScript({func}) {
+      return Promise.resolve([{result: func()}]);
+    }}};
+    const context = {URL, api, document: doc,
+      performance: {getEntriesByType() { return [{name: "https://media.test/network.mp4"}]; }}};
+    vm.runInNewContext(functionSource(source, "scanTab", "getObservedCandidates") + "\nthis.scanTab = scanTab;", context);
+    const found = await context.scanTab(3);
+    const urls = found.map(item => item.url);
+    for (const expected of [
+      "https://page.test/images/lazy.webp",
+      "https://page.test/images/small.webp",
+      "https://page.test/images/large.webp",
+      "https://page.test/images/background.webp",
+      "https://page.test/files/manual.pdf",
+      "https://cdn.test/archive.zip",
+      "https://media.test/movie.mp4",
+      "https://page.test/media/alternate.webm",
+      "https://page.test/audio/episode.ogg",
+      "https://page.test/captions/en.vtt",
+      "https://page.test/embedded",
+      "https://page.test/social/preview.png",
+      "https://media.test/network.mp4"
+    ]) assert.ok(urls.includes(expected), "missing " + expected);
+    const subtitle = found.find(item => item.hint === "subtitle");
+    assert.equal(subtitle.language, "en");
+    assert.equal(subtitle.label, "English");
+  });
+
+  test(browserName + ": ignores malformed and credential-bearing subtitle URLs", async () => {
+    const bad = element("track", {src: "https://user:pass@cdn.test/en.vtt"});
+    const malformed = element("track", {src: "http://[invalid"});
+    const doc = {
+      baseURI: "https://page.test/",
+      querySelectorAll(selector) {
+        if (selector.startsWith("a[href]")) return [bad, malformed];
+        if (selector === "iframe, frame") return [];
+        return [];
+      }
+    };
+    const api = {scripting: {executeScript({func}) { return Promise.resolve([{result: func()}]); }}};
+    const context = {URL, api, document: doc, performance: {getEntriesByType() { return []; }}};
+    vm.runInNewContext(functionSource(source, "scanTab", "getObservedCandidates") + "\nthis.scanTab = scanTab;", context);
+    const found = await context.scanTab(4);
+    assert.equal(found.length, 0);
+  });
+}
