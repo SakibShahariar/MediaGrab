@@ -367,6 +367,16 @@ for (const browserName of EXTENSIONS) {
     assert.equal(richer.size, 9000, "a later estimate cannot replace an existing size");
   });
 
+  test(browserName + ": parses resolution labels as a fallback when dimensions are absent", () => {
+    const code = functionSource(source, "candidateHeight", "safeFilenamePart");
+    const context = {};
+    vm.runInNewContext(code + "\nthis.candidateHeight = candidateHeight;", context);
+    assert.equal(context.candidateHeight({label: "1080p"}), 1080);
+    assert.equal(context.candidateHeight({label: "Video · 720p"}), 720);
+    assert.equal(context.candidateHeight({height: 1440, label: "720p"}), 1440);
+    assert.equal(context.candidateHeight({label: "Video"}), 0);
+  });
+
   test(browserName + ": enriches duplicate scan and manifest candidates instead of discarding metadata", () => {
     assert.match(source, /Object\.assign\(existing, mergeCandidateMetadata\(existing, item\)\)/);
     assert.match(source, /expanded\.set\(key, expanded\.has\(key\) \? mergeCandidateMetadata/);
