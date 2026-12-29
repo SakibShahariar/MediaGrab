@@ -36,7 +36,8 @@ def test_popup_scan_is_user_triggered_and_redacts_secrets_in_display() -> None:
     assert "candidateCanMerge(existing, item)" in source
     assert "Probe every unresolved direct-video candidate" in source
     assert "genericVideoLabel" in source
-    assert '.slice(0, 3)' in source
+    assert 'Math.min(4, targets.length)' in source
+    assert '.slice(0, 3)' not in source
     assert '"metadataProbeAttemptedAt"' in source
     assert "element.currentSrc" in source
     assert 'a[href], area[href], img, video, audio, source' in source
@@ -474,8 +475,9 @@ def test_candidate_identity_is_stable_across_metadata_enrichment_and_keeps_varia
         identity = source.split("function candidateIdentityKey(item) {", 1)[1].split("\\n}", 1)[0]
         assert "item.height" not in identity
         assert "item.width" not in identity
-        assert "item.representationId" in identity
-        assert "item.bandwidth" in identity
+        assert "candidateDedupKey(item.url)" in identity
+        assert "item.height" not in identity
+        assert "item.bandwidth" not in identity
         assert "candidateVariantsCompatible(existing, item)" in source
         assert "candidateVariantsCompatible(cached, item)" in source
         assert "candidateIdentityKey({...item, url})" in source
@@ -489,3 +491,11 @@ def test_candidate_store_never_merges_ambiguous_variants_or_downgrades_resolutio
         assert "An observation without representation details must not be merged" in source
         assert "Missing variant metadata is ambiguous" in source
         assert "incomingWidth * incomingHeight > existingWidth * existingHeight" in source
+
+
+def test_probe_attempt_timestamp_is_refreshed_and_query_noise_is_not_identity() -> None:
+    for browser in ("chromium", "firefox"):
+        source = (EXT / browser / "popup.js").read_text(encoding="utf-8")
+        assert "incomingProbeAt > previousProbeAt" in source
+        assert '"video", "audio", "mime", "type"' not in source
+        assert "return candidateDedupKey(item.url);" in source
