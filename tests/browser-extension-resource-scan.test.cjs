@@ -62,6 +62,7 @@ for (const browserName of EXTENSIONS) {
       style: "background-image: url('/images/background.webp')"
     });
     const tinyTracker = element("img", {src: "/images/tracker.gif"}, {naturalWidth: 1, naturalHeight: 1});
+    const declaredPixel = element("img", {src: "/images/declared-pixel.png", width: "1", height: "1"});
     const pageIcon = element("link", {rel: "icon", href: "/favicon.ico"});
     const largeBackground = element("div", {style: "background-image: url('/images/hero.webp')"});
     const download = element("a", {href: "/files/manual.pdf", download: ""});
@@ -80,7 +81,7 @@ for (const browserName of EXTENSIONS) {
     const audio = element("audio", {src: "/audio/episode.ogg"});
     const track = element("track", {src: "/captions/en.vtt"}, {srclang: "en", label: "English"});
     const meta = element("meta", {property: "og:image", content: "/social/preview.png"});
-    const nodes = [lazyImage, tinyTracker, pageIcon, largeBackground, download, duplicateDownload, archive, mediaLink, video, audio, track, frame, blockedFrame, meta];
+    const nodes = [lazyImage, tinyTracker, declaredPixel, pageIcon, largeBackground, download, duplicateDownload, archive, mediaLink, video, audio, track, frame, blockedFrame, meta];
     const doc = {
       baseURI: "https://page.example.org/watch/index.html",
       querySelectorAll(selector) {
@@ -93,7 +94,11 @@ for (const browserName of EXTENSIONS) {
       return Promise.resolve([{result: func()}]);
     }}};
     const context = {URL, api, document: doc,
-      performance: {getEntriesByType() { return [{name: "https://media.test/network.mp4"}]; }}};
+      performance: {getEntriesByType() { return [
+        {name: "https://media.test/network.mp4"},
+        {name: "https://page.example.org/images/tracker.gif"},
+        {name: "https://page.example.org/images/pixel.gif"}
+      ]; }}};
     vm.runInNewContext(functionSource(source, "scanTab", "getObservedCandidates") + "\nthis.scanTab = scanTab;", context);
     const found = await context.scanTab(3);
     const urls = found.map(item => item.url);
@@ -111,11 +116,14 @@ for (const browserName of EXTENSIONS) {
       "https://page.example.org/captions/en.vtt",
       "https://page.example.org/embedded",
       "https://page.example.org/frame/image.webp",
-      "https://page.example.org/social/preview.png",
       "https://media.test/network.mp4"
     ]) assert.ok(urls.includes(expected), "missing " + expected);
     assert.ok(!urls.includes("https://page.example.org/images/small.webp"), "alternate responsive renditions are not duplicated");
-    assert.ok(!urls.includes("https://page.example.org/images/tracker.gif"), "1×1 tracking pixels are suppressed");
+    assert.ok(!urls.includes("https://page.example.org/images/tracker.gif"), "1×1 tracking pixels are suppressed from DOM and resource timing");
+    assert.ok(!urls.includes("https://page.example.org/images/declared-pixel.png"), "declared 1×1 images are suppressed before load");
+    assert.ok(!urls.includes("https://page.example.org/images/pixel.gif"), "known tracking pixel filenames are suppressed");
+    assert.ok(!urls.includes("https://page.example.org/images/poster.jpg"), "video posters remain thumbnails, not separate results");
+    assert.ok(!urls.includes("https://page.example.org/social/preview.png"), "social preview images are not downloadable candidates");
     assert.ok(!urls.includes("https://page.example.org/favicon.ico"), "site icons are not grabber results");
     assert.equal(urls.filter(url => url === "https://page.example.org/files/manual.pdf").length, 1,
       "duplicate DOM references are emitted once");
