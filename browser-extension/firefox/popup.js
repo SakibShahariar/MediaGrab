@@ -1801,7 +1801,6 @@ async function scanActiveTab() {
         item.label = item.label && item.label !== "Video" ? item.label : resolutionLabel(metadata.height);
       }
     }
-    }
     if (scanSequence !== activeScanSequence) return;
     for (const [, item] of sorted.slice(0, MAX_CANDIDATES)) {
       const retained = retainCandidateMetadata(candidateMetadataCache, tab.id, item);
