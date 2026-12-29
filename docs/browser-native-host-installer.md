@@ -20,7 +20,7 @@ python3 /usr/share/mediagrab/install_browser_integration.py --browser firefox
 
 The RPM ships the extension files under `/usr/share/mediagrab/browser-extension/`. Use `--browser brave` or another Chromium-family browser for Chromium extensions.
 
-Firefox's `about:debugging` temporary-add-on flow is temporary and must be repeated after Firefox restarts. A permanently installed Firefox add-on requires a signed distribution package; this script does not attempt to bypass Firefox's signing requirements. Chromium-family browsers require Developer mode and the Load unpacked action unless the extension is distributed through a supported store or managed deployment.
+If a browser was already running during native-host registration, restart it before loading the extension. Firefox's `about:debugging` temporary-add-on flow is temporary and must be repeated after Firefox restarts. A permanently installed Firefox add-on requires a signed distribution package; this script does not attempt to bypass Firefox's signing requirements. Chromium-family browsers require Developer mode and the Load unpacked action unless the extension is distributed through a supported store or managed deployment.
 
 To remove the native-host registration, pass `--uninstall` with the same browser selection:
 
