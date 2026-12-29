@@ -53,6 +53,12 @@ for (const browserName of EXTENSIONS) {
     assert.equal(context.classify("https://cdn.example.com/embed", "frame"), "Web page");
     assert.equal(context.classify("https://cdn.example.com/no-extension", "download"), "Downloadable file");
     assert.equal(context.classify("https://cdn.example.com/unrelated"), null);
+    const sizeFilterSource = functionSource(source, "candidatePassesSizeFilter", "applyCandidateFilter") + "\\nthis.candidatePassesSizeFilter = candidatePassesSizeFilter;";
+    const sizeContext = {};
+    vm.runInNewContext(sizeFilterSource, sizeContext);
+    assert.equal(sizeContext.candidatePassesSizeFilter({size: 50000}, 100000), false);
+    assert.equal(sizeContext.candidatePassesSizeFilter({size: 150000}, 100000), true);
+    assert.equal(sizeContext.candidatePassesSizeFilter({size: null}, 100000), true, "unknown sizes remain visible");
   });
 
   test(browserName + ": scans live DOM resource sources and resolves relative URLs", async () => {
