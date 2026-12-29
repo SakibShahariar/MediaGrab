@@ -1196,6 +1196,8 @@ function addCandidate(url, item, tabId, pageUrl = "") {
       if (!detailsPanel.hidden) updateDetailsPanel();
       applyCandidateFilter();
       updateSelectionSummary();
+      const group = node.closest(".resource-group");
+      if (group) sortCandidateGroup(group);
     });
   }
 

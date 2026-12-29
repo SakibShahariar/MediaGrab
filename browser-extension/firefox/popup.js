@@ -569,6 +569,9 @@ const clearSelectionButton = document.getElementById("clear-selection");
 const invertSelectionButton = document.getElementById("invert-selection");
 const bulkDownloadButton = document.getElementById("bulk-download");
 const selectionSummary = document.getElementById("selection-summary");
+const sortSelect = document.getElementById("sort-candidates");
+const hideAddedCheckbox = document.getElementById("hide-added");
+let candidateFoundSequence = 0;
 
 function candidateGroupForKind(kind) {
   if (/HLS|DASH|stream|manifest/i.test(kind)) return "Streams";
@@ -606,6 +609,29 @@ function candidatePassesSizeFilter(item, minimumBytes) {
   return !item || !Number.isSafeInteger(item.size) || item.size < 0 || item.size >= minimumBytes;
 }
 
+function sortCandidateGroup(group) {
+  const groupList = group.querySelector(".group-items");
+  if (!groupList) return;
+  const mode = sortSelect ? sortSelect.value : "found";
+  const nodes = [...groupList.children];
+  nodes.sort((a, b) => {
+    if (mode === "name") return (a.dataset.title || "").localeCompare(b.dataset.title || "", undefined, {numeric: true, sensitivity: "base"}) || Number(a.dataset.foundOrder) - Number(b.dataset.foundOrder);
+    if (mode === "size") {
+      const left = a._mediagrabItem && Number.isSafeInteger(a._mediagrabItem.size) ? a._mediagrabItem.size : null;
+      const right = b._mediagrabItem && Number.isSafeInteger(b._mediagrabItem.size) ? b._mediagrabItem.size : null;
+      if (left === null && right !== null) return 1;
+      if (right === null && left !== null) return -1;
+      if (left !== null && right !== null && left !== right) return right - left;
+    }
+    return Number(a.dataset.foundOrder) - Number(b.dataset.foundOrder);
+  });
+  for (const node of nodes) groupList.append(node);
+}
+
+function sortAllCandidateGroups() {
+  for (const group of candidateGroups.values()) sortCandidateGroup(group);
+}
+
 function applyCandidateFilter() {
   const query = filterInput.value.trim().toLowerCase();
   const category = typeFilter ? typeFilter.value : "all";
@@ -614,7 +640,8 @@ function applyCandidateFilter() {
     const matchesText = !query || node.dataset.search.includes(query);
     const matchesType = category === "all" || node.dataset.group === category;
     const matchesSize = candidatePassesSizeFilter(node._mediagrabItem, minimumBytes);
-    node.hidden = !matchesText || !matchesType || !matchesSize;
+    const matchesAdded = !(hideAddedCheckbox && hideAddedCheckbox.checked && node.dataset.added === "true");
+    node.hidden = !matchesText || !matchesType || !matchesSize || !matchesAdded;
   }
   for (const group of list.querySelectorAll(".resource-group")) {
     const visible = group.querySelectorAll(".candidate:not([hidden])").length;
@@ -658,6 +685,7 @@ async function addSelectedCandidates() {
         node.classList.remove("selected");
         const action = node.querySelector("button.download");
         if (action) { action.disabled = true; action.textContent = "Added"; }
+        node.dataset.added = "true";
       }
     } catch (error) {
       failed.push({url: item.url, error: error.message || "Unknown error"});
@@ -687,6 +715,8 @@ function selectVisibleCandidates(mode) {
 filterInput.addEventListener("input", applyCandidateFilter);
 typeFilter?.addEventListener("change", applyCandidateFilter);
 minimumSizeFilter?.addEventListener("change", applyCandidateFilter);
+sortSelect?.addEventListener("change", sortAllCandidateGroups);
+hideAddedCheckbox?.addEventListener("change", applyCandidateFilter);
 selectVisibleButton?.addEventListener("click", () => selectVisibleCandidates("select"));
 clearSelectionButton?.addEventListener("click", () => {
   selectedCandidates.clear();
@@ -1108,6 +1138,8 @@ function parseCrawlHtml(html, pageUrl) {
 function addCandidate(url, item, tabId, pageUrl = "") {
   const node = document.createElement("li");
   node.className = "candidate card";
+  node.dataset.foundOrder = String(candidateFoundSequence++);
+  node.dataset.added = "false";
   const parsed = new URL(url);
   const chipText = item.format ? item.format.toUpperCase() : formatChip(url, item.kind);
   const isManifest = item.kind === "HLS playlist" || item.kind === "DASH manifest";
@@ -1164,6 +1196,8 @@ function addCandidate(url, item, tabId, pageUrl = "") {
       if (!detailsPanel.hidden) updateDetailsPanel();
       applyCandidateFilter();
       updateSelectionSummary();
+      const group = node.closest(".resource-group");
+      if (group) sortCandidateGroup(group);
     });
   }
 
@@ -1186,6 +1220,8 @@ function addCandidate(url, item, tabId, pageUrl = "") {
           console.error("MediaGrab candidate cleanup failed:", error.message);
         });
         button.textContent = doneLabel;
+      node.dataset.added = "true";
+      applyCandidateFilter();
       } catch (error) {
         button.disabled = false;
         button.textContent = "Retry";
@@ -1316,6 +1352,7 @@ function addCandidate(url, item, tabId, pageUrl = "") {
     list.append(group);
   }
   group.querySelector(".group-items").append(node);
+  sortCandidateGroup(group);
   renderedCandidateUrls.add(url);
   applyCandidateFilter();
 }
