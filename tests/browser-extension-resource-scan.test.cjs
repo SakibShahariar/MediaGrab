@@ -59,6 +59,9 @@ for (const browserName of EXTENSIONS) {
       "data-srcset": "/images/small.webp 1x, /images/large.webp 2x",
       style: "background-image: url('/images/background.webp')"
     });
+    const tinyTracker = element("img", {src: "/images/tracker.gif"}, {naturalWidth: 1, naturalHeight: 1});
+    const pageIcon = element("link", {rel: "icon", href: "/favicon.ico"});
+    const largeBackground = element("div", {style: "background-image: url('/images/hero.webp')"});
     const download = element("a", {href: "/files/manual.pdf", download: ""});
     const archive = element("area", {href: "https://cdn.example.com/archive.zip"});
     const mediaLink = element("a", {href: "https://cdn.example.com/direct.mp4"});
@@ -75,7 +78,7 @@ for (const browserName of EXTENSIONS) {
     const audio = element("audio", {src: "/audio/episode.ogg"});
     const track = element("track", {src: "/captions/en.vtt"}, {srclang: "en", label: "English"});
     const meta = element("meta", {property: "og:image", content: "/social/preview.png"});
-    const nodes = [lazyImage, download, duplicateDownload, archive, mediaLink, video, audio, track, frame, blockedFrame, meta];
+    const nodes = [lazyImage, tinyTracker, pageIcon, largeBackground, download, duplicateDownload, archive, mediaLink, video, audio, track, frame, blockedFrame, meta];
     const doc = {
       baseURI: "https://page.example.org/watch/index.html",
       querySelectorAll(selector) {
@@ -97,6 +100,7 @@ for (const browserName of EXTENSIONS) {
       "https://page.example.org/images/small.webp",
       "https://page.example.org/images/large.webp",
       "https://page.example.org/images/background.webp",
+      "https://page.example.org/images/hero.webp",
       "https://page.example.org/files/manual.pdf",
       "https://cdn.example.com/archive.zip",
       "https://cdn.example.com/direct.mp4",
@@ -109,6 +113,8 @@ for (const browserName of EXTENSIONS) {
       "https://page.example.org/social/preview.png",
       "https://media.test/network.mp4"
     ]) assert.ok(urls.includes(expected), "missing " + expected);
+    assert.ok(!urls.includes("https://page.example.org/images/tracker.gif"), "1×1 tracking pixels are suppressed");
+    assert.ok(!urls.includes("https://page.example.org/favicon.ico"), "site icons are not grabber results");
     assert.equal(urls.filter(url => url === "https://page.example.org/files/manual.pdf").length, 1,
       "duplicate DOM references are emitted once");
     const subtitle = found.find(item => item.hint === "subtitle");
