@@ -179,22 +179,53 @@ def test_zen_profile_discovery_uses_install_default_path(tmp_path) -> None:
     assert installer.discover_zen_profile(root) == profile.resolve()
 
 
-def test_zen_setup_refuses_to_edit_a_running_profile(monkeypatch, tmp_path) -> None:
+def test_running_browser_prompt_retries_until_closed(monkeypatch, capsys) -> None:
+    states = iter([True, True, False])
+    answers = iter(["r", "r"])
+    monkeypatch.setattr(installer, "browser_is_running", lambda browser: next(states))
+    monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
+
+    assert installer.wait_for_browser_to_close("firefox") is True
+    output = capsys.readouterr().out
+    assert "Firefox is still running" in output
+    assert "Close the browser completely" in output
+    assert "[R] Retry" in output
+
+
+def test_running_browser_prompt_can_be_cancelled_without_changes(monkeypatch, capsys) -> None:
+    monkeypatch.setattr(installer, "browser_is_running", lambda browser: True)
+    monkeypatch.setattr("builtins.input", lambda prompt: "c")
+
+    assert installer.wait_for_browser_to_close("brave") is False
+    output = capsys.readouterr().out
+    assert "Brave is still running" in output
+    assert "Setup cancelled" in output
+
+
+def test_running_browser_prompt_handles_eof_as_cancel(monkeypatch, capsys) -> None:
+    monkeypatch.setattr(installer, "browser_is_running", lambda browser: True)
+    monkeypatch.setattr(
+        "builtins.input",
+        lambda prompt: (_ for _ in ()).throw(EOFError()),
+    )
+
+    assert installer.wait_for_browser_to_close("zen") is False
+    assert "Setup cancelled" in capsys.readouterr().out
+
+
+def test_zen_setup_does_not_mutate_a_running_profile(monkeypatch, tmp_path) -> None:
     profile = tmp_path / "zen-profile"
     profile.mkdir()
     (profile / "extensions.json").write_text('{"addons":[]}')
-    monkeypatch.setattr(installer, "zen_is_running", lambda: True)
+    monkeypatch.setattr(installer, "browser_is_running", lambda browser: True)
+    monkeypatch.setattr("builtins.input", lambda prompt: "c")
     calls = []
     monkeypatch.setattr(
         installer, "install_native_host_main",
         lambda args: calls.append(args) or 0,
     )
-    try:
-        installer.main(["--browser", "zen", "--profile", str(profile)])
-    except SystemExit as exc:
-        assert exc.code == 2
-    else:
-        raise AssertionError("running Zen must block profile mutation")
+
+    assert installer.main(["--browser", "zen", "--profile", str(profile)]) == 1
     assert calls == []
 
 
