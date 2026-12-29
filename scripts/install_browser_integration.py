@@ -71,6 +71,17 @@ def discover_zen_profile(zen_root: Path, explicit: Path | None = None) -> Path:
     parser = configparser.ConfigParser()
     if profiles_file.is_file():
         parser.read(profiles_file, encoding="utf-8")
+        for section in parser.sections():
+            if section.lower().startswith("install"):
+                default_path = parser[section].get("Default")
+                if default_path:
+                    candidate = Path(default_path)
+                    if not candidate.is_absolute():
+                        candidate = zen_root / candidate
+                    candidate = candidate.expanduser().resolve()
+                    if (candidate / "extensions.json").is_file():
+                        return candidate
+
         profiles: list[tuple[Path, bool]] = []
         for section in parser.sections():
             if not section.lower().startswith("profile"):
@@ -96,10 +107,12 @@ def discover_zen_profile(zen_root: Path, explicit: Path | None = None) -> Path:
                 f"Available profiles: {choices}"
             )
 
-    candidates = sorted(
-        path for path in zen_root.iterdir()
-        if path.is_dir() and (path / "extensions.json").is_file()
-    ) if zen_root.is_dir() else []
+    candidates = sorted({
+        metadata.parent
+        for pattern in ("*/extensions.json", "Profiles/*/extensions.json")
+        for metadata in zen_root.glob(pattern)
+        if metadata.is_file()
+    }) if zen_root.is_dir() else []
     if len(candidates) == 1:
         return candidates[0]
     if len(candidates) > 1:
@@ -262,7 +275,7 @@ def main(argv: list[str] | None = None) -> int:
     staged_zen_extension = None
     staged_directories: dict[str, Path] = {}
     if args.browser == "zen":
-        if not args.uninstall and zen_is_running():
+        if zen_is_running():
             parser.error("Close Zen completely before installing or removing the MediaGrab extension.")
         try:
             zen_profile = discover_zen_profile(zen_root, args.profile)
