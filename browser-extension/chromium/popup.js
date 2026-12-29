@@ -678,6 +678,11 @@ async function addSelectedCandidates() {
       });
       if (!response || response.ok !== true) throw new Error((response && response.error) || "Rejected");
       added++;
+      if (item.observed && currentTabForCrawl && typeof currentTabForCrawl.id === "number") {
+        removeObservedCandidate(currentTabForCrawl.id, item.url).catch((error) => {
+          console.error("MediaGrab candidate cleanup failed:", error.message);
+        });
+      }
       selectedCandidates.delete(item.url);
       const node = [...list.querySelectorAll(".candidate")].find(entry => entry.dataset.url === item.url);
       if (node) {
