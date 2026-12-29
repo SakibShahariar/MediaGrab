@@ -827,6 +827,11 @@ async function fetchCrawlPage(pageUrl, outerSignal) {
       if (new TextEncoder().encode(html).byteLength > 2 * 1024 * 1024) return null;
     }
     return parseCrawlHtml(html, finalUrl.href);
+  } catch (error) {
+    // A per-page timeout should skip that page; only an explicit user abort
+    // should cancel the entire crawl.
+    if (controller.signal.aborted && !(outerSignal && outerSignal.aborted)) return null;
+    throw error;
   } finally {
     clearTimeout(timeoutId);
     if (outerSignal) outerSignal.removeEventListener("abort", abort);
