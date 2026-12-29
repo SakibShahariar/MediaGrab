@@ -151,7 +151,9 @@ def test_popup_filters_detected_candidates_without_reloading_scan() -> None:
         assert 'id="candidate-filter"' in html
         assert 'filterInput.addEventListener("input", applyCandidateFilter)' in source
         assert 'node.dataset.search' in source
-        assert 'node.hidden = Boolean(query)' in source
+        assert 'node.hidden = !matchesText || !matchesType' in source
+        assert 'group.hidden = visible === 0' in source
+        assert 'count.textContent = String(visible)' in source
 
 
 def test_popup_shows_rich_candidate_cards_and_queue_status() -> None:
