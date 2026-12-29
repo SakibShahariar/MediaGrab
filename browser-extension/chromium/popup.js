@@ -769,12 +769,18 @@ bulkDownloadButton?.addEventListener("click", () => addSelectedCandidates());
 
 function candidateDedupKey(url) {
   const parsed = new URL(url);
+  // Most media hosts append request/session/analytics parameters that change
+  // on every observation. Retain only parameters that actually distinguish a
+  // downloadable quality/representation; treating every unknown query value
+  // as identity was allowing the same file to appear several times.
+  const variantParameters = new Set([
+    "quality", "resolution", "height", "width", "bitrate", "bandwidth",
+    "itag", "format", "representation", "representation_id", "variant",
+    "video", "audio", "mime", "type"
+  ]);
   for (const key of [...parsed.searchParams.keys()]) {
-    if (/^(?:token|access[_-]?token|access[_-]?key|sig|sign(?:ature)?|hmac|hash|expires?(?:[_-]?at)?|exp|auth(?:[_-]?(?:key|token|signature))?|authorization|policy|key-pair-id|hdnea|hdnts|jwt|nonce|session[_-]?id|sid)$/i.test(key) ||
-        /^x-amz-/i.test(key) || /^x-goog-/i.test(key)) parsed.searchParams.delete(key);
+    if (!variantParameters.has(key.toLowerCase())) parsed.searchParams.delete(key);
   }
-  // Query parameter order does not change the resource. Keep meaningful
-  // parameters (quality, itag, representation, etc.) but canonicalize order.
   parsed.searchParams.sort();
   parsed.hash = "";
   return parsed.href;
@@ -1201,6 +1207,10 @@ function parseCrawlHtml(html, pageUrl) {
 }
 
 function addCandidate(url, item, tabId, pageUrl = "") {
+  const resourceKey = candidateDedupKey(url);
+  // Final rendering boundary: no scan, crawl, or manifest caller may create a
+  // second visible row for an already-rendered canonical resource.
+  if (renderedCandidateUrls.has(resourceKey)) return;
   const node = document.createElement("li");
   node.className = "candidate card";
   node.dataset.foundOrder = String(candidateFoundSequence++);
@@ -1428,7 +1438,7 @@ function addCandidate(url, item, tabId, pageUrl = "") {
   }
   group.querySelector(".group-items").append(node);
   sortCandidateGroup(group);
-  renderedCandidateUrls.add(candidateDedupKey(url));
+  renderedCandidateUrls.add(resourceKey);
   applyCandidateFilter();
 }
 
