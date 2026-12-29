@@ -64,13 +64,25 @@ The source install requires Python 3.11 or newer, GTK 4, libadwaita, and PyGObje
 
 ### Set up browser integration
 
-Installing the desktop app does not automatically install a browser extension. Install the extension and register its native-messaging host separately:
+The browser extensions are not silently installed into browser profiles. Use the guided installer to register the native messaging host and print the exact extension-loading steps.
 
-- **Firefox:** load `browser-extension/firefox` from `about:debugging#/runtime/this-firefox` as a temporary add-on, then register the host. For a source install, run `python scripts/install_native_host.py --browser firefox`. For the Fedora RPM, run `python3 /usr/share/mediagrab/install_native_host.py --browser firefox`.
-- **Chromium, Chrome, Brave, Vivaldi, or Edge:** load `browser-extension/chromium` as an unpacked extension, copy its ID, then register the host with `--browser brave` (or the browser you use) and `--extension-id YOUR_EXTENSION_ID`. The committed extension ID is `mblmpbogjdhlipmpfhiihmoobomfedpe`.
+For a source install, from the repository root:
 
-Restart the browser after registering the host. The extension's all-sites permission is needed for its automatic response observation; detection does not start downloads without your action. See the [browser installation guide](docs/browser-native-host-installer.md) for exact commands, browser-specific paths, Zen setup, and removal instructions.
+```sh
+python scripts/install_browser_integration.py --browser both
+```
 
+Choose a single browser when preferred: `--browser firefox`, `--browser chromium`, `--browser chrome`, `--browser brave`, `--browser vivaldi`, or `--browser edge`. The installer registers the native host and tells you how to load the matching extension. Firefox's temporary add-on flow must be repeated after browser restarts; permanent Firefox distribution requires a signed extension package.
+
+For the Fedora RPM, use the same guided installer installed with the package:
+
+```sh
+python3 /usr/share/mediagrab/install_browser_integration.py --browser firefox
+```
+
+Use `--browser brave` (or another Chromium-family browser) for Chromium-based browsers. The RPM includes the extension files under `/usr/share/mediagrab/browser-extension/`. Restart the browser after setup. Use `--uninstall` with the same browser selection to remove native-host registrations; this does not remove the extension from the browser.
+
+The extension's all-sites permission is needed for its automatic response observation; detection does not start downloads without your action. See the [browser installation guide](docs/browser-native-host-installer.md) for custom IDs, Zen setup, and removal details.
 ## Quick use
 
 Once MediaGrab is installed, the command-line client can send work to the running desktop application:
