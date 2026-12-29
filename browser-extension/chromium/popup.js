@@ -480,9 +480,15 @@ function scanTab(tabId) {
           }
         } else if (tag === "video" || tag === "audio") {
           const hint = tag;
-          add(element.currentSrc || element.getAttribute("src"), hint);
+          const mediaMetadata = tag === "video" ? {
+            width: Number(element.videoWidth) || null,
+            height: Number(element.videoHeight) || null,
+            duration: Number.isFinite(element.duration) ? element.duration : null
+          } : {};
+          add(element.currentSrc || element.getAttribute("src"), hint, mediaMetadata);
+          // Child source URLs inherit the dimensions of their owning video element.
           // Video posters are presentation thumbnails, not separate downloadable results.
-          for (const child of element.querySelectorAll("source")) add(child.getAttribute("src"), hint);
+          for (const child of element.querySelectorAll("source")) add(child.getAttribute("src"), hint, mediaMetadata);
         } else if (tag === "source") {
           const type = (element.getAttribute("type") || "").toLowerCase();
           const parent = element.parentElement?.tagName.toLowerCase() || "";
@@ -1501,7 +1507,9 @@ async function scanActiveTab() {
         size: Number.isSafeInteger(item.size) ? item.size : null,
         language: typeof item.language === "string" ? item.language : null,
         label: typeof item.label === "string" ? item.label : "",
-        duration: Number.isFinite(item.duration) ? item.duration : null});
+        duration: Number.isFinite(item.duration) ? item.duration : null,
+        width: Number.isFinite(item.width) && item.width > 0 ? item.width : null,
+        height: Number.isFinite(item.height) && item.height > 0 ? item.height : null});
     }
     for (const item of resources) {
       if (!item || typeof item.url !== "string") continue;
