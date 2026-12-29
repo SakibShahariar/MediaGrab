@@ -35,6 +35,7 @@ def test_popup_scan_is_user_triggered_and_redacts_secrets_in_display() -> None:
     assert "upsertCandidate(expanded, row)" in source
     assert "candidateCanMerge(existing, item)" in source
     assert "Probe every unresolved direct-video candidate" in source
+    assert "genericVideoLabel" in source
     assert "for (let offset = 0; offset < unresolvedVideos.length; offset += 10)" in source
     assert "element.currentSrc" in source
     assert 'a[href], area[href], img, video, audio, source' in source
