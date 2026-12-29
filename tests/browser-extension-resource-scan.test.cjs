@@ -684,7 +684,7 @@ for (const browserName of EXTENSIONS) {
     assert.match(source, /upsertCandidate\(found, candidate\)/);
     assert.match(source, /upsertCandidate\(expanded, row\)/);
     assert.match(source, /candidateCanMerge\(existing, item\)/);
-    assert.match(source, /Probe every unresolved direct-video candidate/);
+    assert.match(source, /Limit each scan to ten unresolved direct videos/);
     assert.match(source, /\/Video\/\.test\(String\(item\.kind \|\| ""\)\) \|\| item\.kind === "Preview clip"/,
       "all browser-observed video resource kinds, including Video resource, must be probed");
     assert.match(source, /offset < unresolvedVideos\.length; offset \+= 10/);
