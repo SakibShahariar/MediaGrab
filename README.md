@@ -65,7 +65,7 @@ For the Fedora RPM, run:
 python3 /usr/share/mediagrab/install_browser_integration.py --browser both
 ```
 
-The installer registers the native connection and copies extension files to a stable location under `~/.local/share/mediagrab/`. Close Zen first; the installer then installs it into the detected default profile automatically. Firefox and Chromium-family browsers still require a one-time manual load/approval because their extension security policies do not permit this installer to silently load an unpacked extension.
+The installer finds your browser profiles and lets you choose where to set up the extension. It marks the likely default profile as a suggestion, shows the exact profile path, and supports `--profile /path/to/profile` when configuring one browser. Native messaging is registered once per browser; Firefox and Chromium-family browsers still require their normal extension-loading approval.
 
 See the [browser setup guide](docs/browser-native-host-installer.md) for browser-specific steps and removal instructions.
 
