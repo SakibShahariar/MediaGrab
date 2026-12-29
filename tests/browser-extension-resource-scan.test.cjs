@@ -223,13 +223,23 @@ for (const browserName of EXTENSIONS) {
     vm.runInNewContext(source.slice(identityStart, identityEnd) + "\n" + source.slice(start, end) + "\nthis.crawlPages = crawlPages;", context);
     const result = await context.crawlPages("https://site.example.org/", 1, 3, async url => ({
       resources: url.endsWith("/a")
-        ? [{url:"https://cdn.example.org/movie.mp4?token=old",hint:"video"}]
-        : [{url:"https://cdn.example.org/movie.mp4?token=new",hint:"video"},
+        ? [{url:"https://cdn.example.org/movie.mp4?token=old&source=player",hint:"video"},
+           {url:"https://cdn.example.org/movie.mp4?expires=123&session_id=one&cache=1",hint:"video"}]
+        : [{url:"https://cdn.example.org/movie.mp4?token=new&source=embed",hint:"video"},
+           {url:"https://cdn.example.org/movie.mp4?signature=rotated&tracking=abc",hint:"video"},
            {url:"https://cdn.example.org/movie.mp4?quality=720&token=next",hint:"video"}],
       pages: url.endsWith("/") ? ["/a", "/b"] : []
     }));
-    assert.equal(result.candidates.length, 2, "rotating signed URLs for one media file must produce one row");
-    assert.ok(result.candidates.some(item => /quality=720/.test(item.url)), "a distinct quality URL remains visible");
+    assert.equal(result.candidates.length, 2,
+      "four URL observations with changing request/session parameters must collapse to one resource");
+    assert.ok(result.candidates.some(item => /quality=720/.test(item.url)),
+      "a distinct quality URL remains visible");
+  });
+
+
+  test(browserName + ": applies canonical duplicate protection at the final render boundary", () => {
+    assert.match(source, /function addCandidate\\(url, item, tabId, pageUrl = ""\\) \\{\\s*const resourceKey = candidateDedupKey\\(url\\);\\s*if \\(renderedCandidateUrls\\.has\\(resourceKey\\)\\) return;/);
+    assert.match(source, /renderedCandidateUrls\\.add\\(resourceKey\\)/);
   });
 
   test(browserName + ": handles failed pages and stops promptly on cancellation", async () => {
