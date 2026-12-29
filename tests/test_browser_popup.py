@@ -418,7 +418,10 @@ def test_recheck_ignores_stale_scan_results_and_finalizers() -> None:
         source = (EXT / browser / "popup.js").read_text(encoding="utf-8")
         scan = source.split("async function scanActiveTab() {", 1)[1].split("\n}\n", 1)[0]
         assert "const scanSequence = ++activeScanSequence;" in scan
-        assert scan.count("if (scanSequence !== activeScanSequence) return;") == 2
+        assert scan.count("if (scanSequence !== activeScanSequence) return;") >= 5
+        assert "await expandHlsManifest(url, item) : await expandDashManifest(url, item);" in scan
+        assert "await probeVideoMetadata(tab.id, batch.map((item) => item.url));" in scan
+        assert scan.index("await probeVideoMetadata(tab.id, batch.map((item) => item.url));") < scan.rindex("if (scanSequence !== activeScanSequence) return;")
         assert scan.index("if (scanSequence !== activeScanSequence) return;") < scan.index("currentTabForCrawl = tab;")
         assert "if (scanSequence !== activeScanSequence) return;" in scan
         assert "if (scanSequence === activeScanSequence) {" in scan
