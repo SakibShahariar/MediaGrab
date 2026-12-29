@@ -860,7 +860,8 @@ function parseCrawlHtml(html, pageUrl) {
       const host = url.hostname.toLowerCase();
       if (!/^https?:$/.test(url.protocol) || url.username || url.password ||
           host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
-          host.endsWith(".lan") || host.endsWith(".internal") || host.startsWith("[") ||
+          host.endsWith(".lan") || host.endsWith(".internal") || host.endsWith(".test") ||
+          host.endsWith(".invalid") || host.endsWith(".example") || host.startsWith("[") ||
           /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) || seenResources.has(url.href)) return;
       seenResources.add(url.href);
       resources.push({url: url.href, hint});
@@ -1138,6 +1139,7 @@ if (api.storage && api.storage.onChanged) {
 }
 
 async function scanActiveTab() {
+  if (crawlController) crawlController.abort();
   if (recheckButton) { recheckButton.disabled = true; recheckButton.textContent = "Checking…"; }
   list.replaceChildren();
   renderedCandidateUrls.clear();
