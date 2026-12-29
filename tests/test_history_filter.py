@@ -168,3 +168,14 @@ def test_history_window_persists_every_selectable_status() -> None:
     selectable = '("All statuses", "Completed", "Failed", "Cancelled", "Paused", "Interrupted")'
     assert source.count(selectable) >= 2
     assert '"status": status_options[status_filter.get_selected()]' in source
+
+
+def test_history_window_offers_compact_sorting_modes() -> None:
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert 'title="Sort by"' in source
+    assert '("Newest first", "Oldest first", "Name A–Z", "Largest first")' in source
+    assert 'sort_filter.connect("notify::selected", apply_sort)' in source
+    assert 'list_box.remove(row)' in source and 'list_box.append(row)' in source
+    assert 'history_timestamp(pair[1])' in source

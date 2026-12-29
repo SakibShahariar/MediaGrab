@@ -1550,6 +1550,14 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         domain_filter.set_input_purpose(Gtk.InputPurpose.FREE_FORM)
         domain_filter.set_text(preferences["domain"])
         filters.add(domain_filter)
+
+        sort_choices = ("Newest first", "Oldest first", "Name A–Z", "Largest first")
+        sort_filter = Adw.ComboRow(
+            title="Sort by", model=Gtk.StringList.new(list(sort_choices))
+        )
+        set_accessible_label(sort_filter, "Sort download history")
+        sort_filter.set_subtitle("Change the order of history items")
+        filters.add(sort_filter)
         content.append(filters)
 
         list_box = Gtk.ListBox()
@@ -1633,6 +1641,35 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     category=category_value,
                 ))
 
+        def apply_sort(*_args: object) -> None:
+            selected = sort_filter.get_selected()
+            ordered = list(rows)
+            if selected == 1:
+                ordered.sort(key=lambda pair: history_timestamp(pair[1]))
+            elif selected == 2:
+                ordered.sort(key=lambda pair: str(pair[1].get("filename", "")).casefold())
+            elif selected == 3:
+                ordered.sort(key=lambda pair: (
+                    pair[1].get("size") is None,
+                    -int(pair[1]["size"]) if isinstance(pair[1].get("size"), int) else 0,
+                    str(pair[1].get("filename", "")).casefold(),
+                ))
+            else:
+                ordered.sort(key=lambda pair: history_timestamp(pair[1]), reverse=True)
+            # Reorder the existing rows; do not recreate widgets or lose their
+            # contextual actions and filter visibility.
+            for row, _item in ordered:
+                list_box.remove(row)
+                list_box.append(row)
+            apply_filter()
+
+        def history_timestamp(item: dict[str, object]) -> float:
+            try:
+                value = str(item.get("timestamp", "")).replace("Z", "+00:00")
+                return datetime.fromisoformat(value).timestamp()
+            except (ValueError, TypeError, OverflowError, OSError):
+                return 0.0
+
         def confirm_clear(_button: Gtk.Button) -> None:
             confirmation = Adw.AlertDialog(
                 heading="Clear download history?",
@@ -1665,6 +1702,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         size_filter.connect("notify::selected", apply_filter)
         category_filter.connect("notify::selected", apply_filter)
         domain_filter.connect("changed", apply_filter)
+        sort_filter.connect("notify::selected", apply_sort)
         clear_button.connect("clicked", confirm_clear)
 
         def save_filter_preferences(_window: Adw.Window) -> bool:
