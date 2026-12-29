@@ -49,6 +49,14 @@ install -Dpm 0644 data/io.github.SakibShahariar.MediaGrab.metainfo.xml \
     %{buildroot}%{_datadir}/metainfo/io.github.SakibShahariar.MediaGrab.metainfo.xml
 install -Dpm 0644 scripts/install_native_host.py \
     %{buildroot}%{_datadir}/mediagrab/install_native_host.py
+%{_datadir}/mediagrab/install_browser_integration.py
+%{_datadir}/mediagrab/browser-extension/firefox/
+%{_datadir}/mediagrab/browser-extension/chromium/
+install -Dpm 0755 scripts/install_browser_integration.py \
+    %{buildroot}%{_datadir}/mediagrab/install_browser_integration.py
+install -d -m 0755 %{buildroot}%{_datadir}/mediagrab/browser-extension
+cp -a browser-extension/firefox browser-extension/chromium \
+    %{buildroot}%{_datadir}/mediagrab/browser-extension/
 
 %check
 desktop-file-validate data/io.github.SakibShahariar.MediaGrab.desktop
