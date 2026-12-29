@@ -1621,7 +1621,7 @@ function mergeCandidateMetadata(existing, incoming) {
   }
   for (const key of ["height", "width", "duration", "thumbnail", "label", "language",
     "format", "filename", "sizeSource", "audioUrl", "sourcePage", "sourceTitle",
-    "bandwidth", "mimeType", "representationId"]) {
+    "bandwidth", "mimeType", "representationId", "metadataProbeAttemptedAt"]) {
     const value = incoming && incoming[key];
     const missing = merged[key] === undefined || merged[key] === null || merged[key] === "" || merged[key] === 0;
     // A generic video label is not useful metadata. Allow a later scan or
@@ -1784,7 +1784,7 @@ async function scanActiveTab() {
         !candidateHeight(item) && item.url &&
         probeNow - Number(item.metadataProbeAttemptedAt || 0) >= 5 * 60 * 1000 &&
         !/\.(?:m3u8|mpd)(?:$|[?#])/i.test(item.url))
-      .slice(0, 10);
+      .slice(0, 3);
     if (unresolvedVideos.length) {
       for (const item of unresolvedVideos) item.metadataProbeAttemptedAt = probeNow;
       const batch = unresolvedVideos;
