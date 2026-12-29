@@ -425,6 +425,14 @@ for (const browserName of EXTENSIONS) {
     assert.equal(candidates.size, 1, "signed URL refresh and missing metadata must merge");
     assert.equal([...candidates.values()][0].height, 1080);
     context.upsertCandidate(candidates, {
+      url:"https://cdn.example.com/movie.mp4?token=other", kind:"Video element source",
+      height:null, width:null, label:"Video"
+    });
+    assert.equal(candidates.size, 1,
+      "the same video URL discovered under a different video kind must not create a duplicate");
+    assert.equal([...candidates.values()][0].height, 1080,
+      "the duplicate discovery must inherit the known resolution");
+    context.upsertCandidate(candidates, {
       url:"https://cdn.example.com/movie.mp4?token=third", kind:"Video file",
       height:720, width:1280, bandwidth:2500000, label:"720p"
     });
