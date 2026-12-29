@@ -179,3 +179,13 @@ def test_history_window_offers_compact_sorting_modes() -> None:
     assert 'sort_filter.connect("notify::selected", apply_sort)' in source
     assert 'list_box.remove(row)' in source and 'list_box.append(row)' in source
     assert 'history_timestamp(pair[1])' in source
+
+
+def test_completed_history_rows_offer_open_and_reveal_actions() -> None:
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert 'folder_button = Gtk.Button.new_from_icon_name("folder-open-symbolic")' in source
+    assert 'set_accessible_label(folder_button, "Show downloaded file in folder")' in source
+    assert 'self._open_history_folder(path)' in source
+    assert 'Gio.File.new_for_path(str(path.parent)).get_uri()' in source

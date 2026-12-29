@@ -1609,6 +1609,16 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                         open_button.add_css_class("flat")
                         open_button.connect("clicked", lambda _button, path=target: self._open_history_file(path))
                         row.add_suffix(open_button)
+
+                        folder_button = Gtk.Button.new_from_icon_name("folder-open-symbolic")
+                        folder_button.set_tooltip_text("Show downloaded file in folder")
+                        set_accessible_label(folder_button, "Show downloaded file in folder")
+                        folder_button.add_css_class("flat")
+                        folder_button.connect(
+                            "clicked",
+                            lambda _button, path=target: self._open_history_folder(path),
+                        )
+                        row.add_suffix(folder_button)
                 list_box.append(row)
             apply_filter()
 
@@ -1736,6 +1746,14 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             )
         except GLib.Error as exc:
             self.toast_overlay.add_toast(Adw.Toast.new(f"Could not open downloaded file: {exc}"))
+
+    def _open_history_folder(self, path: Path) -> None:
+        try:
+            Gio.AppInfo.launch_default_for_uri(
+                Gio.File.new_for_path(str(path.parent)).get_uri(), None
+            )
+        except GLib.Error as exc:
+            self.toast_overlay.add_toast(Adw.Toast.new(f"Could not open download folder: {exc}"))
 
     def _on_diagnostics_clicked(self, _button: Gtk.Button) -> None:
         """Expose settings as an Adwaita preferences window with immediate saves."""
