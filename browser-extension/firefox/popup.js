@@ -874,7 +874,8 @@ function parseCrawlHtml(html, pageUrl) {
     if (tag === "a" || tag === "area") {
       const href = element.getAttribute("href");
       const hint = element.hasAttribute("download") ? "download" : "";
-      const kind = href ? classify(new URL(href, base).href, hint) : null;
+      let kind = null;
+      try { if (href) kind = classify(new URL(href, base).href, hint); } catch { /* Ignore malformed links. */ }
       if (kind) addResource(href, hint); else addPage(href);
     } else if (tag === "img") {
       for (const attr of ["src", "data-src", "data-original", "data-lazy-src"]) addResource(element.getAttribute(attr), "image");
