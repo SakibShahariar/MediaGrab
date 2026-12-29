@@ -1486,7 +1486,7 @@ let lastAutoScanAt = 0;
 function scheduleCandidateRefresh() {
   if (autoScanTimer !== null) clearTimeout(autoScanTimer);
   autoScanTimer = setTimeout(() => {
-    const wait = Math.max(0, 4000 - (Date.now() - lastAutoScanAt));
+    const wait = Math.max(0, 8000 - (Date.now() - lastAutoScanAt));
     if (wait > 0) {
       autoScanTimer = setTimeout(() => {
         autoScanTimer = null;
@@ -1522,7 +1522,8 @@ function candidateCanMerge(existing, incoming) {
 function candidateStorageChangeRequiresScan(change, tabId) {
   if (!change || !Number.isInteger(tabId)) return false;
   const identity = (items) => JSON.stringify([...new Set((Array.isArray(items) ? items : [])
-    .filter((item) => item && item.tabId === tabId && typeof item.url === "string")
+    .filter((item) => item && item.tabId === tabId && typeof item.url === "string" &&
+      item.kind !== "Media segment")
     .map((item) => candidateDedupKey(item.url)))].sort());
   // Rotating auth tokens and classification/metadata upgrades do not justify
   // rebuilding the entire popup. Only a genuinely new/removed resource (or
