@@ -57,7 +57,7 @@ Browser extensions need a small native-messaging host so they can communicate wi
 python scripts/install_browser_integration.py --browser both
 ```
 
-Choose one browser with `--browser firefox`, `--browser brave`, `--browser chrome`, `--browser chromium`, `--browser vivaldi`, or `--browser edge`.
+Choose one browser with `--browser firefox`, `--browser zen`, `--browser brave`, `--browser chrome`, `--browser chromium`, `--browser vivaldi`, or `--browser edge`.
 
 For the Fedora RPM, run:
 
