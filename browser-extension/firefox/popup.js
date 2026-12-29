@@ -1195,7 +1195,8 @@ function addCandidate(url, item, tabId, pageUrl = "") {
   }
   const groupName = candidateGroupForKind(item.kind);
   node.dataset.group = groupName;
-  node._mediagrabItem = {...item, url};
+  item.url = url;
+  node._mediagrabItem = item;
   if (candidateIsBulkDownloadable(node._mediagrabItem)) {
     const selectLabel = document.createElement("label");
     selectLabel.className = "candidate-select-wrap";
