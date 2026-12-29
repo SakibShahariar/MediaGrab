@@ -399,6 +399,31 @@ function scanTab(tabId) {
       const candidates = [];
       const subtitleTracks = [];
       const seen = new Set();
+      const ignoredImageUrls = new Set();
+      const rememberIgnoredImage = (raw) => {
+        if (!raw) return;
+        try {
+          const url = new URL(String(raw).trim(), document.baseURI);
+          if (/^https?:$/.test(url.protocol) && !url.username && !url.password) ignoredImageUrls.add(url.href);
+        } catch {}
+      };
+      const isTinyImageElement = (element) => {
+        const naturalWidth = Number(element.naturalWidth) || 0;
+        const naturalHeight = Number(element.naturalHeight) || 0;
+        const declaredWidth = Number.parseInt(element.getAttribute("width"), 10) || 0;
+        const declaredHeight = Number.parseInt(element.getAttribute("height"), 10) || 0;
+        const width = naturalWidth || declaredWidth;
+        const height = naturalHeight || declaredHeight;
+        if ((declaredWidth > 0 && declaredWidth < 8) || (declaredHeight > 0 && declaredHeight < 8)) return true;
+        return width > 0 && height > 0 &&
+          (width * height < 8192 || Math.max(width, height) < 80);
+      };
+      const isKnownTrackingImage = (raw) => {
+        try {
+          const path = new URL(raw, document.baseURI).pathname.toLowerCase();
+          return /(?:^|[/_.-])(?:pixel|tracking[-_]?pixel|beacon|spacer|blank|transparent|1x1)(?:[._-](?:gif|png|jpe?g|webp))?$/i.test(path);
+        } catch { return false; }
+      };
       const add = (raw, hint = "", extra = {}) => {
         if (!raw || candidates.length >= 1000) return;
         let url;
@@ -433,20 +458,25 @@ function scanTab(tabId) {
           if (element.hasAttribute("download")) add(href, "download");
           else if (href && /\.(?:m3u8|mpd|vtt|srt|ass|ssa|ttml|dfxp|mp4|m4v|mkv|webm|mov|ogv|avi|mpeg|mpg|mp3|m4a|aac|ogg|opus|wav|flac|weba|jpe?g|png|gif|webp|avif|bmp|svg|ico|tiff?|pdf|epub|mobi|azw3?|docx?|xlsx?|pptx?|odt|ods|odp|rtf|txt|csv|zip|7z|rar|tar|gz|bz2|xz|zst|woff2?|ttf|otf|eot)(?:$|[?#])/i.test(href)) add(href);
         } else if (tag === "img") {
-          const imageWidth = Number(element.naturalWidth) || 0;
-          const imageHeight = Number(element.naturalHeight) || 0;
-          const tinyImage = imageWidth > 0 && imageHeight > 0 &&
-            (imageWidth * imageHeight < 8192 || Math.max(imageWidth, imageHeight) < 80);
-          if (!tinyImage) {
-            add(element.currentSrc || element.getAttribute("src"), "image");
-            for (const attr of ["data-src", "data-original", "data-lazy-src", "data-original-src"]) add(element.getAttribute(attr), "image");
+          const imageSources = [
+            element.currentSrc, element.getAttribute("src"),
+            ...["data-src", "data-original", "data-lazy-src", "data-original-src"].map((attr) => element.getAttribute(attr))
+          ].filter(Boolean);
+          if (isTinyImageElement(element) || imageSources.some(isKnownTrackingImage)) {
+            imageSources.forEach(rememberIgnoredImage);
+            for (const attr of ["srcset", "data-srcset"]) {
+              const value = element.getAttribute(attr);
+              if (value) for (const match of value.matchAll(/(?:^|,)\s*([^\s,]+)/g)) rememberIgnoredImage(match[1]);
+            }
+          } else {
+            for (const value of imageSources) add(value, "image");
             addSrcset(element.getAttribute("srcset"), "image");
             addSrcset(element.getAttribute("data-srcset"), "image");
           }
         } else if (tag === "video" || tag === "audio") {
           const hint = tag;
           add(element.currentSrc || element.getAttribute("src"), hint);
-          if (tag === "video") add(element.getAttribute("poster"), "image");
+          // Video posters are presentation thumbnails, not separate downloadable results.
           for (const child of element.querySelectorAll("source")) add(child.getAttribute("src"), hint);
         } else if (tag === "source") {
           const type = (element.getAttribute("type") || "").toLowerCase();
@@ -482,8 +512,8 @@ function scanTab(tabId) {
         } else if (tag === "meta") {
           const key = (element.getAttribute("property") || element.getAttribute("name") || "").toLowerCase();
           const value = element.getAttribute("content");
-          if (/^(og:image|twitter:image)$/.test(key)) add(value, "image");
-          else if (/^(og:video|twitter:player:stream)$/.test(key)) add(value, "video");
+          // Social preview images are page decoration; video posters already supply thumbnails.
+          if (/^(og:video|twitter:player:stream)$/.test(key)) add(value, "video");
           else if (/^og:audio$/.test(key)) add(value, "audio");
         }
         const style = element.getAttribute("style");
@@ -507,7 +537,8 @@ function scanTab(tabId) {
           }
         } catch { /* Cross-origin frames are intentionally not inspected. */ }
       }
-      return [...resources, ...candidates, ...subtitleTracks];
+      const usefulResources = resources.filter((item) => !ignoredImageUrls.has(item.url) && !isKnownTrackingImage(item.url));
+      return [...usefulResources, ...candidates, ...subtitleTracks];
     }
   }).then((results) => (results && results[0] && results[0].result) || []);
 }
