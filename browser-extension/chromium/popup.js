@@ -1480,11 +1480,32 @@ if (api.theme && api.theme.onUpdated) {
   });
 }
 
+let autoScanTimer = null;
+let lastAutoScanAt = 0;
+
+function scheduleCandidateRefresh() {
+  if (autoScanTimer !== null) clearTimeout(autoScanTimer);
+  autoScanTimer = setTimeout(() => {
+    const wait = Math.max(0, 4000 - (Date.now() - lastAutoScanAt));
+    if (wait > 0) {
+      autoScanTimer = setTimeout(() => {
+        autoScanTimer = null;
+        lastAutoScanAt = Date.now();
+        scanActiveTab();
+      }, wait);
+      return;
+    }
+    autoScanTimer = null;
+    lastAutoScanAt = Date.now();
+    scanActiveTab();
+  }, 1200);
+}
+
 if (api.storage && api.storage.onChanged) {
   api.storage.onChanged.addListener((changes, areaName) => {
     if (areaName === "session" && changes[STORAGE_KEY] &&
         candidateStorageChangeRequiresScan(changes[STORAGE_KEY], candidateMetadataCacheTabId)) {
-      scanActiveTab();
+      scheduleCandidateRefresh();
     }
   });
 }
@@ -1500,10 +1521,12 @@ function candidateCanMerge(existing, incoming) {
 
 function candidateStorageChangeRequiresScan(change, tabId) {
   if (!change || !Number.isInteger(tabId)) return false;
-  const identity = (items) => JSON.stringify((Array.isArray(items) ? items : [])
+  const identity = (items) => JSON.stringify([...new Set((Array.isArray(items) ? items : [])
     .filter((item) => item && item.tabId === tabId && typeof item.url === "string")
-    .map((item) => [item.url, item.kind || ""])
-    .sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1])));
+    .map((item) => candidateDedupKey(item.url)))].sort());
+  // Rotating auth tokens and classification/metadata upgrades do not justify
+  // rebuilding the entire popup. Only a genuinely new/removed resource (or
+  // a distinct quality URL retained by candidateDedupKey) does.
   return identity(change.oldValue) !== identity(change.newValue);
 }
 
