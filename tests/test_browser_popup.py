@@ -408,3 +408,13 @@ def test_individual_handoff_clears_bulk_selection_and_disables_readd() -> None:
         assert "checkbox.disabled = true;" in success
         assert 'node.classList.remove("selected");' in success
         assert "updateSelectionSummary();" in success
+
+
+def test_recheck_ignores_stale_scan_results_and_finalizers() -> None:
+    for browser in ("chromium", "firefox"):
+        source = (EXT / browser / "popup.js").read_text(encoding="utf-8")
+        scan = source.split("async function scanActiveTab() {", 1)[1].split("\n}\n", 1)[0]
+        assert "const scanSequence = ++activeScanSequence;" in scan
+        assert "if (scanSequence !== activeScanSequence) return;" in scan
+        assert "if (scanSequence === activeScanSequence) {" in scan
+        assert "if (scanSequence === activeScanSequence && recheckButton)" in scan

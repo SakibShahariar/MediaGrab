@@ -572,6 +572,7 @@ const selectionSummary = document.getElementById("selection-summary");
 const sortSelect = document.getElementById("sort-candidates");
 const hideAddedCheckbox = document.getElementById("hide-added");
 let candidateFoundSequence = 0;
+let activeScanSequence = 0;
 
 function candidateGroupForKind(kind) {
   if (/HLS|DASH|stream|manifest/i.test(kind)) return "Streams";
@@ -1426,6 +1427,7 @@ if (api.storage && api.storage.onChanged) {
 }
 
 async function scanActiveTab() {
+  const scanSequence = ++activeScanSequence;
   if (crawlController) crawlController.abort();
   if (recheckButton) { recheckButton.disabled = true; recheckButton.textContent = "Checking…"; }
   list.replaceChildren();
@@ -1444,6 +1446,7 @@ async function scanActiveTab() {
     const [resources, observed, meta] = await Promise.all([
       scanTab(tab.id), getObservedCandidates(tab.id), readPageMeta(tab.id)
     ]);
+    if (scanSequence !== activeScanSequence) return;
     pageMeta = meta || {title: "", thumbnail: "", duration: 0, width: 0, height: 0};
     const found = new Map();
     for (const item of observed) {
@@ -1502,10 +1505,15 @@ async function scanActiveTab() {
     statusNode.textContent = sorted.length ? "" : "No downloadable resources found on this page yet.";
     if (crawlStartButton) crawlStartButton.disabled = !isSafeCrawlPageUrl(tab.url, tab.url);
   } catch (error) {
-    statusNode.textContent = "Scan unavailable on this page.";
-    console.error("MediaGrab scan failed:", error.message);
+    if (scanSequence === activeScanSequence) {
+      statusNode.textContent = "Scan unavailable on this page.";
+      console.error("MediaGrab scan failed:", error.message);
+    }
   } finally {
-    if (recheckButton) { recheckButton.disabled = false; recheckButton.textContent = "Recheck"; }
+    if (scanSequence === activeScanSequence && recheckButton) {
+      recheckButton.disabled = false;
+      recheckButton.textContent = "Recheck";
+    }
   }
 }
 
