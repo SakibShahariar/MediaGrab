@@ -86,6 +86,12 @@ function classify(url, hint = "", mime = "") {
   if (hint === "video") return "Video element source";
   if (hint === "audio") return "Audio element source";
   if (hint === "subtitle") return "Subtitle track";
+  const extension = path.match(/\.([a-z0-9]{1,12})$/i)?.[1] || "";
+  if (/^(?:jpe?g|png|gif|webp|avif|bmp|svg|ico|tiff?)$/.test(extension) || hint === "image") return "Image file";
+  if (/^(?:pdf|epub|mobi|azw3?|docx?|xlsx?|pptx?|odt|ods|odp|rtf|txt|csv)$/.test(extension) || hint === "document") return "Document file";
+  if (/^(?:zip|7z|rar|tar|gz|bz2|xz|zst|tgz)$/.test(extension) || hint === "archive") return "Archive file";
+  if (/^(?:woff2?|ttf|otf|eot)$/.test(extension) || hint === "font") return "Font file";
+  if (hint === "download") return "Downloadable file";
   return null;
 }
 
@@ -179,6 +185,7 @@ function candidateTitle(url, kind, language = "") {
     const label = code ? languageLabel(code) + " subtitles" : "Subtitles";
     return pageTitle ? label + " · " + pageTitle : label;
   }
+  if (/^(?:Image|Document|Archive|Font|Downloadable) file$/.test(kind)) return leaf;
   if (pageTitle) return pageTitle;
   const stem = leaf
     .replace(/\.[a-z0-9]+$/i, "")
@@ -247,7 +254,10 @@ function safeFilenamePart(value) {
 }
 
 function downloadFilename(url, item, titleText, outputFormat) {
-  const extension = String(outputFormat || item.format || "mp4").toLowerCase();
+  const extension = String(outputFormat || item.format ||
+    (new URL(url).pathname.match(/\.([a-z0-9]{1,12})$/i) || [])[1] ||
+    (item.kind.includes("Video") || item.kind.includes("HLS") || item.kind.includes("DASH") ? "mp4"
+      : item.kind.includes("Audio") ? "m4a" : item.kind.includes("Subtitle") ? "vtt" : "")).toLowerCase();
   const serverName = typeof item.filename === "string" ? item.filename.trim() : "";
   if (serverName) {
     const leaf = serverName.replace(/\\/g, "/").split("/").pop();
@@ -290,7 +300,8 @@ function displayTitle(url, kind, serverFilename = "", language = "") {
   const extension = kind.includes("HLS") ? "m3u8"
     : kind.includes("DASH") ? "mpd"
     : kind.includes("Subtitle") ? "srt"
-    : kind.includes("Audio") ? "mp3" : "mp4";
+    : kind.includes("Audio") ? "mp3"
+    : (new URL(url).pathname.match(/\.([a-z0-9]{1,12})$/i) || [])[1] || "mp4";
   return `${base}.${extension}`;
 }
 
@@ -298,26 +309,90 @@ function scanTab(tabId) {
   return api.scripting.executeScript({
     target: {tabId},
     func: () => {
-      const resources = performance.getEntriesByType("resource").map((entry) => ({url: entry.name, hint: ""}));
-      const candidates = [...resources];
+      const candidates = performance.getEntriesByType("resource").map((entry) => ({url: entry.name, hint: ""}));
       const subtitleTracks = [];
-      for (const element of document.querySelectorAll("video, audio")) {
-        const hint = element.tagName.toLowerCase();
-        if (element.currentSrc) candidates.push({url: element.currentSrc, hint});
-        if (element.src) candidates.push({url: element.src, hint});
-        for (const source of element.querySelectorAll("source")) {
-          if (source.src) candidates.push({url: source.src, hint});
+      const seen = new Set();
+      const add = (raw, hint = "", extra = {}) => {
+        if (!raw || candidates.length >= 2000) return;
+        let url;
+        try { url = new URL(String(raw).trim(), document.baseURI); } catch { return; }
+        if (!/^https?:$/.test(url.protocol) || url.username || url.password) return;
+        const value = url.href;
+        const key = hint + "|" + value;
+        if (seen.has(key)) return;
+        seen.add(key);
+        candidates.push({url: value, hint, ...extra});
+      };
+      const addSrcset = (value, hint) => {
+        if (!value || typeof value !== "string") return;
+        for (const match of value.matchAll(/(?:^|,)\s*([^\s,]+)(?:\s+[^,]+)?/g)) add(match[1], hint);
+      };
+      const nodes = document.querySelectorAll("a[href], area[href], img, video, audio, source, track[src], iframe[src], frame[src], embed[src], object[data], link[href], meta[content], [style*='url(']");
+      for (const element of nodes) {
+        const tag = element.tagName.toLowerCase();
+        if (tag === "a" || tag === "area") {
+          const href = element.getAttribute("href");
+          if (element.hasAttribute("download")) add(href, "download");
+          else if (href && /\.(?:jpe?g|png|gif|webp|avif|bmp|svg|ico|tiff?|pdf|epub|mobi|azw3?|docx?|xlsx?|pptx?|odt|ods|odp|rtf|txt|csv|zip|7z|rar|tar|gz|bz2|xz|zst|woff2?|ttf|otf|eot)(?:$|[?#])/i.test(href)) add(href);
+        } else if (tag === "img") {
+          add(element.currentSrc || element.getAttribute("src"), "image");
+          for (const attr of ["data-src", "data-original", "data-lazy-src", "data-original-src"]) add(element.getAttribute(attr), "image");
+          addSrcset(element.getAttribute("srcset"), "image");
+          addSrcset(element.getAttribute("data-srcset"), "image");
+        } else if (tag === "video" || tag === "audio") {
+          const hint = tag;
+          add(element.currentSrc || element.getAttribute("src"), hint);
+          if (tag === "video") add(element.getAttribute("poster"), "image");
+          for (const child of element.querySelectorAll("source")) add(child.getAttribute("src"), hint);
+        } else if (tag === "source") {
+          const type = (element.getAttribute("type") || "").toLowerCase();
+          const parent = element.parentElement?.tagName.toLowerCase() || "";
+          const hint = type.startsWith("image/") || parent === "picture" ? "image"
+            : parent === "video" || type.startsWith("video/") ? "video"
+            : parent === "audio" || type.startsWith("audio/") ? "audio" : "";
+          add(element.getAttribute("src"), hint);
+          addSrcset(element.getAttribute("srcset"), hint);
+        } else if (tag === "track") {
+          const language = element.srclang || element.track?.language || "";
+          const label = element.label || "";
+          const item = {url: new URL(element.getAttribute("src"), document.baseURI).href, hint: "subtitle", language, label};
+          subtitleTracks.push(item);
+        } else if (tag === "iframe" || tag === "frame") {
+          add(element.getAttribute("src"), "document");
+        } else if (tag === "embed") {
+          add(element.getAttribute("src"), "download");
+        } else if (tag === "object") {
+          add(element.getAttribute("data"), "download");
+        } else if (tag === "link") {
+          const rel = (element.getAttribute("rel") || "").toLowerCase();
+          const as = (element.getAttribute("as") || "").toLowerCase();
+          const hint = /icon|image_src/.test(rel) || as === "image" ? "image"
+            : as === "font" ? "font" : as === "document" ? "document" : "";
+          if (hint || /preload|attachment/.test(rel)) add(element.getAttribute("href"), hint);
+        } else if (tag === "meta") {
+          const key = (element.getAttribute("property") || element.getAttribute("name") || "").toLowerCase();
+          const value = element.getAttribute("content");
+          if (/^(og:image|twitter:image)$/.test(key)) add(value, "image");
+          else if (/^(og:video|twitter:player:stream)$/.test(key)) add(value, "video");
+          else if (/^og:audio$/.test(key)) add(value, "audio");
         }
-        if (hint === "video" && element.poster) candidates.push({url: element.poster, hint: ""});
+        const style = element.getAttribute("style");
+        if (style && style.includes("url(")) {
+          for (const match of style.matchAll(/url\(\s*['"]?([^'")]+)['"]?\s*\)/g)) add(match[1], "image");
+        }
       }
-      // Keep explicit HTML subtitle tracks separate from the capped resource/link
-      // scan. Pages with many anchors can otherwise push every track out of slice(-1000).
-      for (const track of document.querySelectorAll("track[src]")) {
-        const language = track.srclang || track.track?.language || "";
-        const label = track.label || "";
-        subtitleTracks.push({url: track.src, hint: "subtitle", language, label});
+      // Inspect same-origin child frames where the browser exposes their documents.
+      for (const frame of document.querySelectorAll("iframe, frame")) {
+        try {
+          if (frame.contentDocument) {
+            for (const element of frame.contentDocument.querySelectorAll("img[src], video[src], audio[src], a[download]")) {
+              const tag = element.tagName.toLowerCase();
+              add(element.currentSrc || element.getAttribute("src") || element.getAttribute("href"),
+                tag === "img" ? "image" : tag === "video" || tag === "audio" ? tag : "download");
+            }
+          }
+        } catch { /* Cross-origin frames are intentionally not inspected. */ }
       }
-      for (const link of document.querySelectorAll("a[href]")) candidates.push({url: link.href, hint: ""});
       return [...candidates.slice(-1000), ...subtitleTracks];
     }
   }).then((results) => (results && results[0] && results[0].result) || []);
