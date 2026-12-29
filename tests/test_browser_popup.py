@@ -156,6 +156,10 @@ def test_popup_filters_detected_candidates_without_reloading_scan() -> None:
         assert 'node.hidden = !matchesText || !matchesType' in source
         assert 'group.hidden = visible === 0' in source
         assert 'count.textContent = String(visible)' in source
+        assert 'heading.className = "group-heading"' in source
+        assert 'heading.setAttribute("aria-expanded", "true")' in source
+        assert 'groupList.hidden = expanded' in source
+        assert 'group-items[hidden]' in css
 
 
 def test_popup_shows_rich_candidate_cards_and_queue_status() -> None:
