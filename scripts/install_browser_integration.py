@@ -38,7 +38,7 @@ class TerminalUI:
     def __init__(self) -> None:
         self.color = os.isatty(1) and os.environ.get("NO_COLOR") is None
     def paint(self, value: str, code: str) -> str:
-        return f"\\033[{code}m{value}\\033[0m" if self.color else value
+        return f"\033[{code}m{value}\033[0m" if self.color else value
     def title(self, subtitle: str) -> None:
         print()
         print(self.paint("  MediaGrab", "1;36") + "  /  Browser integration")
@@ -372,7 +372,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.config_root and args.browser == "both":
         parser.error("--config-root can only be used with one --browser")
 
-    ui = TerminalUI()\n    ui.title("Connect your browser to MediaGrab")\n    ui.note("This setup registers the local bridge and prepares the browser extension.")\n    print("  Browser: " + args.browser.title())\n    print("  Mode: " + ("Remove integration" if args.uninstall else "Install integration"))\n    print()\n    zen_root = Path.home() / ".zen"
+    ui = TerminalUI()
+    ui.title("Connect your browser to MediaGrab")
+    ui.note("This setup registers the local bridge and prepares the browser extension.")
+    print("  Browser: " + args.browser.title())
+    print("  Mode: " + ("Remove integration" if args.uninstall else "Install integration"))
+    print()
+    zen_root = Path.home() / ".zen"
     zen_profile = None
     selected_profiles: dict[str, Path] = {}
     staged_zen_extension = None
