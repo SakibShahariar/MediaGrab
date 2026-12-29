@@ -1904,7 +1904,7 @@ async function scanActiveTab() {
       if (!result || !result.text.includes("#EXT-X-STREAM-INF:")) continue;
       try {
         const rows = await expandHlsManifest(item.url, item, result);
-        const group = rows.find(row => Array.isArray(row.variants) && row.variants.length > 1);
+        const group = rows.find(row => Array.isArray(row.variants) && row.variants.length > 0);
         if (group) {
           for (const variant of group.variants) {
             const matchingChild = hlsCandidates.find(candidate =>

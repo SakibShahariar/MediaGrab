@@ -730,6 +730,13 @@ for (const browserName of EXTENSIONS) {
     assert.equal(videos[0].variants[1].url, "https://media.example.org/movie/hls-720p.m3u8");
     assert.equal(videos[0].variants[1].audioUrl, "https://media.example.org/audio/en.m3u8");
     assert.equal(audio.length, 1, "the separate audio rendition remains available");
+    const single = await context.expandHlsManifest(masterUrl, {kind: "HLS playlist", observed: false},
+      {url: masterUrl, text: [
+        "#EXTM3U", '#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360',
+        "hls-360p.m3u8", ""
+      ].join("\\n")});
+    assert.equal(single.filter(item => item.kind === "Video file")[0].variants.length, 1,
+      "a one-quality master is still represented as one grouped stream");
   });
 
   test(browserName + ": bounds HLS inspection and reuses the public-host probe guard", () => {
