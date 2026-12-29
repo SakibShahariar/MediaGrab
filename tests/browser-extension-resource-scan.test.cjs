@@ -734,7 +734,7 @@ for (const browserName of EXTENSIONS) {
       {url: masterUrl, text: [
         "#EXTM3U", '#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360',
         "hls-360p.m3u8", ""
-      ].join("\\n")});
+      ].join("\n")});
     assert.equal(single.filter(item => item.kind === "Video file")[0].variants.length, 1,
       "a one-quality master is still represented as one grouped stream");
   });
