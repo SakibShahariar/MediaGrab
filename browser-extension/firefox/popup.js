@@ -664,6 +664,10 @@ function setCandidateSelected(node, checked) {
 async function addSelectedCandidates() {
   const items = [...selectedCandidates.values()];
   if (!items.length || bulkDownloadButton.disabled) return;
+  // A rescan can replace currentTabForCrawl while a native handoff is pending.
+  // Keep cleanup scoped to the tab whose candidates were selected.
+  const handoffTabId = currentTabForCrawl && typeof currentTabForCrawl.id === "number"
+    ? currentTabForCrawl.id : null;
   bulkDownloadButton.disabled = true;
   bulkDownloadButton.textContent = "Adding…";
   const individualButtons = [...list.querySelectorAll("button.download")];
@@ -683,8 +687,8 @@ async function addSelectedCandidates() {
       });
       if (!response || response.ok !== true) throw new Error((response && response.error) || "Rejected");
       added++;
-      if (item.observed && currentTabForCrawl && typeof currentTabForCrawl.id === "number") {
-        removeObservedCandidate(currentTabForCrawl.id, item.url).catch((error) => {
+      if (item.observed && handoffTabId !== null) {
+        removeObservedCandidate(handoffTabId, item.url).catch((error) => {
           console.error("MediaGrab candidate cleanup failed:", error.message);
         });
       }

@@ -451,3 +451,12 @@ def test_bulk_handoff_prevents_individual_race_and_skips_deselected_items() -> N
         assert "for (const button of individualButtons) button.disabled = true;" in bulk
         assert "if (!selectedCandidates.has(item.url)) continue;" in bulk
         assert 'node.dataset.added !== "true"' in bulk
+
+
+def test_bulk_handoff_cleanup_uses_original_tab_after_rescan() -> None:
+    for browser in ("chromium", "firefox"):
+        source = (EXT / browser / "popup.js").read_text(encoding="utf-8")
+        bulk = source.split("async function addSelectedCandidates() {", 1)[1].split("function selectVisibleCandidates", 1)[0]
+        assert "const handoffTabId = currentTabForCrawl" in bulk
+        assert "removeObservedCandidate(handoffTabId, item.url)" in bulk
+        assert "removeObservedCandidate(currentTabForCrawl.id, item.url)" not in bulk
