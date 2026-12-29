@@ -692,4 +692,45 @@ for (const browserName of EXTENSIONS) {
     assert.ok(source.includes('"metadataProbeAttemptedAt"'), "probe cooldown survives candidate merges");
   });
 
+  test(browserName + ": groups HLS master variants into one selectable video and preserves its audio rendition", async () => {
+    const start = source.indexOf("async function expandHlsManifest(");
+    const end = source.indexOf("\nasync function expandDashManifest(", start);
+    assert.notEqual(start, -1, "HLS expansion exists");
+    assert.ok(end > start, "HLS expansion has a clear boundary");
+    const parserStart = source.indexOf("function parseHlsAttributes(");
+    const parserEnd = source.indexOf("\nasync function estimateHlsPlaylist(", parserStart);
+    const code = source.slice(parserStart, parserEnd) + "\n" +
+      source.slice(start, end) + "\nthis.expandHlsManifest = expandHlsManifest;";
+    const masterUrl = "https://media.example.org/movie/master.m3u8";
+    const playlist = [
+      "#EXTM3U",
+      '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="English",LANGUAGE="en",DEFAULT=YES,URI="../audio/en.m3u8"',
+      '#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360,AUDIO="aud"',
+      "hls-360p.m3u8",
+      '#EXT-X-STREAM-INF:BANDWIDTH=2400000,RESOLUTION=1280x720,AUDIO="aud"',
+      "hls-720p.m3u8",
+      ""
+    ].join("\n");
+    const context = {
+      URL,
+      pageMeta: {videoUrl: "", duration: 0, thumbnail: ""},
+      candidateDedupKey: value => value,
+      fetchManifestText: async url => ({
+        url,
+        text: url === masterUrl ? playlist : "#EXTM3U\\n#EXTINF:60,\nsegment.ts\n"
+      }),
+      estimateHlsPlaylist: async () => ({duration: 60, size: null, estimated: false})
+    };
+    vm.runInNewContext(code, context);
+    const rows = await context.expandHlsManifest(masterUrl, {kind: "HLS playlist", observed: false});
+    const videos = rows.filter(item => item.kind === "Video file");
+    const audio = rows.filter(item => item.kind === "Audio file");
+    assert.equal(videos.length, 1, "all master variants belong to one popup video row");
+    assert.deepEqual(Array.from(videos[0].variants, variant => variant.height), [360, 720]);
+    assert.equal(videos[0].variants[0].url, "https://media.example.org/movie/hls-360p.m3u8");
+    assert.equal(videos[0].variants[1].url, "https://media.example.org/movie/hls-720p.m3u8");
+    assert.equal(videos[0].variants[1].audioUrl, "https://media.example.org/audio/en.m3u8");
+    assert.equal(audio.length, 1, "the separate audio rendition remains available");
+  });
+
 }
