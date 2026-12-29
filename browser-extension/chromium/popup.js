@@ -302,8 +302,9 @@ function displayTitle(url, kind, serverFilename = "", language = "") {
     : kind.includes("DASH") ? "mpd"
     : kind.includes("Subtitle") ? "srt"
     : kind.includes("Audio") ? "mp3"
-    : (new URL(url).pathname.match(/\.([a-z0-9]{1,12})$/i) || [])[1] || "mp4";
-  return `${base}.${extension}`;
+    : (new URL(url).pathname.match(/\.([a-z0-9]{1,12})$/i) || [])[1] ||
+      (/^(?:Image|Document|Archive|Font|Downloadable) file$/.test(kind) || kind === "Web page" ? "" : "mp4");
+  return extension ? `${base}.${extension}` : candidateTitle(url, kind, serverFilename, language);
 }
 
 function scanTab(tabId) {
@@ -334,7 +335,7 @@ function scanTab(tabId) {
         if (tag === "a" || tag === "area") {
           const href = element.getAttribute("href");
           if (element.hasAttribute("download")) add(href, "download");
-          else if (href && /\.(?:jpe?g|png|gif|webp|avif|bmp|svg|ico|tiff?|pdf|epub|mobi|azw3?|docx?|xlsx?|pptx?|odt|ods|odp|rtf|txt|csv|zip|7z|rar|tar|gz|bz2|xz|zst|woff2?|ttf|otf|eot)(?:$|[?#])/i.test(href)) add(href);
+          else if (href && /\.(?:m3u8|mpd|vtt|srt|ass|ssa|ttml|dfxp|mp4|m4v|mkv|webm|mov|ogv|avi|mpeg|mpg|mp3|m4a|aac|ogg|opus|wav|flac|weba|jpe?g|png|gif|webp|avif|bmp|svg|ico|tiff?|pdf|epub|mobi|azw3?|docx?|xlsx?|pptx?|odt|ods|odp|rtf|txt|csv|zip|7z|rar|tar|gz|bz2|xz|zst|woff2?|ttf|otf|eot)(?:$|[?#])/i.test(href)) add(href);
         } else if (tag === "img") {
           add(element.currentSrc || element.getAttribute("src"), "image");
           for (const attr of ["data-src", "data-original", "data-lazy-src", "data-original-src"]) add(element.getAttribute(attr), "image");

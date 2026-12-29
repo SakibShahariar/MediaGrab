@@ -57,6 +57,7 @@ for (const browserName of EXTENSIONS) {
     });
     const download = element("a", {href: "/files/manual.pdf", download: ""});
     const archive = element("area", {href: "https://cdn.test/archive.zip"});
+    const mediaLink = element("a", {href: "https://cdn.test/direct.mp4"});
     const video = element("video", {poster: "/images/poster.jpg"}, {
       currentSrc: "https://media.test/movie.mp4",
       children: {"source": [element("source", {src: "/media/alternate.webm"})]}
@@ -65,7 +66,7 @@ for (const browserName of EXTENSIONS) {
     const track = element("track", {src: "/captions/en.vtt"}, {srclang: "en", label: "English"});
     const frame = element("iframe", {src: "/embedded"});
     const meta = element("meta", {property: "og:image", content: "/social/preview.png"});
-    const nodes = [lazyImage, download, archive, video, audio, track, frame, meta];
+    const nodes = [lazyImage, download, archive, mediaLink, video, audio, track, frame, meta];
     const doc = {
       baseURI: "https://page.test/watch/index.html",
       querySelectorAll(selector) {
@@ -89,6 +90,7 @@ for (const browserName of EXTENSIONS) {
       "https://page.test/images/background.webp",
       "https://page.test/files/manual.pdf",
       "https://cdn.test/archive.zip",
+      "https://cdn.test/direct.mp4",
       "https://media.test/movie.mp4",
       "https://page.test/media/alternate.webm",
       "https://page.test/audio/episode.ogg",
