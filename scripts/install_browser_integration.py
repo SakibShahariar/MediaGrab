@@ -114,6 +114,21 @@ def discover_zen_profile(zen_root: Path, explicit: Path | None = None) -> Path:
     )
 
 
+def zen_is_running() -> bool:
+    """Return whether a Zen browser process is currently running."""
+    proc = Path("/proc")
+    if not proc.is_dir():
+        return False
+    for comm in proc.glob("[0-9]*/comm"):
+        try:
+            name = comm.read_text(encoding="utf-8").strip().casefold()
+        except OSError:
+            continue
+        if name in {"zen", "zen-bin", "zen-browser"}:
+            return True
+    return False
+
+
 def build_zen_addon_entry(source: Path, manifest: dict[str, object]) -> dict[str, object]:
     gecko = manifest.get("browser_specific_settings", {}).get("gecko", {})
     now = int(time.time() * 1000)
@@ -244,12 +259,26 @@ def main(argv: list[str] | None = None) -> int:
 
     zen_root = Path.home() / ".zen"
     zen_profile = None
+    staged_zen_extension = None
+    staged_directories: dict[str, Path] = {}
     if args.browser == "zen":
+        if not args.uninstall and zen_is_running():
+            parser.error("Close Zen completely before installing or removing the MediaGrab extension.")
         try:
             zen_profile = discover_zen_profile(zen_root, args.profile)
+            if not args.uninstall:
+                staged_zen_extension = stage_extension("zen")
         except (OSError, ValueError) as exc:
             if not args.uninstall:
                 parser.error(str(exc))
+    elif not args.uninstall:
+        browsers_to_stage = ("firefox", "chromium") if args.browser == "both" else (args.browser,)
+        try:
+            staged_directories = {
+                browser: stage_extension(browser) for browser in browsers_to_stage
+            }
+        except OSError as exc:
+            parser.error(f"Could not stage browser extension: {exc}")
 
     native_browser = "firefox" if args.browser == "zen" else args.browser
     config_root = args.config_root or (zen_root if args.browser == "zen" else None)
@@ -274,11 +303,11 @@ def main(argv: list[str] | None = None) -> int:
                     remove_zen_extension(zen_profile)
                     print(f"Removed MediaGrab extension from Zen profile: {zen_profile}")
                 else:
-                    extension = stage_extension("zen")
-                    install_zen_extension(zen_profile, extension)
+                    assert staged_zen_extension is not None
+                    install_zen_extension(zen_profile, staged_zen_extension)
                     print(f"Installed MediaGrab extension in Zen profile: {zen_profile}")
-                    print(f"Extension files: {extension}")
-                    print("Close Zen before setup and restart it now to finish loading MediaGrab.")
+                    print(f"Extension files: {staged_zen_extension}")
+                    print("Restart Zen now to finish loading MediaGrab.")
             except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
                 print(f"Zen extension setup failed: {exc}")
                 return 1
@@ -293,11 +322,7 @@ def main(argv: list[str] | None = None) -> int:
     print("Browser security still requires a one-time confirmation/loading step")
     print("for unpacked extensions; this installer does not bypass those controls.")
     for browser in browsers:
-        try:
-            directory = stage_extension(browser)
-        except OSError as exc:
-            print(f"Could not stage the {browser} extension: {exc}")
-            return 1
+        directory = staged_directories[browser]
         if browser == "firefox":
             print("\nFirefox: open about:debugging#/runtime/this-firefox, choose")
             print(f"Load Temporary Add-on…, then select {directory / 'manifest.json'}")
