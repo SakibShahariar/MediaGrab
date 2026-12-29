@@ -347,7 +347,7 @@ for (const browserName of EXTENSIONS) {
     const code = functionSource(source, "candidateDedupKey", "candidateIdentityKey") +
       "\n" + functionSource(source, "candidateStorageChangeRequiresScan", "upsertCandidate") +
       "\nthis.candidateStorageChangeRequiresScan = candidateStorageChangeRequiresScan;";
-    const context = {};
+    const context = {URL};
     vm.runInNewContext(code, context);
     const original = [{tabId: 7, url: "https://cdn.example.com/movie.mp4", kind: "Video resource",
       height: 1080, size: 1200, lastSeenAt: 100}];
