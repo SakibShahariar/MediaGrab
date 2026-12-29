@@ -1,6 +1,45 @@
-# Browser Native Host Installer
+# Browser Integration Installer
 
-The installer creates per-user native-messaging registration files. It does not install the Python package or browser extension for you.
+Use the guided installer to register MediaGrab's native-messaging host and get the extension-loading instructions in one step. It does not silently modify browser profiles or bypass browser extension security.
+
+## Guided setup
+
+From the repository root, after installing MediaGrab:
+
+```sh
+python scripts/install_browser_integration.py --browser both
+```
+
+Choose `firefox`, `chromium`, `chrome`, `brave`, `vivaldi`, or `edge` instead of `both` to configure only one browser. The script registers the native host using the existing native-host installer, then prints the extension directory and the steps for loading it.
+
+For a Fedora RPM installation, use:
+
+```sh
+python3 /usr/share/mediagrab/install_browser_integration.py --browser firefox
+```
+
+The RPM ships the extension files under `/usr/share/mediagrab/browser-extension/`. Use `--browser brave` or another Chromium-family browser for Chromium extensions.
+
+Firefox's `about:debugging` temporary-add-on flow is temporary and must be repeated after Firefox restarts. A permanently installed Firefox add-on requires a signed distribution package; this script does not attempt to bypass Firefox's signing requirements. Chromium-family browsers require Developer mode and the Load unpacked action unless the extension is distributed through a supported store or managed deployment.
+
+To remove the native-host registration, pass `--uninstall` with the same browser selection:
+
+```sh
+python scripts/install_browser_integration.py --browser both --uninstall
+```
+
+This removes only MediaGrab's native-messaging registration files. It does not uninstall the desktop application or remove the extension from the browser.
+
+## Advanced native-host options
+
+The lower-level `install_native_host.py` script remains available for advanced setups:
+
+- `--extension-id` overrides the committed Chromium extension ID.
+- `--host-path` selects a non-standard native host executable.
+- `--config-root` targets a custom browser configuration root (for Zen, use `--browser firefox --config-root ~/.zen`).
+- `--uninstall` removes only the native host registration.
+
+The installer creates per-user registration files, validates that the native host is executable, writes the manifest atomically, and restricts the registration directory and manifest permissions. See the browser-specific path and sandbox limitations below for details.
 
 ## Install
 
