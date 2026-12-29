@@ -377,7 +377,7 @@ for (const browserName of EXTENSIONS) {
   test(browserName + ": merges refreshed signed URLs without losing metadata or collapsing quality variants", () => {
     const code = source.slice(source.indexOf("function candidateDedupKey("), source.indexOf("\nasync function fetchMediaResource", source.indexOf("function candidateDedupKey("))) +
       "\n" + source.slice(source.indexOf("function candidateCanMerge("), source.indexOf("\nasync function probeVideoMetadata", source.indexOf("function candidateCanMerge("))) +
-      "\nthis.candidateIdentityKey = candidateIdentityKey; this.retainCandidateMetadata = retainCandidateMetadata; this.mergeCandidateMetadata = mergeCandidateMetadata;";
+      "\nthis.candidateDedupKey = candidateDedupKey; this.candidateIdentityKey = candidateIdentityKey; this.retainCandidateMetadata = retainCandidateMetadata; this.mergeCandidateMetadata = mergeCandidateMetadata;";
     const context = {URL};
     vm.runInNewContext(code, context);
     const cache = new Map();
@@ -394,6 +394,26 @@ for (const browserName of EXTENSIONS) {
     assert.equal(refreshed.size, 1400, "confirmed size replaces an estimate");
     assert.equal(refreshed.estimatedSize, false);
     assert.match(refreshed.url, /token=new/, "the current signed URL replaces a stale token");
+
+    const queryCache = new Map();
+    context.retainCandidateMetadata(queryCache, 8, {
+      url:"https://cdn.example.com/movie.mp4?quality=1080&auth_key=old",
+      kind:"Video file", height:1080, width:1920, label:"1080p"
+    });
+    const reordered = context.retainCandidateMetadata(queryCache, 8, {
+      url:"https://cdn.example.com/movie.mp4?auth_key=new&quality=1080",
+      kind:"Video resource", height:null, width:null, label:"Video"
+    });
+    assert.equal(queryCache.size, 1,
+      "reordered query parameters and alternate auth-key names must not create duplicate rows");
+    assert.match(reordered.url, /auth_key=new/,
+      "the merged row must retain the latest working signed URL");
+    context.retainCandidateMetadata(queryCache, 8, {
+      url:"https://cdn.example.com/movie.mp4?quality=720&auth_key=third",
+      kind:"Video file", height:720, width:1280, label:"720p"
+    });
+    assert.equal(queryCache.size, 2,
+      "meaningful quality query parameters must remain part of resource identity");
     const lower = context.retainCandidateMetadata(cache, 7, {
       url:"https://cdn.example.com/movie.m3u8?token=third", kind:"Video file",
       height:720, width:1280, bandwidth:2500000, label:"720p"
