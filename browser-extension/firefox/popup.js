@@ -573,6 +573,8 @@ async function removeObservedCandidate(tabId, url) {
 
 const selectedCandidates = new Map();
 const candidateGroups = new Map();
+const candidateMetadataCache = new Map();
+let candidateMetadataCacheTabId = null;
 const typeFilter = document.getElementById("type-filter");
 const minimumSizeFilter = document.getElementById("minimum-size-filter");
 const selectVisibleButton = document.getElementById("select-visible");
@@ -1458,6 +1460,14 @@ if (api.storage && api.storage.onChanged) {
   });
 }
 
+function retainCandidateMetadata(cache, tabId, item) {
+  const key = String(tabId) + "|" + item.url;
+  const previous = cache.get(key);
+  const merged = previous ? mergeCandidateMetadata(previous, item) : {...item};
+  cache.set(key, merged);
+  return merged;
+}
+
 function mergeCandidateMetadata(existing, incoming) {
   const merged = {...existing};
   for (const key of ["height", "width", "duration", "thumbnail", "label", "language",
@@ -1494,6 +1504,13 @@ async function scanActiveTab() {
     if (scanSequence !== activeScanSequence) return;
     if (!tab || typeof tab.id !== "number") throw new Error("No active tab");
     currentTabForCrawl = tab;
+    // Keep the best metadata seen for this tab while the popup remains open.
+    // Rechecks rebuild the rows, and transiently empty videoWidth/videoHeight
+    // values must not erase a resolution discovered by an earlier scan.
+    if (candidateMetadataCacheTabId !== tab.id) {
+      candidateMetadataCache.clear();
+      candidateMetadataCacheTabId = tab.id;
+    }
     const [resources, observed, meta] = await Promise.all([
       scanTab(tab.id), getObservedCandidates(tab.id), readPageMeta(tab.id)
     ]);
@@ -1557,7 +1574,10 @@ async function scanActiveTab() {
         : item.kind.includes("Audio") ? 1 : item.kind.includes("Subtitle") ? 2 : 3;
       return rank(a[1]) - rank(b[1]) || (Number(b[1].height) || 0) - (Number(a[1].height) || 0);
     });
-    for (const [, item] of sorted.slice(0, MAX_CANDIDATES)) addCandidate(item.url, item, tab.id, tab.url);
+    for (const [, item] of sorted.slice(0, MAX_CANDIDATES)) {
+      const retained = retainCandidateMetadata(candidateMetadataCache, tab.id, item);
+      addCandidate(retained.url, retained, tab.id, tab.url);
+    }
     applyCandidateFilter();
     statusNode.textContent = sorted.length ? "" : "No downloadable resources found on this page yet.";
     if (crawlStartButton) crawlStartButton.disabled = !isSafeCrawlPageUrl(tab.url, tab.url);
