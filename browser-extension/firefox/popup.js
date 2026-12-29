@@ -1527,7 +1527,13 @@ function mergeCandidateMetadata(existing, incoming) {
     "bandwidth", "mimeType", "representationId"]) {
     const value = incoming && incoming[key];
     const missing = merged[key] === undefined || merged[key] === null || merged[key] === "" || merged[key] === 0;
-    if (missing && value !== undefined && value !== null && value !== "") merged[key] = value;
+    // A generic video label is not useful metadata. Allow a later scan or
+    // manifest/probe result to replace it with the discovered quality label.
+    const genericVideoLabel = key === "label" &&
+      ["Video", "Video file", "Video element source"].includes(String(merged[key] || "").trim());
+    if ((missing || genericVideoLabel) && value !== undefined && value !== null && value !== "") {
+      merged[key] = value;
+    }
   }
   const existingHasSize = Number.isSafeInteger(merged.size) && merged.size >= 0;
   const incomingHasSize = Number.isSafeInteger(incoming && incoming.size) && incoming.size >= 0;
