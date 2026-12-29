@@ -1588,34 +1588,44 @@ function candidateStorageChangeRequiresScan(change, tabId) {
 
 function upsertCandidate(map, item) {
   const resourceKey = candidateDedupKey(item.url);
-  for (const [key, existing] of map.entries()) {
-    if (candidateDedupKey(existing.url) !== resourceKey ||
-        !candidateKindsCompatible(existing.kind, item.kind) ||
-        !candidateVariantsCompatible(existing, item) ||
-        !candidateCanMerge(existing, item)) continue;
+  const exactKey = candidateIdentityKey(item);
+  if (map.has(exactKey)) {
+    map.set(exactKey, mergeCandidateMetadata(map.get(exactKey), item));
+    return exactKey;
+  }
+  const compatible = [...map.entries()].filter(([, existing]) =>
+    candidateDedupKey(existing.url) === resourceKey &&
+    candidateKindsCompatible(existing.kind, item.kind) &&
+    candidateVariantsCompatible(existing, item) &&
+    candidateCanMerge(existing, item));
+  // An observation without representation details must not be merged into
+  // an arbitrary one of several known quality variants.
+  if (compatible.length === 1) {
+    const [key, existing] = compatible[0];
     map.set(key, mergeCandidateMetadata(existing, item));
     return key;
   }
-  const key = candidateIdentityKey(item);
-  if (map.has(key)) map.set(key, mergeCandidateMetadata(map.get(key), item));
-  else map.set(key, {...item});
-  return key;
+  map.set(exactKey, {...item});
+  return exactKey;
 }
 
 function retainCandidateMetadata(cache, tabId, item) {
   const tabPrefix = String(tabId) + "|";
   const resourceKey = candidateDedupKey(item.url);
-  let match = null;
-  for (const [key, cached] of cache.entries()) {
-    if (!key.startsWith(tabPrefix) ||
-        candidateDedupKey(cached.url) !== resourceKey ||
-        !candidateKindsCompatible(cached.kind, item.kind) ||
-        !candidateVariantsCompatible(cached, item) ||
-        !candidateCanMerge(cached, item)) continue;
-    match = [key, cached];
-    break;
+  const exactKey = tabPrefix + candidateIdentityKey(item);
+  let match = cache.has(exactKey) ? [exactKey, cache.get(exactKey)] : null;
+  if (!match) {
+    const compatible = [...cache.entries()].filter(([key, cached]) =>
+      key.startsWith(tabPrefix) &&
+      candidateDedupKey(cached.url) === resourceKey &&
+      candidateKindsCompatible(cached.kind, item.kind) &&
+      candidateVariantsCompatible(cached, item) &&
+      candidateCanMerge(cached, item));
+    // Missing variant metadata is ambiguous when multiple representations
+    // share a resource URL. Never borrow dimensions from an arbitrary variant.
+    if (compatible.length === 1) match = compatible[0];
   }
-  const key = match ? match[0] : tabPrefix + candidateIdentityKey(item);
+  const key = match ? match[0] : exactKey;
   const previous = match && match[1];
   const merged = previous ? mergeCandidateMetadata(previous, item) : {...item};
   cache.set(key, merged);
@@ -1641,6 +1651,15 @@ function mergeCandidateMetadata(existing, incoming) {
     if ((missing || genericVideoLabel) && value !== undefined && value !== null && value !== "") {
       merged[key] = value;
     }
+  }
+  const existingWidth = Number(merged.width) || 0;
+  const existingHeight = Number(merged.height) || 0;
+  const incomingWidth = Number(incoming && incoming.width) || 0;
+  const incomingHeight = Number(incoming && incoming.height) || 0;
+  if (incomingWidth > 0 && incomingHeight > 0 &&
+      incomingWidth * incomingHeight > existingWidth * existingHeight) {
+    merged.width = incomingWidth;
+    merged.height = incomingHeight;
   }
   const existingHasSize = Number.isSafeInteger(merged.size) && merged.size >= 0;
   const incomingHasSize = Number.isSafeInteger(incoming && incoming.size) && incoming.size >= 0;
