@@ -47,3 +47,21 @@ def test_uninstall_does_not_print_extension_install_instructions(
     assert installer.main(["--browser", "firefox", "--uninstall"]) == 0
     assert calls == [["--browser", "firefox", "--extension-id", installer.CHROMIUM_EXTENSION_ID, "--uninstall"]]
     assert "Next: load the browser extension" not in capsys.readouterr().out
+
+
+def test_zen_uses_firefox_bridge_and_zen_profile(monkeypatch, capsys) -> None:
+    calls: list[list[str]] = []
+    monkeypatch.setattr(
+        installer, "install_native_host_main",
+        lambda args: calls.append(args) or 0,
+    )
+
+    assert installer.main(["--browser", "zen"]) == 0
+    assert calls == [[
+        "--browser", "firefox",
+        "--extension-id", installer.CHROMIUM_EXTENSION_ID,
+        "--config-root", str(Path.home() / ".zen"),
+    ]]
+    output = capsys.readouterr().out
+    assert "registered in ~/.zen" in output
+    assert "install_zen_extension.py" in output
