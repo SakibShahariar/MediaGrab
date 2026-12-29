@@ -344,7 +344,8 @@ for (const browserName of EXTENSIONS) {
   });
 
   test(browserName + ": ignores storage metadata refreshes but rescans when resource identities change", () => {
-    const code = functionSource(source, "candidateStorageChangeRequiresScan", "upsertCandidate") +
+    const code = functionSource(source, "candidateDedupKey", "candidateIdentityKey") +
+      "\n" + functionSource(source, "candidateStorageChangeRequiresScan", "upsertCandidate") +
       "\nthis.candidateStorageChangeRequiresScan = candidateStorageChangeRequiresScan;";
     const context = {};
     vm.runInNewContext(code, context);
@@ -359,8 +360,16 @@ for (const browserName of EXTENSIONS) {
         url: "https://cdn.example.com/extra.mp4", kind: "Video resource"}]}, 7), true,
     "a newly observed resource must be added to the results");
     assert.equal(context.candidateStorageChangeRequiresScan(
-      {oldValue: original, newValue: [{...original[0], kind: "Preview clip"}]}, 7), true,
-    "a meaningful resource classification change must refresh the result");
+      {oldValue: original, newValue: [{...original[0], kind: "Preview clip"}]}, 7), false,
+    "classification changes for an existing canonical resource must not rebuild the popup");
+    assert.equal(context.candidateStorageChangeRequiresScan(
+      {oldValue: original, newValue: [{...original[0], url:
+        "https://cdn.example.com/movie.mp4?token=rotated", lastSeenAt: 300}]}, 7), false,
+    "rotating signed tokens must not trigger a full refresh");
+    assert.equal(context.candidateStorageChangeRequiresScan(
+      {oldValue: original, newValue: [{...original[0], url:
+        "https://cdn.example.com/movie.mp4?quality=720"}]}, 7), true,
+    "a distinct quality variant must still trigger a refresh");
     assert.equal(context.candidateStorageChangeRequiresScan(
       {oldValue: original, newValue: []}, 7), true,
     "removed resources must be reflected in the result list");
