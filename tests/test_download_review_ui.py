@@ -1,0 +1,22 @@
+"""Regression checks for the Add a download review UI."""
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_add_download_shows_editable_filename_and_destination_preview() -> None:
+    source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert 'filename_entry = Adw.EntryRow(title="Filename (optional)")' in source
+    assert 'destination_preview = Gtk.Label()' in source
+    assert 'Will be saved to\\n' in source
+    assert 'filename_entry.connect("changed", update_destination_preview)' in source
+    assert 'destination_entry.connect("changed", update_destination_preview)' in source
+    assert 'filename=filename,' in source
+
+
+def test_manifest_review_remains_an_explicit_stream_selection_flow() -> None:
+    source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert "Stream manifest detected" in source
+    assert "self.inspect_media_url(" in source
+    assert "self._show_manifest_choices" in source

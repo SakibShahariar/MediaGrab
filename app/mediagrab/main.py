@@ -2695,6 +2695,48 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         entry.add_suffix(paste_button)
         group.add(entry)
 
+        filename_entry = Adw.EntryRow(title="Filename (optional)")
+        set_accessible_label(filename_entry, "Output filename, optional")
+        group.add(filename_entry)
+
+        destination_preview = Gtk.Label()
+        destination_preview.set_xalign(0)
+        destination_preview.set_wrap(True)
+        destination_preview.set_selectable(True)
+        destination_preview.add_css_class("dim-label")
+        destination_preview.set_margin_start(12)
+        destination_preview.set_margin_end(12)
+
+        def update_destination_preview(*_args: object) -> None:
+            raw_url = entry.get_text().strip()
+            if not is_valid_http_url(raw_url):
+                destination_preview.set_text("Enter a URL to preview the saved filename and destination.")
+                return
+            if classify_media(raw_url) in {MediaKind.HLS, MediaKind.DASH}:
+                destination_preview.set_text(
+                    "Stream manifest detected · available quality and output choices will be shown before queueing."
+                )
+                return
+            source_name = filename_from_url(raw_url)
+            requested_name = filename_entry.get_text().strip()
+            output_name = safe_output_filename(requested_name or source_name)
+            if requested_name and Path(output_name).suffix == "":
+                source_suffix = Path(source_name).suffix
+                if source_suffix:
+                    output_name += source_suffix
+            raw_destination = destination_entry.get_text().strip() if "destination_entry" in locals() else ""
+            routing = _routing_rule(raw_url)
+            chosen_destination = raw_destination or (
+                str(routing["destination"]) if routing and routing.get("destination")
+                else str(self.download_directory)
+            )
+            destination_preview.set_text(
+                "Will be saved to\n" + str(Path(chosen_destination).expanduser() / output_name)
+            )
+
+        entry.connect("changed", update_destination_preview)
+        filename_entry.connect("changed", update_destination_preview)
+
         # Keep the common path focused on the URL. Advanced fields remain
         # available without making every ordinary download feel like a form.
         advanced = Adw.ExpanderRow(
@@ -2749,6 +2791,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         )
         destination_entry.add_suffix(browse_button)
         advanced.add_row(destination_entry)
+        destination_entry.connect("changed", update_destination_preview)
 
         speed_limit_entry = Adw.EntryRow(title="Speed limit (KB/s, 0 = default)")
         set_accessible_label(speed_limit_entry, "Per-download speed limit")
@@ -2761,11 +2804,13 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         content.set_margin_start(12)
         content.set_margin_end(12)
         content.append(group)
+        content.append(destination_preview)
+        update_destination_preview()
 
         def on_response(response: str, _dialog: Adw.Dialog) -> bool:
             return self._on_add_response(
                 response, entry, checksum_entry, schedule_entry,
-                mirror_entry, destination_entry, speed_limit_entry,
+                mirror_entry, destination_entry, speed_limit_entry, filename_entry,
             )
 
         self._present_form_dialog(
@@ -2843,6 +2888,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         mirror_entry: Gtk.TextView | None = None,
         destination_entry: Adw.EntryRow | None = None,
         speed_limit_entry: Adw.EntryRow | None = None,
+        filename_entry: Adw.EntryRow | None = None,
     ) -> bool:
         if response != "add":
             return True
@@ -2898,6 +2944,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             if start_at else None
         )
         expected_checksum = checksum_entry.get_text().strip() or None
+        filename = filename_entry.get_text().strip() or None if filename_entry else None
 
         # Manifest URLs enter the same manual-selection flow as browser-detected
         # candidates. Direct files continue straight into the download queue.
@@ -2910,11 +2957,12 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 destination=destination,
                 repeat=repeat,
                 speed_limit_kbps=speed_limit_kbps,
+                filename=filename,
             )
             return True
 
         return self.add_download_url(
-            url, expected_checksum=expected_checksum,
+            url, expected_checksum=expected_checksum, filename=filename,
             start_at=start_at, mirrors=mirrors, destination=destination,
             repeat=repeat, speed_limit_kbps=speed_limit_kbps,
         )
