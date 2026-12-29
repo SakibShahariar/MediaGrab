@@ -6,8 +6,8 @@ import argparse
 import configparser
 import json
 import os
-import shutil
 import shlex
+import shutil
 import tempfile
 import time
 import uuid
