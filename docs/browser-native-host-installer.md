@@ -1,6 +1,6 @@
 # Browser Integration Installer
 
-Use the guided installer to register MediaGrab's native-messaging host and prepare the extension in one step. Zen's supported profile is updated automatically; Firefox and Chromium-family browsers still require their normal extension-loading approval. The installer does not bypass browser security.
+Use the guided installer to register MediaGrab's native-messaging host and prepare the extension for a profile you choose. It discovers Firefox, Zen, and Chromium-family profiles, shows their names and paths, and marks the likely default/last-used profile as a suggestion. It never silently chooses between multiple profiles. The installer does not bypass browser security.
 
 ## Guided setup
 
@@ -12,11 +12,12 @@ python scripts/install_browser_integration.py --browser both
 
 Choose `firefox`, `zen`, `chromium`, `chrome`, `brave`, `vivaldi`, or `edge` to configure one browser. The installer registers the native host and stages the matching extension under `~/.local/share/mediagrab/browser-extension/`, so the extension no longer depends on the source checkout.
 
-- **Zen:** the installer detects the default profile under `~/.zen` and registers the extension there. Close Zen before running the command, then restart it afterward. If multiple profiles exist and no default can be identified, pass `--profile /path/to/profile`.
-- **Firefox:** open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and select the printed `manifest.json`. Firefox temporary add-ons must be loaded again after a browser restart. Permanent Firefox installation requires a signed add-on distribution.
-- **Chromium, Chrome, Brave, Vivaldi, and Edge:** open the browser's extensions page, enable **Developer mode**, choose **Load unpacked**, and select the printed extension directory. The extension ID is shown by the installer.
+- **Profile selection:** when multiple profiles are found, choose one from the numbered list. A single detected profile is shown before continuing. Use `--profile /path/to/profile` to explicitly target a profile when configuring one browser. For `--browser both`, choose a Firefox and Chromium profile separately.
+- **Zen:** the installer registers the extension directly in the selected profile under `~/.zen`. Close Zen before running the command, then restart it afterward.
+- **Firefox:** open the selected Firefox profile, visit `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and select the printed `manifest.json`. Firefox temporary add-ons must be loaded again after a browser restart. Permanent Firefox installation requires a signed add-on distribution.
+- **Chromium, Chrome, Brave, Vivaldi, and Edge:** open the browser with the selected profile, visit its extensions page, enable **Developer mode**, choose **Load unpacked**, and select the printed extension directory. The extension ID is shown by the installer.
 
-These browser confirmation steps cannot be bypassed safely by a local installer. The native host registration itself is automatic. Restart the browser after setup.
+These browser confirmation steps cannot be bypassed safely by a local installer. The native host registration itself is browser-wide; the selected profile is used for the extension setup instructions (and direct Zen registration). Restart the browser after setup.
 
 For a Fedora RPM installation, run:
 
