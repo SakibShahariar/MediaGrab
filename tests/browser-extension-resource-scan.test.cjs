@@ -155,6 +155,40 @@ for (const browserName of EXTENSIONS) {
     assert.ok(!found.some(item => item.url.endsWith("/files/1000.pdf")));
   });
 
+
+  test(browserName + ": exposes useful scan result details and size confidence", () => {
+    const start = source.indexOf("function candidateDetailRows(");
+    const end = source.indexOf("\nfunction addCandidate(", start);
+    assert.notEqual(start, -1, "candidateDetailRows exists");
+    assert.notEqual(end, -1, "candidateDetailRows ends before addCandidate");
+    const code = source.slice(start, end) + "\nthis.candidateDetailRows = candidateDetailRows;";
+    const context = {
+      URL,
+      pageMeta: {title: "Example watch page"},
+      cleanPageTitle: value => String(value || "").trim(),
+      downloadFilename: () => "Example video.mp4",
+      formatBytes: value => value + " B",
+      formatDuration: value => value ? "1:23" : "",
+      resolutionLabel: value => value + "p",
+      languageLabel: value => value === "en" ? "English" : value
+    };
+    vm.runInNewContext(code, context);
+    const rows = context.candidateDetailRows("https://cdn.example.com/video.mp4?token=abc",
+      {kind: "Video file", size: 1234, estimatedSize: false, sizeSource: "content-range",
+        height: 1080, duration: 83}, "https://site.example.org/watch", "Example video", "mp4");
+    const details = Object.fromEntries(rows);
+    assert.equal(details["Resource type"], "Video file");
+    assert.equal(details["File name"], "Example video.mp4");
+    assert.equal(details["File size"], "1234 B");
+    assert.equal(details["Size information"], "Confirmed by HTTP Content-Range");
+    assert.equal(details["Host"], "cdn.example.com");
+    assert.equal(details["Resolution"], "1080p");
+    assert.equal(details["Duration"], "1:23");
+    assert.equal(details["Page title"], "Example watch page");
+    assert.equal(details["Found on"], "https://site.example.org/watch");
+    assert.equal(details["Resource URL"], "https://cdn.example.com/video.mp4?token=abc");
+  });
+
   test(browserName + ": probes resource sizes with authenticated HEAD and exact range fallback", async () => {
     const start = source.indexOf("async function probeResourceSize(");
     const end = source.indexOf("\nfunction formatBytes(", start);

@@ -674,6 +674,35 @@ async function expandDashManifest(url, sourceItem) {
   return output;
 }
 
+function candidateDetailRows(url, item, pageUrl, titleText, outputFormat) {
+  const parsed = new URL(url);
+  const hasSize = Number.isSafeInteger(item.size) && item.size >= 0;
+  const sizeText = !hasSize ? "Unavailable" : (item.estimatedSize ? "~" : "") + formatBytes(item.size);
+  const sizeSource = !hasSize ? "The server did not provide a usable length" :
+    item.sizeSource === "content-range" ? "Confirmed by HTTP Content-Range" :
+    item.estimatedSize ? "Estimated from Content-Length or stream metadata" : "Reported by the resource";
+  const rows = [
+    ["Resource type", item.kind || "Unknown"],
+    ["File name", downloadFilename(url, item, titleText, outputFormat)],
+    ["Format", (outputFormat || item.format || parsed.pathname.split(".").pop() || "Unknown").toUpperCase()],
+    ["File size", sizeText],
+    ["Size information", sizeSource],
+    ["Host", parsed.host],
+    ["Resource URL", parsed.href],
+    ["Page title", cleanPageTitle(pageMeta.title) || "Untitled page"],
+    ["Found on", pageUrl || "Current page"]
+  ];
+  const height = Number(item.height) || Number(String(item.label || "").match(/(?:^|\D)(\d{2,4})p(?:\D|$)/i)?.[1]) || 0;
+  if (height > 0) rows.push(["Resolution", resolutionLabel(height)]);
+  const duration = formatDuration(item.duration || 0);
+  if (duration) rows.push(["Duration", duration]);
+  const language = item.language || item.label || "";
+  if (language && (item.kind || "").includes("Subtitle")) {
+    rows.push(["Language", languageLabel(String(language).split(/[-_]/, 1)[0])]);
+  }
+  return rows;
+}
+
 function addCandidate(url, item, tabId, pageUrl = "") {
   const node = document.createElement("li");
   node.className = "candidate card";
@@ -727,8 +756,10 @@ function addCandidate(url, item, tabId, pageUrl = "") {
       if (!result || !node.isConnected) return;
       item.size = result.bytes;
       item.estimatedSize = result.estimated;
+      item.sizeSource = result.source;
       const updatedSize = (result.estimated ? "~" : "") + formatBytes(result.bytes);
       display.textContent = [languageText, updatedSize, durationLabel ? "Duration " + durationLabel : ""].filter(Boolean).join(" · ");
+      if (!detailsPanel.hidden) updateDetailsPanel();
     });
   }
 
@@ -769,6 +800,37 @@ function addCandidate(url, item, tabId, pageUrl = "") {
     downloadGroup.append(makeAction("add-url", "Download", "Added", "download"));
   }
   actions.append(downloadGroup);
+  const detailsToggle = document.createElement("button");
+  detailsToggle.type = "button";
+  detailsToggle.className = "review details-toggle";
+  detailsToggle.textContent = "Details";
+  detailsToggle.setAttribute("aria-expanded", "false");
+  const detailsPanel = document.createElement("div");
+  detailsPanel.className = "candidate-details";
+  detailsPanel.hidden = true;
+  const updateDetailsPanel = () => {
+    detailsPanel.replaceChildren();
+    for (const [label, value] of candidateDetailRows(url, item, pageUrl, titleText, outputFormat)) {
+      const row = document.createElement("div");
+      row.className = "detail-row";
+      const key = document.createElement("span");
+      key.className = "detail-label";
+      key.textContent = label;
+      const textNode = document.createElement("span");
+      textNode.className = "detail-value";
+      textNode.textContent = value;
+      row.append(key, textNode);
+      detailsPanel.append(row);
+    }
+  };
+  detailsToggle.addEventListener("click", () => {
+    const expanded = detailsToggle.getAttribute("aria-expanded") === "true";
+    detailsToggle.setAttribute("aria-expanded", String(!expanded));
+    detailsToggle.textContent = expanded ? "Details" : "Hide details";
+    detailsPanel.hidden = expanded;
+    if (!expanded) updateDetailsPanel();
+  });
+  actions.append(detailsToggle);
 
   if (isVideoCandidate || item.kind.includes("Audio") || item.kind.includes("Subtitle")) {
     const thumb = document.createElement("div");
@@ -797,7 +859,7 @@ function addCandidate(url, item, tabId, pageUrl = "") {
     }
     node.append(thumb);
   }
-  body.append(title, meta, display, actions);
+  body.append(title, meta, display, actions, detailsPanel);
   node.append(body);
   node.dataset.url = url;
   node.dataset.title = titleText;
