@@ -49,9 +49,6 @@ install -Dpm 0644 data/io.github.SakibShahariar.MediaGrab.metainfo.xml \
     %{buildroot}%{_datadir}/metainfo/io.github.SakibShahariar.MediaGrab.metainfo.xml
 install -Dpm 0644 scripts/install_native_host.py \
     %{buildroot}%{_datadir}/mediagrab/install_native_host.py
-%{_datadir}/mediagrab/install_browser_integration.py
-%{_datadir}/mediagrab/browser-extension/firefox/
-%{_datadir}/mediagrab/browser-extension/chromium/
 install -Dpm 0755 scripts/install_browser_integration.py \
     %{buildroot}%{_datadir}/mediagrab/install_browser_integration.py
 install -d -m 0755 %{buildroot}%{_datadir}/mediagrab/browser-extension
@@ -75,6 +72,9 @@ PYTHONPATH=app python3 -m pytest -q
 %{_datadir}/icons/hicolor/symbolic/apps/io.github.SakibShahariar.MediaGrab-symbolic.svg
 %{_datadir}/metainfo/io.github.SakibShahariar.MediaGrab.metainfo.xml
 %{_datadir}/mediagrab/install_native_host.py
+%{_datadir}/mediagrab/install_browser_integration.py
+%{_datadir}/mediagrab/browser-extension/firefox/
+%{_datadir}/mediagrab/browser-extension/chromium/
 
 %changelog
 * Fri Dec 18 2026 MediaGrab Maintainers - 0.1.0-1
