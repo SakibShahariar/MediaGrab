@@ -104,7 +104,7 @@ def test_popup_has_compact_layout_and_automatic_detection() -> None:
     assert "async function expandHlsVariantTree(" in source
     assert "state.remaining <= 0 || depth >= 4" in source
     assert "state.hiddenChildren.add(variant.url)" in source
-    assert "hiddenHlsChildren.add(matchingChild.url)" in source
+    assert "for (const childUrl of state.hiddenChildren) hiddenHlsChildren.add(childUrl)" in source
     assert "row.variants.length > 0" in source
     assert 'className = "hls-quality-select"' in source
     assert 'kind: item.kind' in source
