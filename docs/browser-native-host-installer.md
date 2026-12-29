@@ -34,7 +34,7 @@ The lower-level `install_native_host.py` script remains available for advanced s
 
 - `--extension-id` overrides the committed Chromium extension ID.
 - `--host-path` selects a non-standard native host executable.
-- `--config-root` targets a custom browser configuration root (for Zen, use `--browser firefox --config-root ~/.zen`).
+- `--config-root` targets a custom Firefox or Chromium-family native-messaging configuration root.
 - `--uninstall` removes only the native host registration.
 
 The installer creates per-user registration files, validates that the native host is executable, writes the manifest atomically, and restricts the registration directory and manifest permissions. See the browser-specific path and sandbox limitations below for details.
@@ -81,31 +81,14 @@ For Chromium-family browsers, `XDG_CONFIG_HOME` is respected when set to an abso
 
 **Packaging limitations:** Vivaldi's Snap and Flatpak packages do not expose the Native Messaging API; use the native Linux package. Brave Flatpak sandbox registration has not been validated. Browser-specific directories are implemented, but successful end-to-end handoff still needs testing in each installed browser.
 
-## Zen Browser (permanent extension)
-
-Zen uses its own profile at `~/.zen` and its own native-messaging directory. Register the host with:
-
-```fish
-python scripts/install_native_host.py --browser firefox --config-root ~/.zen
-```
-
-Zen's default profile is `~/.zen/xm5pwzyv.test`. To install the unpacked Firefox extension permanently instead of reloading it on every restart:
-
-```fish
-python scripts/install_zen_extension.py
-```
-
-The script registers `browser-extension/firefox` in that profile's `extensions.json`. Zen ships with unsigned add-ons enabled, so no signing is needed. Restart Zen after installing or after changing extension source files. Do not move or delete the repository while the extension is registered.
-
 ## Remove
 
-```fish
-python scripts/install_native_host.py --browser firefox --uninstall
-python scripts/install_native_host.py --browser chromium --uninstall
-python scripts/install_native_host.py --browser chrome --uninstall
-python scripts/install_native_host.py --browser brave --uninstall
-python scripts/install_native_host.py --browser vivaldi --uninstall
-python scripts/install_native_host.py --browser edge --uninstall
+Use the same guided installer with `--uninstall`:
+
+```sh
+python scripts/install_browser_integration.py --browser firefox --uninstall
+python scripts/install_browser_integration.py --browser zen --uninstall
+python scripts/install_browser_integration.py --browser brave --uninstall
 ```
 
-Uninstalling the registration does not remove MediaGrab, its extension, the download queue, or downloaded files. Restart the browser after installing or removing a registration.
+Use the matching browser name for Chrome, Chromium, Vivaldi, or Edge. Zen removal also removes the extension registration from the selected profile. Other browsers may require removing the extension through their own extensions page. Uninstalling does not remove MediaGrab, the download queue, or downloaded files.
