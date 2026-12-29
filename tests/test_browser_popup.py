@@ -441,3 +441,13 @@ def test_bulk_handoff_cleans_up_observed_candidates() -> None:
         assert "if (item.observed && currentTabForCrawl && typeof currentTabForCrawl.id === \"number\")" in bulk
         assert "removeObservedCandidate(currentTabForCrawl.id, item.url)" in bulk
         assert "MediaGrab candidate cleanup failed:" in bulk
+
+
+def test_bulk_handoff_prevents_individual_race_and_skips_deselected_items() -> None:
+    for browser in ("chromium", "firefox"):
+        source = (EXT / browser / "popup.js").read_text(encoding="utf-8")
+        bulk = source.split("async function addSelectedCandidates() {", 1)[1].split("function selectVisibleCandidates", 1)[0]
+        assert 'const individualButtons = [...list.querySelectorAll("button.download")];' in bulk
+        assert "for (const button of individualButtons) button.disabled = true;" in bulk
+        assert "if (!selectedCandidates.has(item.url)) continue;" in bulk
+        assert 'node.dataset.added !== "true"' in bulk

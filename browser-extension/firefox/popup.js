@@ -666,10 +666,15 @@ async function addSelectedCandidates() {
   if (!items.length || bulkDownloadButton.disabled) return;
   bulkDownloadButton.disabled = true;
   bulkDownloadButton.textContent = "Adding…";
+  const individualButtons = [...list.querySelectorAll("button.download")];
+  for (const button of individualButtons) button.disabled = true;
   let added = 0;
   const failed = [];
   for (let index = 0; index < items.length; index++) {
     const item = items[index];
+    // Selection may change while native handoff is awaiting a response.
+    // Skip entries already handed off individually or deselected in the meantime.
+    if (!selectedCandidates.has(item.url)) continue;
     try {
       const filename = downloadFilename(item.url, item, displayTitle(item.url, item.kind, item.filename, item.language || ""), item.format || null);
       const response = await sendNative(item.url, "add-url", {
@@ -707,6 +712,10 @@ async function addSelectedCandidates() {
     statusNode.textContent = added + " added; " + failed.length + " failed. Failed items remain selected for retry.";
   } else {
     statusNode.textContent = added + " resources added to MediaGrab.";
+  }
+  for (const button of individualButtons) {
+    const node = button.closest(".candidate");
+    if (node && node.dataset.added !== "true") button.disabled = false;
   }
   bulkDownloadButton.disabled = selectedCandidates.size === 0;
 }
