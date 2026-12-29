@@ -1468,6 +1468,33 @@ if (api.storage && api.storage.onChanged) {
   });
 }
 
+function candidateCanMerge(existing, incoming) {
+  for (const field of ["height", "width", "bandwidth"]) {
+    const a = Number(existing && existing[field]) || 0;
+    const b = Number(incoming && incoming[field]) || 0;
+    if (a && b && a !== b) return false;
+  }
+  for (const field of ["format", "language"]) {
+    const a = String(existing && existing[field] || "").toLowerCase();
+    const b = String(incoming && incoming[field] || "").toLowerCase();
+    if (a && b && a !== b) return false;
+  }
+  return true;
+}
+
+function upsertCandidate(map, item) {
+  const base = candidateDedupKey(item.url) + "|" + (item.kind || "");
+  for (const [key, existing] of map.entries()) {
+    if (!key.startsWith(base + "|") || !candidateCanMerge(existing, item)) continue;
+    map.set(key, mergeCandidateMetadata(existing, item));
+    return key;
+  }
+  const key = candidateIdentityKey(item);
+  if (map.has(key)) map.set(key, mergeCandidateMetadata(map.get(key), item));
+  else map.set(key, {...item});
+  return key;
+}
+
 function retainCandidateMetadata(cache, tabId, item) {
   const tabPrefix = String(tabId) + "|";
   const base = tabPrefix + candidateDedupKey(item.url) + "|" + (item.kind || "");
@@ -1516,6 +1543,48 @@ function mergeCandidateMetadata(existing, incoming) {
   return merged;
 }
 
+async function probeVideoMetadata(tabId, urls) {
+  if (!Array.isArray(urls) || !urls.length) return [];
+  try {
+    const results = await api.scripting.executeScript({
+      target: {tabId},
+      args: [urls],
+      func: async (targets) => {
+        const probe = (url) => new Promise((resolve) => {
+          const video = document.createElement("video");
+          let settled = false;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timeout);
+            const result = {
+              url,
+              width: Number(video.videoWidth) || null,
+              height: Number(video.videoHeight) || null,
+              duration: Number.isFinite(video.duration) && video.duration > 0 ? video.duration : null
+            };
+            video.removeAttribute("src");
+            video.load();
+            resolve(result);
+          };
+          const timeout = setTimeout(finish, 3500);
+          video.preload = "metadata";
+          video.muted = true;
+          video.addEventListener("loadedmetadata", finish, {once: true});
+          video.addEventListener("error", finish, {once: true});
+          video.src = url;
+          video.load();
+        });
+        return Promise.all(targets.map(probe));
+      }
+    });
+    return results && results[0] && Array.isArray(results[0].result) ? results[0].result : [];
+  } catch (error) {
+    console.debug("MediaGrab video metadata probe unavailable:", error.message);
+    return [];
+  }
+}
+
 async function scanActiveTab() {
   const scanSequence = ++activeScanSequence;
   if (crawlController) crawlController.abort();
@@ -1549,14 +1618,16 @@ async function scanActiveTab() {
     const found = new Map();
     for (const item of observed) {
       const kind = item.kind || classify(item.url);
-      if (kind && kind !== "Media segment") found.set(item.url, {kind, priority: priorityFor(kind), observed: true,
+      if (kind && kind !== "Media segment") upsertCandidate(found, {
+        url: item.url, kind, priority: priorityFor(kind), observed: true,
         filename: typeof item.filename === "string" ? item.filename : "",
         size: Number.isSafeInteger(item.size) ? item.size : null,
         language: typeof item.language === "string" ? item.language : null,
         label: typeof item.label === "string" ? item.label : "",
         duration: Number.isFinite(item.duration) ? item.duration : null,
         width: Number.isFinite(item.width) && item.width > 0 ? item.width : null,
-        height: Number.isFinite(item.height) && item.height > 0 ? item.height : null});
+        height: Number.isFinite(item.height) && item.height > 0 ? item.height : null
+      });
     }
     for (const item of resources) {
       if (!item || typeof item.url !== "string") continue;
@@ -1564,32 +1635,22 @@ async function scanActiveTab() {
       if (!kind || kind === "Media segment") continue;
       const language = typeof item.language === "string" ? item.language : null;
       const label = typeof item.label === "string" ? item.label : "";
-      const existing = found.get(item.url);
-      if (existing) {
-        // A subtitle URL commonly appears in Performance resources before its
-        // <track> element. Enrich that existing candidate instead of dropping
-        // the authoritative language/label metadata from the HTML track.
-        if (item.hint === "subtitle") existing.kind = "Subtitle file";
-        Object.assign(existing, mergeCandidateMetadata(existing, item));
-        if (language) existing.language = language;
-        if (label) existing.label = label;
-        existing.priority = priorityFor(existing.kind);
-        continue;
-      }
-      found.set(item.url, {kind, priority: priorityFor(kind), observed: false, language, label,
-        duration: Number.isFinite(item.duration) ? item.duration : null});
+      const candidate = {url: item.url, kind, priority: priorityFor(kind), observed: false,
+        language, label, duration: Number.isFinite(item.duration) ? item.duration : null,
+        width: Number.isFinite(item.width) && item.width > 0 ? item.width : null,
+        height: Number.isFinite(item.height) && item.height > 0 ? item.height : null};
+      if (item.hint === "subtitle") candidate.kind = "Subtitle file";
+      upsertCandidate(found, candidate);
     }
     const expanded = new Map();
-    for (const [url, item] of found.entries()) {
+    for (const item of found.values()) {
+      const url = item.url;
       if (item.kind === "HLS playlist" || item.kind === "DASH manifest") {
         try {
           const rows = item.kind === "HLS playlist" ? await expandHlsManifest(url, item) : await expandDashManifest(url, item);
-          for (const row of rows) {
-            const key = candidateIdentityKey(row);
-            expanded.set(key, expanded.has(key) ? mergeCandidateMetadata(expanded.get(key), row) : row);
-          }
+          for (const row of rows) upsertCandidate(expanded, row);
         } catch (error) { console.debug("MediaGrab manifest expansion unavailable:", error.message); }
-      } else expanded.set(candidateDedupKey(url), {...item, url});
+      } else upsertCandidate(expanded, {...item, url});
     }
     for (const item of expanded.values()) {
       if (pageMeta.videoUrl && candidateDedupKey(pageMeta.videoUrl) === candidateDedupKey(item.url)) {
@@ -1597,6 +1658,25 @@ async function scanActiveTab() {
         item.thumbnail = item.thumbnail || pageMeta.thumbnail || "";
         item.width = item.width || pageMeta.width || null;
         item.height = item.height || pageMeta.height || null;
+      }
+    }
+    const unresolvedVideos = [...expanded.values()]
+      .filter((item) => item.kind === "Video file" && !candidateHeight(item) &&
+        item.url && !/\.(?:m3u8|mpd)(?:$|[?#])/i.test(item.url))
+      .slice(0, 6)
+      .map((item) => item.url);
+    if (unresolvedVideos.length) {
+      const probed = await probeVideoMetadata(tab.id, unresolvedVideos);
+      for (const metadata of probed) {
+        if (!metadata || !metadata.height) continue;
+        for (const item of expanded.values()) {
+          if (candidateDedupKey(item.url) !== candidateDedupKey(metadata.url)) continue;
+          item.width = item.width || metadata.width;
+          item.height = item.height || metadata.height;
+          item.duration = item.duration || metadata.duration;
+          item.label = item.label && item.label !== "Video" ? item.label : resolutionLabel(metadata.height);
+          break;
+        }
       }
     }
     const sorted = [...expanded.entries()].sort((a, b) => {
