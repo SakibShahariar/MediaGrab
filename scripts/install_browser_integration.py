@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import configparser
 import json
+import os
 import shutil
 import tempfile
 import time
@@ -192,7 +193,7 @@ def build_zen_addon_entry(source: Path, manifest: dict[str, object]) -> dict[str
 def write_json_atomically(path: Path, data: dict[str, object]) -> None:
     fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent, text=True)
     try:
-        with open(fd, "w", encoding="utf-8", closefd=True) as stream:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
             json.dump(data, stream, indent=2)
             stream.write("\n")
             stream.flush()
