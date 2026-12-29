@@ -773,13 +773,20 @@ function candidateDedupKey(url) {
   // on every observation. Retain only parameters that actually distinguish a
   // downloadable quality/representation; treating every unknown query value
   // as identity was allowing the same file to appear several times.
+  const identityParameters = new Set([
+    "id", "file", "media_id", "asset_id", "resource_id", "video_id",
+    "document_id", "v"
+  ]);
   const variantParameters = new Set([
     "quality", "resolution", "height", "width", "bitrate", "bandwidth",
     "itag", "format", "representation", "representation_id", "variant",
     "video", "audio", "mime", "type"
   ]);
   for (const key of [...parsed.searchParams.keys()]) {
-    if (!variantParameters.has(key.toLowerCase())) parsed.searchParams.delete(key);
+    const normalizedKey = key.toLowerCase();
+    if (!variantParameters.has(normalizedKey) && !identityParameters.has(normalizedKey)) {
+      parsed.searchParams.delete(key);
+    }
   }
   parsed.searchParams.sort();
   parsed.hash = "";
