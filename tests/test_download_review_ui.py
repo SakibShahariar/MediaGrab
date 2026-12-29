@@ -20,3 +20,11 @@ def test_manifest_review_remains_an_explicit_stream_selection_flow() -> None:
     assert "Stream manifest detected" in source
     assert "self.inspect_media_url(" in source
     assert "self._show_manifest_choices" in source
+
+
+def test_download_details_show_destination_and_size_context() -> None:
+    source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert '("Source host", source_host)' in source
+    assert '("Size", format_size(row.expected_size) if row.expected_size is not None else "Unknown")' in source
+    assert '("Destination", str(destination_path))' in source
+    assert '("Output path", str(output_path))' in source

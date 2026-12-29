@@ -1350,12 +1350,22 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             image.set_size_request(320, -1)
             set_accessible_label(image, "Media thumbnail")
             group.add(image)
+        destination_path = Path(
+            row.destination_override
+            or getattr(row.task, "destination", self.download_directory)
+        ).expanduser()
+        output_path = row.output_path or destination_path / row.filename
+        source_host = urlparse(row.url).hostname or "Unknown host"
         fields = [
             ("File", row.get_title() or "Download"),
             ("Source", row._source_url),
+            ("Source host", source_host),
             ("Type", row.file_type),
             ("Category", row.category),
             ("Status", row.status_label.get_text()),
+            ("Size", format_size(row.expected_size) if row.expected_size is not None else "Unknown"),
+            ("Destination", str(destination_path)),
+            ("Output path", str(output_path)),
             ("Speed", format_bytes(row.speed_bps)),
             ("Total time", format_elapsed(row.elapsed_seconds)),
             ("Average speed", format_bytes(
