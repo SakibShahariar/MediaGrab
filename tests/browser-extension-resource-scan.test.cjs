@@ -344,7 +344,7 @@ for (const browserName of EXTENSIONS) {
 
   test(browserName + ": preserves richer resolution metadata when refreshed candidates merge", () => {
     const code = functionSource(source, "mergeCandidateMetadata", "scanActiveTab") +
-      "\\nthis.mergeCandidateMetadata = mergeCandidateMetadata;";
+      "\nthis.mergeCandidateMetadata = mergeCandidateMetadata;";
     const context = {};
     vm.runInNewContext(code, context);
     const refreshed = context.mergeCandidateMetadata(
