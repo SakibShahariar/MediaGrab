@@ -1,29 +1,39 @@
 #!/usr/bin/env python3
-"""Set up MediaGrab's native browser bridge and print extension-loading steps."""
+"""Set up MediaGrab's native browser bridge and stage/install its extension."""
 from __future__ import annotations
 
 import argparse
+import configparser
+import json
+import shutil
+import tempfile
+import time
+import uuid
 from pathlib import Path
 
 try:
     from .install_native_host import (
         BROWSER_CHOICES,
         CHROMIUM_EXTENSION_ID,
+        FIREFOX_ID,
         main as install_native_host_main,
     )
 except ImportError:  # Direct execution from the scripts directory.
     from install_native_host import (
         BROWSER_CHOICES,
         CHROMIUM_EXTENSION_ID,
+        FIREFOX_ID,
         main as install_native_host_main,
     )
 
 ROOT = Path(__file__).resolve().parent
 EXTENSION_ROOTS = (ROOT / "browser-extension", ROOT.parent / "browser-extension")
 GUIDED_BROWSER_CHOICES = (*BROWSER_CHOICES[:-1], "zen", "both")
+EXTENSION_INSTALL_ROOT = Path.home() / ".local/share/mediagrab/browser-extension"
 
 
 def extension_directory(browser: str) -> Path:
+    """Find the bundled extension source for a browser family."""
     folder = "firefox" if browser in {"firefox", "zen"} else "chromium"
     for root in EXTENSION_ROOTS:
         candidate = root / folder
@@ -32,24 +42,216 @@ def extension_directory(browser: str) -> Path:
     return EXTENSION_ROOTS[0] / folder
 
 
+def staged_extension_directory(browser: str) -> Path:
+    """Return a stable per-user copy, independent of the source checkout."""
+    folder = "firefox" if browser in {"firefox", "zen"} else "chromium"
+    return EXTENSION_INSTALL_ROOT / folder
+
+
+def stage_extension(browser: str) -> Path:
+    source = extension_directory(browser)
+    if not (source / "manifest.json").is_file():
+        raise FileNotFoundError(f"MediaGrab {browser} extension is missing: {source}")
+    destination = staged_extension_directory(browser)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(source, destination, dirs_exist_ok=True)
+    return destination
+
+
+def discover_zen_profile(zen_root: Path, explicit: Path | None = None) -> Path:
+    """Find the default Zen profile without assuming a generated profile name."""
+    if explicit:
+        profile = explicit.expanduser().resolve()
+        if not (profile / "extensions.json").is_file():
+            raise FileNotFoundError(f"Not a Zen profile (extensions.json missing): {profile}")
+        return profile
+
+    profiles_file = zen_root / "profiles.ini"
+    parser = configparser.ConfigParser()
+    if profiles_file.is_file():
+        parser.read(profiles_file, encoding="utf-8")
+        profiles: list[tuple[Path, bool]] = []
+        for section in parser.sections():
+            if not section.lower().startswith("profile"):
+                continue
+            value = parser[section].get("Path")
+            if not value:
+                continue
+            candidate = Path(value)
+            if parser[section].getboolean("IsRelative", fallback=True):
+                candidate = zen_root / candidate
+            candidate = candidate.expanduser().resolve()
+            if (candidate / "extensions.json").is_file():
+                profiles.append((candidate, parser[section].getboolean("Default", fallback=False)))
+        defaults = [path for path, is_default in profiles if is_default]
+        if len(defaults) == 1:
+            return defaults[0]
+        if len(profiles) == 1:
+            return profiles[0][0]
+        if len(profiles) > 1:
+            choices = ", ".join(str(path) for path, _ in profiles)
+            raise ValueError(
+                "Multiple Zen profiles were found; select one with --profile. "
+                f"Available profiles: {choices}"
+            )
+
+    candidates = sorted(
+        path for path in zen_root.iterdir()
+        if path.is_dir() and (path / "extensions.json").is_file()
+    ) if zen_root.is_dir() else []
+    if len(candidates) == 1:
+        return candidates[0]
+    if len(candidates) > 1:
+        choices = ", ".join(str(path) for path in candidates)
+        raise ValueError(
+            "Multiple Zen profiles were found; select one with --profile. "
+            f"Available profiles: {choices}"
+        )
+    raise FileNotFoundError(
+        f"No Zen profile found under {zen_root}. Start Zen once to create a profile, "
+        "then rerun this installer or pass --profile /path/to/profile."
+    )
+
+
+def build_zen_addon_entry(source: Path, manifest: dict[str, object]) -> dict[str, object]:
+    gecko = manifest.get("browser_specific_settings", {}).get("gecko", {})
+    now = int(time.time() * 1000)
+    return {
+        "id": FIREFOX_ID,
+        "syncGUID": str(uuid.uuid4()),
+        "version": manifest["version"],
+        "type": "extension",
+        "loader": None,
+        "updateURL": None,
+        "installOrigins": None,
+        "manifestVersion": manifest.get("manifest_version", 2),
+        "optionsURL": None,
+        "optionsType": None,
+        "optionsBrowserStyle": True,
+        "aboutURL": None,
+        "defaultLocale": {
+            "name": manifest.get("name", "MediaGrab"),
+            "description": manifest.get("description", ""),
+            "creator": None,
+            "developers": None,
+            "translators": None,
+            "contributors": None,
+        },
+        "visible": True,
+        "active": True,
+        "userDisabled": False,
+        "appDisabled": False,
+        "embedderDisabled": False,
+        "installDate": now,
+        "updateDate": now,
+        "applyBackgroundUpdates": 0,
+        "path": str(source),
+        "skinnable": False,
+        "sourceURI": None,
+        "releaseNotesURI": None,
+        "softDisabled": False,
+        "foreignInstall": True,
+        "strictCompatibility": True,
+        "locales": [],
+        "targetApplications": [{
+            "id": "toolkit@mozilla.org",
+            "minVersion": gecko.get("strict_min_version", "115.0"),
+            "maxVersion": None,
+        }],
+        "targetPlatforms": [],
+        "signedState": -1,
+        "signedDate": None,
+        "seen": True,
+        "dependencies": [],
+        "incognito": "spanning",
+        "userPermissions": {
+            "permissions": manifest.get("permissions", []),
+            "origins": [],
+            "data_collection": [],
+        },
+        "optionalPermissions": {
+            "permissions": [],
+            "origins": manifest.get("optional_permissions", []),
+            "data_collection": [],
+        },
+        "requestedPermissions": {"permissions": [], "origins": [], "data_collection": []},
+        "icons": {},
+        "iconURL": None,
+        "blocklistAttentionDismissed": False,
+        "blocklistState": 0,
+        "blocklistURL": None,
+        "startupData": None,
+        "hidden": False,
+        "installTelemetryInfo": {"source": "file"},
+        "recommendationState": None,
+        "rootURI": source.as_uri() + "/",
+        "location": "app-profile",
+    }
+
+
+def write_json_atomically(path: Path, data: dict[str, object]) -> None:
+    fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent, text=True)
+    try:
+        with open(fd, "w", encoding="utf-8", closefd=True) as stream:
+            json.dump(data, stream, indent=2)
+            stream.write("\n")
+            stream.flush()
+        shutil.copystat(path, temporary)
+        Path(temporary).replace(path)
+    except BaseException:
+        Path(temporary).unlink(missing_ok=True)
+        raise
+
+
+def install_zen_extension(profile: Path, source: Path) -> None:
+    manifest = json.loads((source / "manifest.json").read_text(encoding="utf-8"))
+    metadata_path = profile / "extensions.json"
+    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    addons = metadata.setdefault("addons", [])
+    metadata["addons"] = [addon for addon in addons if addon.get("id") != FIREFOX_ID]
+    metadata["addons"].append(build_zen_addon_entry(source.resolve(), manifest))
+    write_json_atomically(metadata_path, metadata)
+
+
+def remove_zen_extension(profile: Path) -> None:
+    metadata_path = profile / "extensions.json"
+    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    metadata["addons"] = [
+        addon for addon in metadata.get("addons", []) if addon.get("id") != FIREFOX_ID
+    ]
+    write_json_atomically(metadata_path, metadata)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Register MediaGrab with a browser and show the extension setup steps."
+        description="Set up MediaGrab's native browser connection and extension."
     )
     parser.add_argument("--browser", choices=GUIDED_BROWSER_CHOICES, default="both")
     parser.add_argument("--extension-id", default=CHROMIUM_EXTENSION_ID)
     parser.add_argument("--host-path")
     parser.add_argument("--config-root", type=Path)
+    parser.add_argument("--profile", type=Path, help="Zen profile directory (auto-detected by default)")
     parser.add_argument("--uninstall", action="store_true")
     args = parser.parse_args(argv)
 
     if args.browser == "zen" and args.config_root:
-        parser.error("Zen uses ~/.zen automatically; do not pass --config-root")
+        parser.error("Zen uses ~/.zen automatically; use --profile to select its profile")
+    if args.profile and args.browser != "zen":
+        parser.error("--profile is only valid with --browser zen")
     if args.config_root and args.browser == "both":
         parser.error("--config-root can only be used with one --browser")
 
+    zen_root = Path.home() / ".zen"
+    zen_profile = None
+    if args.browser == "zen":
+        try:
+            zen_profile = discover_zen_profile(zen_root, args.profile)
+        except (OSError, ValueError) as exc:
+            if not args.uninstall:
+                parser.error(str(exc))
+
     native_browser = "firefox" if args.browser == "zen" else args.browser
-    config_root = args.config_root or (Path.home() / ".zen" if args.browser == "zen" else None)
+    config_root = args.config_root or (zen_root if args.browser == "zen" else None)
     install_args = ["--browser", native_browser]
     if args.extension_id:
         install_args.extend(["--extension-id", args.extension_id])
@@ -61,30 +263,50 @@ def main(argv: list[str] | None = None) -> int:
         install_args.append("--uninstall")
 
     result = install_native_host_main(install_args)
-    if result or args.uninstall:
+    if result:
         return result
 
+    if args.browser == "zen":
+        if zen_profile:
+            try:
+                if args.uninstall:
+                    remove_zen_extension(zen_profile)
+                    print(f"Removed MediaGrab extension from Zen profile: {zen_profile}")
+                else:
+                    extension = stage_extension("zen")
+                    install_zen_extension(zen_profile, extension)
+                    print(f"Installed MediaGrab extension in Zen profile: {zen_profile}")
+                    print(f"Extension files: {extension}")
+                    print("Close Zen before setup and restart it now to finish loading MediaGrab.")
+            except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
+                print(f"Zen extension setup failed: {exc}")
+                return 1
+        return 0
+
+    if args.uninstall:
+        return 0
+
     browsers = ("firefox", "chromium") if args.browser == "both" else (args.browser,)
-    print("\nThe script registers native messaging; it does not bypass browser")
-    print("security or silently modify browser profiles.")
-    print("If the browser was already open during registration, restart it before")
-    print("loading the extension. Reload Firefox's temporary add-on after each restart.")
+    print("\nMediaGrab's native connection is registered.")
+    print("The extension files are copied to a stable per-user location.")
+    print("Browser security still requires a one-time confirmation/loading step")
+    print("for unpacked extensions; this installer does not bypass those controls.")
     for browser in browsers:
-        directory = extension_directory(browser)
-        if browser == "zen":
-            print("\nZen: the native host is registered in ~/.zen.")
-            print("For a temporary test, open about:debugging#/runtime/this-firefox,")
-            print(f"choose Load Temporary Add-on…, then select {directory / 'manifest.json'}")
-            print("For permanent installation from a source checkout, run:")
-            print("python scripts/install_zen_extension.py")
-        elif browser == "firefox":
-            print("\nFirefox: open about:debugging#/runtime/this-firefox and choose")
+        try:
+            directory = stage_extension(browser)
+        except OSError as exc:
+            print(f"Could not stage the {browser} extension: {exc}")
+            return 1
+        if browser == "firefox":
+            print("\nFirefox: open about:debugging#/runtime/this-firefox, choose")
             print(f"Load Temporary Add-on…, then select {directory / 'manifest.json'}")
-            print("Note: Firefox temporary add-ons are removed when Firefox restarts.")
+            print("Firefox removes temporary add-ons when it restarts; a signed")
+            print("distribution is required for permanent installation.")
         else:
             print(f"\n{browser.title()}: open the browser's extensions page, enable")
             print(f"Developer mode, choose Load unpacked, and select {directory}")
             print(f"Extension ID expected by the native host: {args.extension_id}")
+    print("\nRestart the browser after registering the native host.")
     return 0
 
 
