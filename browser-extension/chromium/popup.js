@@ -686,6 +686,7 @@ async function addSelectedCandidates() {
         const action = node.querySelector("button.download");
         if (action) { action.disabled = true; action.textContent = "Added"; }
         node.dataset.added = "true";
+        applyCandidateFilter();
       }
     } catch (error) {
       failed.push({url: item.url, error: error.message || "Unknown error"});
