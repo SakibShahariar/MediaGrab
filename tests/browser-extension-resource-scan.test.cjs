@@ -368,6 +368,39 @@ for (const browserName of EXTENSIONS) {
     assert.equal(richer.size, 9000, "a later estimate cannot replace an existing size");
   });
 
+  test(browserName + ": retains the best video metadata across repeated scans", () => {
+    const code = functionSource(source, "retainCandidateMetadata", "scanActiveTab") +
+      "\nthis.retainCandidateMetadata = retainCandidateMetadata;";
+    const context = {};
+    vm.runInNewContext(code, context);
+    const cache = new Map();
+    const first = context.retainCandidateMetadata(cache, 42, {
+      url: "https://cdn.example.com/movie.mp4", kind: "Video file",
+      width: 1920, height: 1080, label: "1080p", duration: 90
+    });
+    const second = context.retainCandidateMetadata(cache, 42, {
+      url: "https://cdn.example.com/movie.mp4", kind: "Video file",
+      width: null, height: null, label: "", duration: null
+    });
+    assert.equal(first.height, 1080);
+    assert.equal(second.height, 1080, "a later scan with missing dimensions must retain the first resolution");
+    assert.equal(second.width, 1920);
+    assert.equal(second.label, "1080p");
+    assert.equal(second.duration, 90);
+    const otherTab = context.retainCandidateMetadata(cache, 43, {
+      url: "https://cdn.example.com/movie.mp4", kind: "Video file",
+      width: null, height: null
+    });
+    assert.equal(otherTab.height, null, "metadata must not leak between tabs");
+  });
+
+  test(browserName + ": rescans render retained metadata instead of raw scan results", () => {
+    assert.match(source, /const candidateMetadataCache = new Map\(\)/);
+    assert.match(source, /candidateMetadataCache\.clear\(\)/);
+    assert.match(source, /const retained = retainCandidateMetadata\(candidateMetadataCache, tab\.id, item\)/);
+    assert.match(source, /addCandidate\(retained\.url, retained, tab\.id, tab\.url\)/);
+  });
+
   test(browserName + ": carries video element dimensions into discovered resource candidates", () => {
     assert.match(source, /const mediaMetadata = tag === "video" \? \{/);
     assert.match(source, /width: Number\(element\.videoWidth\) \|\| null/);
