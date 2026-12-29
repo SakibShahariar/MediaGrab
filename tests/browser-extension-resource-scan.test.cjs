@@ -742,11 +742,11 @@ for (const browserName of EXTENSIONS) {
 
   test(browserName + ": recursively expands nested HLS masters instead of hiding their quality variants", async () => {
     const start = source.indexOf("async function expandHlsManifest(");
-    const end = source.indexOf("\\nasync function expandDashManifest(", start);
+    const end = source.indexOf("\nasync function expandDashManifest(", start);
     const parserStart = source.indexOf("function parseHlsAttributes(");
-    const parserEnd = source.indexOf("\\nasync function estimateHlsPlaylist(", parserStart);
-    const code = source.slice(parserStart, parserEnd) + "\\n" +
-      source.slice(start, end) + "\\nthis.expandHlsManifest = expandHlsManifest; this.expandHlsVariantTree = expandHlsVariantTree;";
+    const parserEnd = source.indexOf("\nasync function estimateHlsPlaylist(", parserStart);
+    const code = source.slice(parserStart, parserEnd) + "\n" +
+      source.slice(start, end) + "\nthis.expandHlsManifest = expandHlsManifest; this.expandHlsVariantTree = expandHlsVariantTree;";
     const rootUrl = "https://media.example.org/movie/master.m3u8";
     const nestedUrl = "https://media.example.org/movie/levels/high-master.m3u8";
     const rootText = [
@@ -756,7 +756,7 @@ for (const browserName of EXTENSIONS) {
       '#EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1920x1080',
       "levels/high-master.m3u8",
       ""
-    ].join("\\n");
+    ].join("\n");
     const nestedText = [
       "#EXTM3U",
       '#EXT-X-STREAM-INF:BANDWIDTH=1400000,RESOLUTION=854x480',
@@ -764,7 +764,7 @@ for (const browserName of EXTENSIONS) {
       '#EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=2560x1440',
       "1440.m3u8",
       ""
-    ].join("\\n");
+    ].join("\n");
     const requests = [];
     const context = {
       URL, pageMeta: {videoUrl: "", duration: 0, thumbnail: ""},
@@ -773,7 +773,7 @@ for (const browserName of EXTENSIONS) {
         requests.push(url);
         if (url.endsWith("/levels/high-master.m3u8")) return {url, text: nestedText};
         if (url.endsWith("/levels/360.m3u8") || url.endsWith("/levels/480.m3u8") || url.endsWith("/levels/1440.m3u8")) {
-          return {url, text: "#EXTM3U\\n#EXT-X-TARGETDURATION:6\\n#EXTINF:6,\\nsegment.ts\\n#EXT-X-ENDLIST"};
+          return {url, text: "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\nsegment.ts\n#EXT-X-ENDLIST"};
         }
         throw new Error("Unexpected playlist " + url);
       }
@@ -787,8 +787,8 @@ for (const browserName of EXTENSIONS) {
     assert.deepEqual(Array.from(flattened, variant => variant.height), [360, 480, 1440]);
     assert.ok(state.hiddenChildren.has(nestedUrl),
       "a nested master is hidden only after its variants are expanded");
-    assert.ok(state.hiddenChildren.has("https://media.example.org/movie/levels/high-master.m3u8"),
-      "a nested master is hidden only after its variants are expanded");
+    assert.ok(state.hiddenChildren.has("https://media.example.org/movie/levels/360.m3u8"),
+      "a leaf playlist is hidden after successful inspection");
     assert.ok(state.hiddenChildren.has("https://media.example.org/movie/levels/1440.m3u8"));
     assert.ok(requests.length <= 4, "playlist expansion remains bounded");
   });
