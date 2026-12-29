@@ -14,8 +14,8 @@ Choose `firefox`, `zen`, `chromium`, `chrome`, `brave`, `vivaldi`, or `edge` to 
 
 - **Profile selection:** when multiple profiles are found, choose one from the numbered list. A single detected profile is shown before continuing. Use `--profile /path/to/profile` to explicitly target a profile when configuring one browser. For `--browser both`, choose a Firefox and Chromium profile separately.
 - **Zen:** the installer registers the extension directly in the selected profile under `~/.zen`. Close Zen before running the command, then restart it afterward.
-- **Firefox:** open the selected Firefox profile, visit `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and select the printed `manifest.json`. Firefox temporary add-ons must be loaded again after a browser restart. Permanent Firefox installation requires a signed add-on distribution.
-- **Chromium, Chrome, Brave, Vivaldi, and Edge:** open the browser with the selected profile, visit its extensions page, enable **Developer mode**, choose **Load unpacked**, and select the printed extension directory. The extension ID is shown by the installer.
+- **Firefox:** close Firefox, launch the selected profile using the command printed by the installer, visit `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and select the printed `manifest.json`. Firefox temporary add-ons must be loaded again after a browser restart. Permanent Firefox installation requires a signed add-on distribution.
+- **Chromium, Chrome, Brave, Vivaldi, and Edge:** close the browser, run the selected-profile launch command printed by the installer, visit its extensions page, enable **Developer mode**, choose **Load unpacked**, and select the printed extension directory. The extension ID is shown by the installer.
 
 These browser confirmation steps cannot be bypassed safely by a local installer. The native host registration itself is browser-wide; the selected profile is used for the extension setup instructions (and direct Zen registration). Restart the browser after setup.
 
