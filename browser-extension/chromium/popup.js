@@ -823,20 +823,13 @@ function candidateDedupKey(url) {
 }
 
 function candidateIdentityKey(item) {
-  // Metadata enrichment must not change identity; representation fields do.
-  const bandwidth = Number(item && item.bandwidth) > 0 ? Number(item.bandwidth) : "";
-  return [candidateDedupKey(item.url), String(item && item.representationId || ""),
-    bandwidth, String(item && item.language || "")].join("|");
+  // Like Clint Gecko's Grabber store, one normalized URL is one resource.
+  // Resolution, bandwidth and labels enrich it; they do not create rows.
+  return candidateDedupKey(item.url);
 }
 
 function candidateVariantsCompatible(left, right) {
-  if (!left || !right) return false;
-  const a = String(left.representationId || ""), b = String(right.representationId || "");
-  if (a && b && a !== b) return false;
-  const x = Number(left.bandwidth) || 0, y = Number(right.bandwidth) || 0;
-  if (x && y && x !== y) return false;
-  const l = String(left.language || ""), r = String(right.language || "");
-  return !(l && r && l !== r);
+  return Boolean(left && right);
 }
 
 function candidateKindsCompatible(left, right) {
@@ -1661,6 +1654,9 @@ function mergeCandidateMetadata(existing, incoming) {
     merged.width = incomingWidth;
     merged.height = incomingHeight;
   }
+  const previousProbeAt = Number(existing && existing.metadataProbeAttemptedAt) || 0;
+  const incomingProbeAt = Number(incoming && incoming.metadataProbeAttemptedAt) || 0;
+  if (incomingProbeAt > previousProbeAt) merged.metadataProbeAttemptedAt = incomingProbeAt;
   const existingHasSize = Number.isSafeInteger(merged.size) && merged.size >= 0;
   const incomingHasSize = Number.isSafeInteger(incoming && incoming.size) && incoming.size >= 0;
   if (incomingHasSize && (!existingHasSize ||
@@ -1707,7 +1703,16 @@ async function probeVideoMetadata(tabId, urls) {
           video.src = url;
           video.load();
         });
-        return Promise.all(targets.map(probe));
+        const results = new Array(targets.length);
+        let next = 0;
+        const worker = async () => {
+          while (next < targets.length) {
+            const index = next++;
+            results[index] = await probe(targets[index]);
+          }
+        };
+        await Promise.all(Array.from({length: Math.min(4, targets.length)}, worker));
+        return results;
       }
     });
     return results && results[0] && Array.isArray(results[0].result) ? results[0].result : [];
@@ -1801,20 +1806,15 @@ async function scanActiveTab() {
         : item.kind.includes("Audio") ? 1 : item.kind.includes("Subtitle") ? 2 : 3;
       return rank(a[1]) - rank(b[1]) || (Number(b[1].height) || 0) - (Number(a[1].height) || 0);
     });
-    // Probe every unresolved direct-video candidate that can appear in the
-    // result list, not an arbitrary first six. Keep network concurrency bounded.
-    // Limit each scan to ten unresolved direct videos. Failed probes are
-    // cooled down for five minutes so automatic/manual rescans do not hammer
-    // the same protected or session-bound media URL repeatedly.
+    // Probe every unresolved direct-video candidate. Four workers bound
+    // concurrency; persisted five-minute cooldowns prevent repeated retries.
     const probeNow = Date.now();
     const unresolvedVideos = sorted.slice(0, MAX_CANDIDATES)
       .map(([, item]) => item)
       .filter((item) => (/Video/.test(String(item.kind || "")) || item.kind === "Preview clip") &&
         !candidateHeight(item) && item.url &&
         probeNow - Number(item.metadataProbeAttemptedAt || 0) >= 5 * 60 * 1000 &&
-        !/\.(?:m3u8|mpd)(?:$|[?#])/i.test(item.url))
-      .slice(0, 3);
-    if (unresolvedVideos.length) {
+        !/\.(?:m3u8|mpd)(?:$|[?#])/i.test(item.url));    if (unresolvedVideos.length) {
       for (const item of unresolvedVideos) item.metadataProbeAttemptedAt = probeNow;
       const batch = unresolvedVideos;
       const probed = await probeVideoMetadata(tab.id, batch.map((item) => item.url));
