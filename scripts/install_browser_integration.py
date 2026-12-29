@@ -229,19 +229,57 @@ def choose_browser_profile(browser: str, profiles: list[tuple[str, Path, bool]])
         print(ui.paint("      Enter a number from the list.", "31"))
 
 
-def zen_is_running() -> bool:
-    """Return whether a Zen browser process is currently running."""
+BROWSER_PROCESS_NAMES = {
+    "firefox": {"firefox", "firefox-bin", "firefox-esr"},
+    "zen": {"zen", "zen-bin", "zen-browser"},
+    "chromium": {"chromium", "chromium-browser"},
+    "chrome": {"chrome", "google-chrome", "google-chrome-stable"},
+    "brave": {"brave", "brave-browser"},
+    "vivaldi": {"vivaldi", "vivaldi-bin"},
+    "edge": {"msedge", "microsoft-edge"},
+}
+
+
+def browser_is_running(browser: str) -> bool:
+    """Detect a running instance of a supported browser from Linux process names."""
+    names = BROWSER_PROCESS_NAMES.get(browser, set())
     proc = Path("/proc")
-    if not proc.is_dir():
+    if not names or not proc.is_dir():
         return False
     for comm in proc.glob("[0-9]*/comm"):
         try:
-            name = comm.read_text(encoding="utf-8").strip().casefold()
+            if comm.read_text(encoding="utf-8").strip().casefold() in names:
+                return True
         except OSError:
             continue
-        if name in {"zen", "zen-bin", "zen-browser"}:
-            return True
     return False
+
+
+def zen_is_running() -> bool:
+    """Backward-compatible Zen process check."""
+    return browser_is_running("zen")
+
+
+def wait_for_browser_to_close(browser: str) -> bool:
+    """Wait for the user to close a running browser; return False on cancellation."""
+    ui = TerminalUI()
+    while browser_is_running(browser):
+        ui.section("!", f"{browser.title()} is still running")
+        ui.note("MediaGrab must update the browser profile while the browser is closed.")
+        print("      Close the browser completely, then choose Retry.")
+        print("      [R] Retry     [C] Cancel")
+        try:
+            answer = input("      Your choice: ").strip().casefold()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            ui.note("Setup cancelled. No browser profile was changed.")
+            return False
+        if answer in {"c", "cancel", "q", "quit"}:
+            ui.note("Setup cancelled. No browser profile was changed.")
+            return False
+        if answer not in {"r", "retry", ""}:
+            print(ui.paint("      Enter R to check again or C to cancel.", "31"))
+    return True
 
 
 def build_zen_addon_entry(source: Path, manifest: dict[str, object]) -> dict[str, object]:
@@ -384,8 +422,9 @@ def main(argv: list[str] | None = None) -> int:
     staged_zen_extension = None
     staged_directories: dict[str, Path] = {}
     browsers = ("firefox", "chromium") if args.browser == "both" else (args.browser,)
-    if args.browser == "zen" and zen_is_running():
-        parser.error("Close Zen completely before installing or removing the MediaGrab extension.")
+    for browser in browsers:
+        if not wait_for_browser_to_close(browser):
+            return 1
     if not args.uninstall or args.browser == "zen":
         try:
             for browser in browsers:
