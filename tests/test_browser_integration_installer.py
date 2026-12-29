@@ -263,7 +263,7 @@ def test_profile_chooser_selects_user_choice(monkeypatch, capsys, tmp_path) -> N
     monkeypatch.setattr("builtins.input", lambda prompt: "2")
     assert installer.choose_browser_profile("chrome", profiles) == profiles[1][1]
     output = capsys.readouterr().out
-    assert "Personal [suggested default]" in output
+    assert "Personal  ★ recommended" in output
     assert "Work" in output
 
 
