@@ -1704,6 +1704,7 @@ async function scanActiveTab() {
       if (item.kind === "HLS playlist" || item.kind === "DASH manifest") {
         try {
           const rows = item.kind === "HLS playlist" ? await expandHlsManifest(url, item) : await expandDashManifest(url, item);
+          if (scanSequence !== activeScanSequence) return;
           for (const row of rows) upsertCandidate(expanded, row);
         } catch (error) { console.debug("MediaGrab manifest expansion unavailable:", error.message); }
       } else upsertCandidate(expanded, {...item, url});
@@ -1730,6 +1731,7 @@ async function scanActiveTab() {
     for (let offset = 0; offset < unresolvedVideos.length; offset += 10) {
       const batch = unresolvedVideos.slice(offset, offset + 10);
       const probed = await probeVideoMetadata(tab.id, batch.map((item) => item.url));
+      if (scanSequence !== activeScanSequence) return;
       const byUrl = new Map(probed.filter((entry) => entry && entry.height)
         .map((entry) => [candidateDedupKey(entry.url), entry]));
       for (const item of batch) {
@@ -1741,6 +1743,7 @@ async function scanActiveTab() {
         item.label = item.label && item.label !== "Video" ? item.label : resolutionLabel(metadata.height);
       }
     }
+    if (scanSequence !== activeScanSequence) return;
     for (const [, item] of sorted.slice(0, MAX_CANDIDATES)) {
       const retained = retainCandidateMetadata(candidateMetadataCache, tab.id, item);
       addCandidate(retained.url, retained, tab.id, tab.url);
