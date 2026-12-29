@@ -574,7 +574,36 @@ async function removeObservedCandidate(tabId, url) {
 const selectedCandidates = new Map();
 const candidateGroups = new Map();
 const candidateMetadataCache = new Map();
+const CANDIDATE_METADATA_CACHE_KEY = "mediagrabCandidateMetadataCache";
 let candidateMetadataCacheTabId = null;
+
+async function hydrateCandidateMetadataCache() {
+  if (!api.storage || !api.storage.session) return;
+  try {
+    const stored = await api.storage.session.get(CANDIDATE_METADATA_CACHE_KEY);
+    const entries = stored && stored[CANDIDATE_METADATA_CACHE_KEY];
+    if (!Array.isArray(entries)) return;
+    for (const entry of entries) {
+      if (!entry || typeof entry.key !== "string" || !entry.item ||
+          !Number.isInteger(entry.tabId) || typeof entry.item.url !== "string") continue;
+      candidateMetadataCache.set(entry.key, entry.item);
+    }
+  } catch (error) {
+    console.debug("MediaGrab metadata cache restore unavailable:", error.message);
+  }
+}
+
+async function persistCandidateMetadataCache() {
+  if (!api.storage || !api.storage.session) return;
+  try {
+    const entries = [...candidateMetadataCache.entries()].slice(-500).map(([key, item]) => ({
+      key, tabId: Number(String(key).split("|", 1)[0]), item
+    }));
+    await api.storage.session.set({[CANDIDATE_METADATA_CACHE_KEY]: entries});
+  } catch (error) {
+    console.debug("MediaGrab metadata cache persistence unavailable:", error.message);
+  }
+}
 const typeFilter = document.getElementById("type-filter");
 const minimumSizeFilter = document.getElementById("minimum-size-filter");
 const selectVisibleButton = document.getElementById("select-visible");
@@ -1677,13 +1706,10 @@ async function scanActiveTab() {
     if (scanSequence !== activeScanSequence) return;
     if (!tab || typeof tab.id !== "number") throw new Error("No active tab");
     currentTabForCrawl = tab;
-    // Keep the best metadata seen for this tab while the popup remains open.
-    // Rechecks rebuild the rows, and transiently empty videoWidth/videoHeight
-    // values must not erase a resolution discovered by an earlier scan.
-    if (candidateMetadataCacheTabId !== tab.id) {
-      candidateMetadataCache.clear();
-      candidateMetadataCacheTabId = tab.id;
-    }
+    // Restore metadata from session storage so popup close/reopen and later
+    // rechecks cannot discard dimensions learned from the page's live video.
+    await hydrateCandidateMetadataCache();
+    candidateMetadataCacheTabId = tab.id;
     const [resources, observed, meta] = await Promise.all([
       scanTab(tab.id), getObservedCandidates(tab.id), readPageMeta(tab.id)
     ]);
@@ -1735,6 +1761,12 @@ async function scanActiveTab() {
         item.height = item.height || pageMeta.height || null;
       }
     }
+    // Merge retained metadata before deciding which videos need another probe.
+    // A known resolution is authoritative unless a richer value is discovered.
+    for (const item of expanded.values()) {
+      const retained = retainCandidateMetadata(candidateMetadataCache, tab.id, item);
+      Object.assign(item, retained);
+    }
     const sorted = [...expanded.entries()].sort((a, b) => {
       const rank = (item) => item.kind.includes("Video") || item.kind === "Preview clip" ? 0
         : item.kind.includes("Audio") ? 1 : item.kind.includes("Subtitle") ? 2 : 3;
@@ -1766,6 +1798,8 @@ async function scanActiveTab() {
       const retained = retainCandidateMetadata(candidateMetadataCache, tab.id, item);
       addCandidate(retained.url, retained, tab.id, tab.url);
     }
+    await persistCandidateMetadataCache();
+    if (scanSequence !== activeScanSequence) return;
     applyCandidateFilter();
     statusNode.textContent = sorted.length ? "" : "No downloadable resources found on this page yet.";
     if (crawlStartButton) crawlStartButton.disabled = !isSafeCrawlPageUrl(tab.url, tab.url);
