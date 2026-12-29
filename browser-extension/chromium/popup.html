@@ -8,10 +8,15 @@
   </header>
   <label class="search-wrap"><span aria-hidden="true">⌕</span><input id="candidate-filter" type="search" placeholder="Filter resources" aria-label="Filter resources"></label>
   <div class="crawl-controls" aria-label="Recursive scan options">
-    <label>Depth <select id="crawl-depth"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
-    <label>Page limit <select id="crawl-pages"><option value="10">10</option><option value="20" selected>20</option><option value="50">50</option></select></label>
     <button id="crawl-start" type="button" disabled>Scan linked pages</button>
     <button id="crawl-cancel" type="button" hidden>Cancel</button>
+    <details class="crawl-options">
+      <summary>Options</summary>
+      <div class="crawl-option-fields">
+        <label>Depth <select id="crawl-depth"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
+        <label>Page limit <select id="crawl-pages"><option value="10">10</option><option value="20" selected>20</option><option value="50">50</option></select></label>
+      </div>
+    </details>
   </div>
   <section class="selection-toolbar" aria-label="Select and add resources">
     <div class="selection-topline">
