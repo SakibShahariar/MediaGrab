@@ -2724,7 +2724,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 source_suffix = Path(source_name).suffix
                 if source_suffix:
                     output_name += source_suffix
-            raw_destination = destination_entry.get_text().strip() if "destination_entry" in locals() else ""
+            raw_destination = destination_entry.get_text().strip()
             routing = _routing_rule(raw_url)
             chosen_destination = raw_destination or (
                 str(routing["destination"]) if routing and routing.get("destination")
