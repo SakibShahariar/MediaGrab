@@ -1478,17 +1478,12 @@ if (api.storage && api.storage.onChanged) {
 }
 
 function candidateCanMerge(existing, incoming) {
-  for (const field of ["height", "width", "bandwidth"]) {
-    const a = Number(existing && existing[field]) || 0;
-    const b = Number(incoming && incoming[field]) || 0;
-    if (a && b && a !== b) return false;
-  }
-  for (const field of ["format", "language"]) {
-    const a = String(existing && existing[field] || "").toLowerCase();
-    const b = String(incoming && incoming[field] || "").toLowerCase();
-    if (a && b && a !== b) return false;
-  }
-  return true;
+  // The caller has already matched the canonical URL. That URL is the
+  // resource identity; conflicting metadata is not a second downloadable
+  // resource. Quality variants remain distinct because meaningful URL
+  // parameters (for example quality, itag, and representation) are retained
+  // by candidateDedupKey().
+  return Boolean(existing && incoming);
 }
 
 function upsertCandidate(map, item) {
