@@ -563,6 +563,7 @@ async function removeObservedCandidate(tabId, url) {
 const selectedCandidates = new Map();
 const candidateGroups = new Map();
 const typeFilter = document.getElementById("type-filter");
+const minimumSizeFilter = document.getElementById("minimum-size-filter");
 const selectVisibleButton = document.getElementById("select-visible");
 const clearSelectionButton = document.getElementById("clear-selection");
 const invertSelectionButton = document.getElementById("invert-selection");
@@ -601,13 +602,19 @@ function updateSelectionSummary() {
   bulkDownloadButton.textContent = items.length ? "Add selected (" + items.length + ")" : "Add selected";
 }
 
+function candidatePassesSizeFilter(item, minimumBytes) {
+  return !item || !Number.isSafeInteger(item.size) || item.size < 0 || item.size >= minimumBytes;
+}
+
 function applyCandidateFilter() {
   const query = filterInput.value.trim().toLowerCase();
   const category = typeFilter ? typeFilter.value : "all";
+  const minimumBytes = minimumSizeFilter ? Number(minimumSizeFilter.value) || 0 : 0;
   for (const node of list.querySelectorAll(".candidate")) {
     const matchesText = !query || node.dataset.search.includes(query);
     const matchesType = category === "all" || node.dataset.group === category;
-    node.hidden = !matchesText || !matchesType;
+    const matchesSize = candidatePassesSizeFilter(node._mediagrabItem, minimumBytes);
+    node.hidden = !matchesText || !matchesType || !matchesSize;
   }
   for (const group of list.querySelectorAll(".resource-group")) {
     const visible = group.querySelectorAll(".candidate:not([hidden])").length;
@@ -679,6 +686,7 @@ function selectVisibleCandidates(mode) {
 
 filterInput.addEventListener("input", applyCandidateFilter);
 typeFilter?.addEventListener("change", applyCandidateFilter);
+minimumSizeFilter?.addEventListener("change", applyCandidateFilter);
 selectVisibleButton?.addEventListener("click", () => selectVisibleCandidates("select"));
 clearSelectionButton?.addEventListener("click", () => {
   selectedCandidates.clear();
@@ -1154,6 +1162,7 @@ function addCandidate(url, item, tabId, pageUrl = "") {
       const updatedSize = (result.estimated ? "~" : "") + formatBytes(result.bytes);
       display.textContent = [languageText, updatedSize, durationLabel ? "Duration " + durationLabel : ""].filter(Boolean).join(" · ");
       if (!detailsPanel.hidden) updateDetailsPanel();
+      applyCandidateFilter();
     });
   }
 
