@@ -250,7 +250,8 @@ for (const browserName of EXTENSIONS) {
     const end = source.indexOf("\nfunction addCandidate(", start);
     assert.notEqual(start, -1, "candidateDetailRows exists");
     assert.notEqual(end, -1, "candidateDetailRows ends before addCandidate");
-    const code = source.slice(start, end) + "\nthis.candidateDetailRows = candidateDetailRows;";
+    const code = functionSource(source, "candidateHeight", "safeFilenamePart") + "\n" +
+      source.slice(start, end) + "\nthis.candidateDetailRows = candidateDetailRows;";
     const context = {
       URL,
       pageMeta: {title: "Example watch page"},
