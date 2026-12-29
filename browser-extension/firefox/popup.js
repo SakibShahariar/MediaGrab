@@ -808,8 +808,7 @@ function candidateDedupKey(url) {
   ]);
   const variantParameters = new Set([
     "quality", "resolution", "height", "width", "bitrate", "bandwidth",
-    "itag", "format", "representation", "representation_id", "variant",
-    "video", "audio", "mime", "type"
+    "itag", "format", "representation", "representation_id", "variant"
   ]);
   for (const key of [...parsed.searchParams.keys()]) {
     const normalizedKey = key.toLowerCase();
