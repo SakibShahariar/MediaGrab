@@ -192,10 +192,12 @@ for (const browserName of EXTENSIONS) {
   });
 
   test(browserName + ": crawls within depth and page limits while deduplicating cycles", async () => {
+    const identityStart = source.indexOf("function candidateDedupKey(");
+    const identityEnd = source.indexOf("\nfunction candidateIdentityKey(", identityStart);
     const start = source.indexOf("function isSafeCrawlPageUrl(");
     const end = source.indexOf("\nasync function fetchCrawlPage(", start);
     const context = {URL, DOMException, classify: (url, hint = "") => /\.pdf$/i.test(new URL(url).pathname) || hint === "download" ? "Document file" : null, priorityFor: () => 4};
-    vm.runInNewContext(source.slice(start, end) + "\nthis.crawlPages = crawlPages;", context);
+    vm.runInNewContext(source.slice(identityStart, identityEnd) + "\n" + source.slice(start, end) + "\nthis.crawlPages = crawlPages;", context);
     const graph = {
       "https://site.example.org/": {title:"Home", resources:[{url:"https://cdn.example.org/home.pdf"}],
         pages:["/a", "/b", "https://outside.example.net/skip"]},
@@ -210,6 +212,24 @@ for (const browserName of EXTENSIONS) {
     assert.equal(result.pagesQueued,3);
     assert.equal(result.candidates.length,3);
     assert.ok(result.candidates.every(item=>item.sourceTitle));
+  });
+
+  test(browserName + ": canonicalizes duplicate crawled media URLs but preserves quality variants", async () => {
+    const identityStart = source.indexOf("function candidateDedupKey(");
+    const identityEnd = source.indexOf("\nfunction candidateIdentityKey(", identityStart);
+    const start = source.indexOf("function isSafeCrawlPageUrl(");
+    const end = source.indexOf("\nasync function fetchCrawlPage(", start);
+    const context = {URL, DOMException, classify: () => "Video file", priorityFor: () => 2};
+    vm.runInNewContext(source.slice(identityStart, identityEnd) + "\n" + source.slice(start, end) + "\nthis.crawlPages = crawlPages;", context);
+    const result = await context.crawlPages("https://site.example.org/", 1, 3, async url => ({
+      resources: url.endsWith("/a")
+        ? [{url:"https://cdn.example.org/movie.mp4?token=old",hint:"video"}]
+        : [{url:"https://cdn.example.org/movie.mp4?token=new",hint:"video"},
+           {url:"https://cdn.example.org/movie.mp4?quality=720&token=next",hint:"video"}],
+      pages: url.endsWith("/") ? ["/a", "/b"] : []
+    }));
+    assert.equal(result.candidates.length, 2, "rotating signed URLs for one media file must produce one row");
+    assert.ok(result.candidates.some(item => /quality=720/.test(item.url)), "a distinct quality URL remains visible");
   });
 
   test(browserName + ": handles failed pages and stops promptly on cancellation", async () => {
