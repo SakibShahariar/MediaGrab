@@ -147,7 +147,8 @@ def output_path_reservation(filename_for):
     def decorate(run):
         @wraps(run)
         def wrapped(self, *args, **kwargs):
-            self.destination.mkdir(parents=True, exist_ok=True)
+            # Reserve paths without creating the destination. The task must
+            # first claim its queued state and honor pre-start cancellation.
             target = reserve_output_path(self.destination, filename_for(self))
             self._reserved_output_path = target
             try:
