@@ -5,12 +5,18 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-try:\n    from .install_native_host import (
-    BROWSER_CHOICES,
-    CHROMIUM_EXTENSION_ID,
-    main as install_native_host_main,
-)
-
+try:
+    from .install_native_host import (
+        BROWSER_CHOICES,
+        CHROMIUM_EXTENSION_ID,
+        main as install_native_host_main,
+    )
+except ImportError:  # Direct execution from the scripts directory.
+    from install_native_host import (
+        BROWSER_CHOICES,
+        CHROMIUM_EXTENSION_ID,
+        main as install_native_host_main,
+    )
 ROOT = Path(__file__).resolve().parent
 EXTENSION_ROOTS = (ROOT / "browser-extension", ROOT.parent / "browser-extension")
 
