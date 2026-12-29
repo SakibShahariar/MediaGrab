@@ -397,10 +397,44 @@ for (const browserName of EXTENSIONS) {
     assert.equal(first.height, null);
   });
 
+  test(browserName + ": merges equivalent candidates but preserves distinct quality variants", () => {
+    const identityStart = source.indexOf("function candidateDedupKey(");
+    const identityEnd = source.indexOf("\nasync function fetchMediaResource", identityStart);
+    const cacheStart = source.indexOf("function candidateCanMerge(");
+    const cacheEnd = source.indexOf("\nfunction candidateDetailRows(", cacheStart);
+    const code = source.slice(identityStart, identityEnd) + "\n" +
+      source.slice(cacheStart, cacheEnd) +
+      "\nthis.upsertCandidate = upsertCandidate;";
+    const context = {URL};
+    vm.runInNewContext(code, context);
+    const candidates = new Map();
+    context.upsertCandidate(candidates, {
+      url:"https://cdn.example.com/movie.mp4?token=old", kind:"Video file",
+      height:null, width:null, label:"Video"
+    });
+    context.upsertCandidate(candidates, {
+      url:"https://cdn.example.com/movie.mp4?token=new", kind:"Video file",
+      height:1080, width:1920, label:"1080p"
+    });
+    assert.equal(candidates.size, 1, "signed URL refresh and missing metadata must merge");
+    assert.equal([...candidates.values()][0].height, 1080);
+    context.upsertCandidate(candidates, {
+      url:"https://cdn.example.com/movie.mp4?token=third", kind:"Video file",
+      height:720, width:1280, bandwidth:2500000, label:"720p"
+    });
+    assert.equal(candidates.size, 2, "different quality variants must remain separate");
+    assert.deepEqual([...candidates.values()].map(item => item.height).sort((a,b)=>b-a), [1080,720]);
+  });
+
   test(browserName + ": retains the best video metadata across repeated scans", () => {
-    const code = functionSource(source, "retainCandidateMetadata", "scanActiveTab") +
+    const identityStart = source.indexOf("function candidateDedupKey(");
+    const identityEnd = source.indexOf("\nasync function fetchMediaResource", identityStart);
+    const cacheStart = source.indexOf("function candidateCanMerge(");
+    const cacheEnd = source.indexOf("\nfunction candidateDetailRows(", cacheStart);
+    const code = source.slice(identityStart, identityEnd) + "\n" +
+      source.slice(cacheStart, cacheEnd) +
       "\nthis.retainCandidateMetadata = retainCandidateMetadata;";
-    const context = {};
+    const context = {URL};
     vm.runInNewContext(code, context);
     const cache = new Map();
     const first = context.retainCandidateMetadata(cache, 42, {
@@ -450,8 +484,9 @@ for (const browserName of EXTENSIONS) {
   });
 
   test(browserName + ": enriches duplicate scan and manifest candidates instead of discarding metadata", () => {
-    assert.match(source, /Object\.assign\(existing, mergeCandidateMetadata\(existing, item\)\)/);
-    assert.match(source, /expanded\.set\(key, expanded\.has\(key\) \? mergeCandidateMetadata/);
+    assert.match(source, /upsertCandidate\(found, candidate\)/);
+    assert.match(source, /upsertCandidate\(expanded, row\)/);
+    assert.match(source, /candidateCanMerge\(existing, item\)/);
   });
 
 }
