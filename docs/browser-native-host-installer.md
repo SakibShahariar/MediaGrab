@@ -10,7 +10,7 @@ From the repository root, after installing MediaGrab:
 python scripts/install_browser_integration.py --browser both
 ```
 
-Choose `firefox`, `chromium`, `chrome`, `brave`, `vivaldi`, or `edge` instead of `both` to configure only one browser. The script registers the native host using the existing native-host installer, then prints the extension directory and the steps for loading it.
+Choose `firefox`, `zen`, `chromium`, `chrome`, `brave`, `vivaldi`, or `edge` instead of `both` to configure only one browser. Zen is handled through the Firefox-compatible extension API, with its native-host registration automatically placed in `~/.zen`. The script registers the native host using the existing native-host installer, then prints the extension directory and the steps for loading it.
 
 For a Fedora RPM installation, use:
 
