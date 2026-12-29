@@ -33,6 +33,28 @@ EXTENSION_ROOTS = (ROOT / "browser-extension", ROOT.parent / "browser-extension"
 GUIDED_BROWSER_CHOICES = (*BROWSER_CHOICES[:-1], "zen", "both")
 EXTENSION_INSTALL_ROOT = Path.home() / ".local/share/mediagrab/browser-extension"
 
+class TerminalUI:
+    """Compact, dependency-free terminal styling for the guided installer."""
+    def __init__(self) -> None:
+        self.color = os.isatty(1) and os.environ.get("NO_COLOR") is None
+    def paint(self, value: str, code: str) -> str:
+        return f"\\033[{code}m{value}\\033[0m" if self.color else value
+    def title(self, subtitle: str) -> None:
+        print()
+        print(self.paint("  MediaGrab", "1;36") + "  /  Browser integration")
+        print(self.paint("  " + "─" * 42, "90"))
+        print("  " + subtitle)
+        print()
+    def section(self, number: str, heading: str) -> None:
+        print(self.paint(f"  {number}  {heading}", "1;36"))
+    def detail(self, label: str, value: str) -> None:
+        print(f"      {self.paint(label, '2')}: {value}")
+    def success(self, message: str) -> None:
+        print(f"  {self.paint('✓', '1;32')} {message}")
+    def note(self, message: str) -> None:
+        print(f"  {self.paint('i', '1;34')} {message}")
+
+
 
 def extension_directory(browser: str) -> Path:
     """Find the bundled extension source for a browser family."""
@@ -183,25 +205,29 @@ def discover_browser_profiles(browser: str) -> list[tuple[str, Path, bool]]:
 
 
 def choose_browser_profile(browser: str, profiles: list[tuple[str, Path, bool]]) -> Path:
-    """Let the user choose when multiple profiles are installed."""
+    """Present discovered profiles as a compact numbered selection."""
     if not profiles:
         raise FileNotFoundError(f"No {browser.title()} profiles found. Start the browser once, then retry.")
-    if len(profiles) == 1:
-        name, path, _ = profiles[0]
-        print(f"Found one {browser.title()} profile: {name} ({path})")
-        return path
-    print(f"\n{browser.title()} profiles found:")
-    for number, (name, path, default) in enumerate(profiles, 1):
-        suffix = " [suggested default]" if default else ""
-        print(f"  {number}. {name}{suffix}\n     {path}")
+    ui = TerminalUI()
     defaults = [i for i, item in enumerate(profiles, 1) if item[2]]
     preferred = defaults[0] if len(defaults) == 1 else None
+    ui.section("1", f"Choose a {browser.title()} profile")
+    for number, (name, path, default) in enumerate(profiles, 1):
+        marker = "  ★ recommended" if default else ""
+        print(f"      {ui.paint(str(number).rjust(2), '1;36')}  {name}{ui.paint(marker, '32')}")
+        print(f"          {ui.paint(str(path), '2')}")
+    if len(profiles) == 1:
+        ui.note("Only one profile was found; it will be used.")
+        return profiles[0][1]
+    suffix = f" (Enter for {preferred})" if preferred else ""
     while True:
-        suffix = f" [{preferred}]" if preferred else ""
-        answer = input(f"Choose a profile (1-{len(profiles)}){suffix}: ").strip()
-        if not answer and preferred: return profiles[preferred - 1][1]
-        if answer.isdigit() and 1 <= int(answer) <= len(profiles): return profiles[int(answer) - 1][1]
-        print("Enter one of the listed profile numbers.")
+        answer = input(f"      Select 1–{len(profiles)}{suffix}: ").strip()
+        if not answer and preferred:
+            return profiles[preferred - 1][1]
+        if answer.isdigit() and 1 <= int(answer) <= len(profiles):
+            return profiles[int(answer) - 1][1]
+        print(ui.paint("      Enter a number from the list.", "31"))
+
 
 def zen_is_running() -> bool:
     """Return whether a Zen browser process is currently running."""
@@ -346,7 +372,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.config_root and args.browser == "both":
         parser.error("--config-root can only be used with one --browser")
 
-    zen_root = Path.home() / ".zen"
+    ui = TerminalUI()\n    ui.title("Connect your browser to MediaGrab")\n    ui.note("This setup registers the local bridge and prepares the browser extension.")\n    print("  Browser: " + args.browser.title())\n    print("  Mode: " + ("Remove integration" if args.uninstall else "Install integration"))\n    print()\n    zen_root = Path.home() / ".zen"
     zen_profile = None
     selected_profiles: dict[str, Path] = {}
     staged_zen_extension = None
@@ -393,7 +419,7 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 if args.uninstall:
                     remove_zen_extension(zen_profile)
-                    print(f"Removed MediaGrab extension from Zen profile: {zen_profile}")
+                    ui.success("Removed the extension from the selected Zen profile.")\n                    ui.detail("Profile", str(zen_profile))
                 else:
                     assert staged_zen_extension is not None
                     install_zen_extension(zen_profile, staged_zen_extension)
@@ -408,21 +434,23 @@ def main(argv: list[str] | None = None) -> int:
     if args.uninstall:
         return 0
 
-    print("\nMediaGrab's native connection is registered.")
-    print("The extension files are copied to a stable per-user location.")
-    print("Browser security still requires a one-time confirmation/loading step")
-    print("for unpacked extensions; this installer does not bypass those controls.")
-    for browser in browsers:
+    ui.success("Native browser connection registered.")
+    ui.success("Extension files copied to a stable per-user location.")
+    ui.section("2", "Finish extension setup")
+    ui.note("Browser security requires one manual load/approval step for unpacked extensions.")
+    for index, browser in enumerate(browsers, 1):
         directory = staged_directories[browser]
         profile = selected_profiles[browser]
-        print(f"\nSelected {browser.title()} profile: {profile}")
+        ui.section(f"{index + 2}", browser.title())
+        ui.detail("Selected profile", str(profile))
         if browser == "firefox":
-            print("Close Firefox completely, then launch the selected profile with:")
-            print(f"  firefox --no-remote --profile {shlex.quote(str(profile))}")
-            print("Then visit about:debugging#/runtime/this-firefox and choose")
-            print(f"Load Temporary Add-on…, then select {directory / 'manifest.json'}")
-            print("Firefox removes temporary add-ons when it restarts; a signed")
-            print("distribution is required for permanent installation.")
+            print("      1. Close Firefox completely.")
+            print("      2. Launch this profile:")
+            print(f"         firefox --no-remote --profile {shlex.quote(str(profile))}")
+            print("      3. Open about:debugging#/runtime/this-firefox.")
+            print("      4. Choose “Load Temporary Add-on…” and select:")
+            print(f"         {directory / 'manifest.json'}")
+            ui.note("Firefox temporary add-ons are removed when Firefox restarts.")
         else:
             executable = {
                 "chromium": "chromium",
@@ -431,15 +459,15 @@ def main(argv: list[str] | None = None) -> int:
                 "vivaldi": "vivaldi",
                 "edge": "microsoft-edge",
             }[browser]
-            print(
-                "Close the browser completely, then launch the selected profile with: "
-                f"{executable} --user-data-dir={shlex.quote(str(profile.parent))} "
-                f"--profile-directory={shlex.quote(profile.name)}"
-            )
-            print("Then open the browser's extensions page, enable Developer mode,")
-            print(f"choose Load unpacked, and select {directory}")
-            print(f"Extension ID expected by the native host: {args.extension_id}")
-    print("\nRestart the browser after registering the native host.")
+            print("      1. Close the browser completely.")
+            print("      2. Launch the selected profile:")
+            print(f"         {executable} --user-data-dir={shlex.quote(str(profile.parent))} "
+                  f"--profile-directory={shlex.quote(profile.name)}")
+            print("      3. Open the extensions page and enable Developer mode.")
+            print("      4. Choose “Load unpacked” and select:")
+            print(f"         {directory}")
+            ui.detail("Expected native host extension ID", args.extension_id)
+    ui.note("Restart the browser after completing the extension load step.")
     return 0
 
 
