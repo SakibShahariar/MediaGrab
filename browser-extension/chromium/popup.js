@@ -92,7 +92,7 @@ function classify(url, hint = "", mime = "") {
   if (/^(?:zip|7z|rar|tar|gz|bz2|xz|zst|tgz)$/.test(extension) || hint === "archive") return "Archive file";
   if (/^(?:woff2?|ttf|otf|eot)$/.test(extension) || hint === "font") return "Font file";
   if (hint === "download") return "Downloadable file";
-  if (hint === "document") return "Web page";
+  if (hint === "frame") return "Web page";
   return null;
 }
 
@@ -367,7 +367,7 @@ function scanTab(tabId) {
             }
           } catch { /* Ignore malformed subtitle URLs without failing the page scan. */ }
         } else if (tag === "iframe" || tag === "frame") {
-          add(element.getAttribute("src"), "document");
+          add(element.getAttribute("src"), "frame");
         } else if (tag === "embed") {
           add(element.getAttribute("src"), "download");
         } else if (tag === "object") {

@@ -9,9 +9,13 @@ const EXTENSIONS = ["firefox", "chromium"];
 
 function functionSource(source, name, nextName) {
   const start = source.indexOf("function " + name + "(");
-  const end = source.indexOf("function " + nextName + "(", start);
+  const candidates = [
+    source.indexOf("function " + nextName + "(", start),
+    source.indexOf("async function " + nextName + "(", start)
+  ].filter(index => index >= 0);
+  const end = Math.min(...candidates);
   assert.notEqual(start, -1, name + " exists");
-  assert.notEqual(end, -1, nextName + " exists");
+  assert.ok(Number.isFinite(end), nextName + " exists");
   return source.slice(start, end);
 }
 
@@ -44,7 +48,7 @@ for (const browserName of EXTENSIONS) {
     assert.equal(context.classify("https://cdn.test/manual.pdf"), "Document file");
     assert.equal(context.classify("https://cdn.test/bundle.tar.gz"), "Archive file");
     assert.equal(context.classify("https://cdn.test/font.woff2"), "Font file");
-    assert.equal(context.classify("https://cdn.test/embed", "document"), "Web page");
+    assert.equal(context.classify("https://cdn.test/embed", "frame"), "Web page");
     assert.equal(context.classify("https://cdn.test/no-extension", "download"), "Downloadable file");
     assert.equal(context.classify("https://cdn.test/unrelated"), null);
   });
