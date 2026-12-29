@@ -785,6 +785,12 @@ function candidateIdentityKey(item) {
   return [base, height, width, bandwidth, item.format || "", item.language || ""].join("|");
 }
 
+function candidateKindsCompatible(left, right) {
+  if (left === right) return true;
+  const isVideo = (kind) => kind === "Preview clip" || /Video/.test(String(kind || ""));
+  return isVideo(left) && isVideo(right);
+}
+
 async function fetchMediaResource(url, options = {}) {
   const request = {...options, redirect: "follow"};
   // Public CDNs commonly return Access-Control-Allow-Origin: *. Such
@@ -1483,9 +1489,11 @@ function candidateCanMerge(existing, incoming) {
 }
 
 function upsertCandidate(map, item) {
-  const base = candidateDedupKey(item.url) + "|" + (item.kind || "");
+  const resourceKey = candidateDedupKey(item.url);
   for (const [key, existing] of map.entries()) {
-    if (!key.startsWith(base + "|") || !candidateCanMerge(existing, item)) continue;
+    if (candidateDedupKey(existing.url) !== resourceKey ||
+        !candidateKindsCompatible(existing.kind, item.kind) ||
+        !candidateCanMerge(existing, item)) continue;
     map.set(key, mergeCandidateMetadata(existing, item));
     return key;
   }
@@ -1497,19 +1505,13 @@ function upsertCandidate(map, item) {
 
 function retainCandidateMetadata(cache, tabId, item) {
   const tabPrefix = String(tabId) + "|";
-  const base = tabPrefix + candidateDedupKey(item.url) + "|" + (item.kind || "");
+  const resourceKey = candidateDedupKey(item.url);
   let match = null;
   for (const [key, cached] of cache.entries()) {
-    if (!key.startsWith(base + "|")) continue;
-    const oldHeight = Number(cached.height) || 0;
-    const newHeight = Number(item.height) || 0;
-    const oldWidth = Number(cached.width) || 0;
-    const newWidth = Number(item.width) || 0;
-    const oldBandwidth = Number(cached.bandwidth) || 0;
-    const newBandwidth = Number(item.bandwidth) || 0;
-    if ((oldHeight && newHeight && oldHeight !== newHeight) ||
-        (oldWidth && newWidth && oldWidth !== newWidth) ||
-        (oldBandwidth && newBandwidth && oldBandwidth !== newBandwidth)) continue;
+    if (!key.startsWith(tabPrefix) ||
+        candidateDedupKey(cached.url) !== resourceKey ||
+        !candidateKindsCompatible(cached.kind, item.kind) ||
+        !candidateCanMerge(cached, item)) continue;
     match = [key, cached];
     break;
   }
