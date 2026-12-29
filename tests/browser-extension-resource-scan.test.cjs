@@ -604,6 +604,51 @@ for (const browserName of EXTENSIONS) {
     assert.equal(otherTab.height, null, "metadata must not leak between tabs");
   });
 
+  test(browserName + ": persists best resolution across popup lifetimes and skips redundant probes", async () => {
+    const identityStart = source.indexOf("function candidateDedupKey(");
+    const identityEnd = source.indexOf("\\nasync function fetchMediaResource", identityStart);
+    const cacheStart = source.indexOf("const candidateMetadataCache = new Map()");
+    const cacheEnd = source.indexOf("\\nconst typeFilter =", cacheStart);
+    const mergeStart = source.indexOf("function candidateCanMerge(");
+    const mergeEnd = source.indexOf("\\nasync function probeVideoMetadata(", mergeStart);
+    const code = source.slice(identityStart, identityEnd) + "\\n" +
+      source.slice(cacheStart, cacheEnd) + "\\n" +
+      source.slice(mergeStart, mergeEnd) +
+      "\\nthis.retainCandidateMetadata = retainCandidateMetadata;" +
+      " this.hydrateCandidateMetadataCache = hydrateCandidateMetadataCache;" +
+      " this.persistCandidateMetadataCache = persistCandidateMetadataCache;" +
+      " this.cache = candidateMetadataCache;";
+    const storage = {value: {}, async get(key) { return {[key]: this.value[key]}; },
+      async set(values) { Object.assign(this.value, values); }};
+    const makeContext = () => ({URL, api: {storage: {session: storage}},
+      console: {debug() {}}});
+    const firstContext = makeContext();
+    vm.runInNewContext(code, firstContext);
+    const first = firstContext.retainCandidateMetadata(firstContext.cache, 42, {
+      url: "https://cdn.example.com/movie.mp4?token=first", kind: "Video file",
+      width: 1920, height: 1080, duration: 91, label: "1080p"
+    });
+    assert.equal(first.height, 1080);
+    await firstContext.persistCandidateMetadataCache();
+
+    // Simulate closing and reopening the popup: a fresh JS context must recover
+    // the previous dimensions from browser session storage.
+    const reopened = makeContext();
+    vm.runInNewContext(code, reopened);
+    await reopened.hydrateCandidateMetadataCache();
+    const later = reopened.retainCandidateMetadata(reopened.cache, 42, {
+      url: "https://cdn.example.com/movie.mp4?token=rotated", kind: "Video file",
+      width: null, height: null, duration: null, label: "Video"
+    });
+    assert.equal(later.height, 1080, "reopened popup retains the first successful resolution");
+    assert.equal(later.width, 1920);
+    assert.equal(later.duration, 91);
+    assert.equal(later.label, "1080p");
+    assert.equal(reopened.cache.size, 1, "rotated signed URL does not create another cached resource");
+    await reopened.persistCandidateMetadataCache();
+    assert.equal(storage.value.mediagrabCandidateMetadataCache.length, 1);
+  });
+
   test(browserName + ": rescans render retained metadata instead of raw scan results", () => {
     assert.match(source, /const candidateMetadataCache = new Map\(\)/);
     assert.match(source, /candidateMetadataCache\.clear\(\)/);
