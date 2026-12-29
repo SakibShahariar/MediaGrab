@@ -368,6 +368,35 @@ for (const browserName of EXTENSIONS) {
     assert.equal(richer.size, 9000, "a later estimate cannot replace an existing size");
   });
 
+  test(browserName + ": merges refreshed signed URLs without losing metadata or collapsing quality variants", () => {
+    const code = source.slice(source.indexOf("function candidateDedupKey("), source.indexOf("\nasync function fetchMediaResource", source.indexOf("function candidateDedupKey("))) +
+      "\n" + source.slice(source.indexOf("function retainCandidateMetadata("), source.indexOf("\nasync function scanActiveTab", source.indexOf("function retainCandidateMetadata("))) +
+      "\nthis.candidateIdentityKey = candidateIdentityKey; this.retainCandidateMetadata = retainCandidateMetadata; this.mergeCandidateMetadata = mergeCandidateMetadata;";
+    const context = {URL};
+    vm.runInNewContext(code, context);
+    const cache = new Map();
+    const first = context.retainCandidateMetadata(cache, 7, {
+      url:"https://cdn.example.com/movie.m3u8?token=old", kind:"Video file",
+      height:null, width:null, size:1200, estimatedSize:true
+    });
+    const refreshed = context.retainCandidateMetadata(cache, 7, {
+      url:"https://cdn.example.com/movie.m3u8?token=new", kind:"Video file",
+      height:1080, width:1920, label:"1080p", size:1400, estimatedSize:false
+    });
+    assert.equal(refreshed.height, 1080);
+    assert.equal(refreshed.width, 1920);
+    assert.equal(refreshed.size, 1400, "confirmed size replaces an estimate");
+    assert.equal(refreshed.estimatedSize, false);
+    assert.match(refreshed.url, /token=new/, "the current signed URL replaces a stale token");
+    const lower = context.retainCandidateMetadata(cache, 7, {
+      url:"https://cdn.example.com/movie.m3u8?token=third", kind:"Video file",
+      height:720, width:1280, bandwidth:2500000, label:"720p"
+    });
+    assert.equal(lower.height, 720, "a distinct quality variant remains separate");
+    assert.equal(cache.size, 2);
+    assert.equal(first.height, null);
+  });
+
   test(browserName + ": retains the best video metadata across repeated scans", () => {
     const code = functionSource(source, "retainCandidateMetadata", "scanActiveTab") +
       "\nthis.retainCandidateMetadata = retainCandidateMetadata;";
