@@ -342,4 +342,34 @@ for (const browserName of EXTENSIONS) {
     assert.equal(unsafeRequests, 0, "local endpoints are never probed");
   });
 
+  test(browserName + ": preserves richer resolution metadata when refreshed candidates merge", () => {
+    const code = functionSource(source, "mergeCandidateMetadata", "scanActiveTab") +
+      "\\nthis.mergeCandidateMetadata = mergeCandidateMetadata;";
+    const context = {};
+    vm.runInNewContext(code, context);
+    const refreshed = context.mergeCandidateMetadata(
+      {kind:"Video file", observed:true, height:null, width:null, duration:0, label:"", size:null},
+      {kind:"Video file", height:1080, width:1920, duration:92, label:"1080p",
+        size:2500000, estimatedSize:true, thumbnail:"https://cdn.example.com/poster.jpg"}
+    );
+    assert.equal(refreshed.height, 1080);
+    assert.equal(refreshed.width, 1920);
+    assert.equal(refreshed.duration, 92);
+    assert.equal(refreshed.label, "1080p");
+    assert.equal(refreshed.size, 2500000);
+    assert.equal(refreshed.thumbnail, "https://cdn.example.com/poster.jpg");
+    assert.equal(refreshed.observed, true);
+    const richer = context.mergeCandidateMetadata(
+      {height:1080, label:"1080p", size:9000, estimatedSize:false},
+      {height:720, label:"720p", size:10000, estimatedSize:true}
+    );
+    assert.equal(richer.height, 1080, "a later poorer scan cannot downgrade resolution");
+    assert.equal(richer.size, 9000, "a later estimate cannot replace an existing size");
+  });
+
+  test(browserName + ": enriches duplicate scan and manifest candidates instead of discarding metadata", () => {
+    assert.match(source, /Object\\.assign\\(existing, mergeCandidateMetadata\\(existing, item\\)\\)/);
+    assert.match(source, /expanded\\.set\\(key, expanded\\.has\\(key\\) \\? mergeCandidateMetadata/);
+  });
+
 }
