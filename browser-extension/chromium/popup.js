@@ -1677,7 +1677,7 @@ async function scanActiveTab() {
     // result list, not an arbitrary first six. Keep network concurrency bounded.
     const unresolvedVideos = sorted.slice(0, MAX_CANDIDATES)
       .map(([, item]) => item)
-      .filter((item) => /Video/.test(String(item.kind || "")) &&
+      .filter((item) => (/Video/.test(String(item.kind || "")) || item.kind === "Preview clip") &&
         !candidateHeight(item) && item.url && !/\.(?:m3u8|mpd)(?:$|[?#])/i.test(item.url));
     for (let offset = 0; offset < unresolvedVideos.length; offset += 10) {
       const batch = unresolvedVideos.slice(offset, offset + 10);
