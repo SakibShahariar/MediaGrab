@@ -279,7 +279,9 @@ def test_popup_restores_media_thumbnails_and_applies_full_browser_theme_palette(
         js = (EXT / browser / "popup.js").read_text(encoding="utf-8")
         css = (EXT / browser / "popup.css").read_text(encoding="utf-8")
         assert 'thumb.className = "thumb"' in js
-        assert 'image.src = pageMeta.thumbnail' in js
+        assert 'image.src = item.thumbnail' in js
+        assert 'videoUrl,' in js
+        assert 'candidateDedupKey(pageMeta.videoUrl) === candidateDedupKey(item.url)' in js
         assert 'image.loading = "lazy"' in js
         assert 'durationNode.className = "duration"' in js
         assert '"--browser-popup": colors && colors.popup' in js
