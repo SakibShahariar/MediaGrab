@@ -4,31 +4,29 @@ Use the guided installer to register MediaGrab's native-messaging host and get t
 
 ## Guided setup
 
-From the repository root, after installing MediaGrab:
+Run one command from the source checkout after installing MediaGrab:
 
 ```sh
 python scripts/install_browser_integration.py --browser both
 ```
 
-Choose `firefox`, `zen`, `chromium`, `chrome`, `brave`, `vivaldi`, or `edge` instead of `both` to configure only one browser. Zen is handled through the Firefox-compatible extension API, with its native-host registration automatically placed in `~/.zen`. The script registers the native host using the existing native-host installer, then prints the extension directory and the steps for loading it.
+Choose `firefox`, `zen`, `chromium`, `chrome`, `brave`, `vivaldi`, or `edge` to configure one browser. The installer registers the native host and stages the matching extension under `~/.local/share/mediagrab/browser-extension/`, so the extension no longer depends on the source checkout.
 
-For a Fedora RPM installation, use:
+- **Zen:** the installer detects the default profile under `~/.zen` and registers the extension there. Close Zen before running the command, then restart it afterward. If multiple profiles exist and no default can be identified, pass `--profile /path/to/profile`.
+- **Firefox:** open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and select the printed `manifest.json`. Firefox temporary add-ons must be loaded again after a browser restart. Permanent Firefox installation requires a signed add-on distribution.
+- **Chromium, Chrome, Brave, Vivaldi, and Edge:** open the browser's extensions page, enable **Developer mode**, choose **Load unpacked**, and select the printed extension directory. The extension ID is shown by the installer.
 
-```sh
-python3 /usr/share/mediagrab/install_browser_integration.py --browser firefox
-```
+These browser confirmation steps cannot be bypassed safely by a local installer. The native host registration itself is automatic. Restart the browser after setup.
 
-The RPM ships the extension files under `/usr/share/mediagrab/browser-extension/`. Use `--browser brave` or another Chromium-family browser for Chromium extensions.
-
-If a browser was already running during native-host registration, restart it before loading the extension. Firefox's `about:debugging` temporary-add-on flow is temporary and must be repeated after Firefox restarts. A permanently installed Firefox add-on requires a signed distribution package; this script does not attempt to bypass Firefox's signing requirements. Chromium-family browsers require Developer mode and the Load unpacked action unless the extension is distributed through a supported store or managed deployment.
-
-To remove the native-host registration, pass `--uninstall` with the same browser selection:
+For a Fedora RPM installation, run:
 
 ```sh
-python scripts/install_browser_integration.py --browser both --uninstall
+python3 /usr/share/mediagrab/install_browser_integration.py --browser zen
 ```
 
-This removes only MediaGrab's native-messaging registration files. It does not uninstall the desktop application or remove the extension from the browser.
+The RPM includes both extension bundles and the guided installer.
+
+To remove the native-host registration, pass `--uninstall` with the same browser selection. For Zen, this also removes MediaGrab's extension registration from the selected profile; it does not delete the staged extension files.
 
 ## Advanced native-host options
 
