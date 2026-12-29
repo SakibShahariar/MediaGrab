@@ -651,7 +651,12 @@ for (const browserName of EXTENSIONS) {
 
   test(browserName + ": rescans render retained metadata instead of raw scan results", () => {
     assert.match(source, /const candidateMetadataCache = new Map\(\)/);
-    assert.match(source, /candidateMetadataCache\.clear\(\)/);
+    assert.match(source, /CANDIDATE_METADATA_CACHE_KEY = "mediagrabCandidateMetadataCache"/);
+    assert.match(source, /await hydrateCandidateMetadataCache\\(\\)/);
+    assert.match(source, /await persistCandidateMetadataCache\\(\\)/);
+    assert.match(source, /const retained = retainCandidateMetadata\\(candidateMetadataCache, tab\\.id, item\\)/);
+    assert.match(source, /!candidateHeight\\(item\\)/,
+      "cached resolution is merged before unresolved-video probing");
     assert.match(source, /const retained = retainCandidateMetadata\(candidateMetadataCache, tab\.id, item\)/);
     assert.match(source, /addCandidate\(retained\.url, retained, tab\.id, tab\.url\)/);
   });
