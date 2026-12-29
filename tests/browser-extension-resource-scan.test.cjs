@@ -687,7 +687,8 @@ for (const browserName of EXTENSIONS) {
     assert.match(source, /Limit each scan to ten unresolved direct videos/);
     assert.match(source, /\/Video\/\.test\(String\(item\.kind \|\| ""\)\) \|\| item\.kind === "Preview clip"/,
       "all browser-observed video resource kinds, including Video resource, must be probed");
-    assert.match(source, /offset < unresolvedVideos\.length; offset \+= 10/);
+    assert.ok(source.includes(".slice(0, 3)"), "each scan probes at most three unresolved videos");
+    assert.ok(source.includes('"metadataProbeAttemptedAt"'), "probe cooldown survives candidate merges");
   });
 
 }
