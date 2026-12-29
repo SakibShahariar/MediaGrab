@@ -1444,6 +1444,7 @@ async function scanActiveTab() {
   statusNode.textContent = "Scanning…";
   try {
     const [tab] = await api.tabs.query({active: true, currentWindow: true});
+    if (scanSequence !== activeScanSequence) return;
     if (!tab || typeof tab.id !== "number") throw new Error("No active tab");
     currentTabForCrawl = tab;
     const [resources, observed, meta] = await Promise.all([
