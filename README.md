@@ -62,7 +62,7 @@ Choose one browser with `--browser firefox`, `--browser zen`, `--browser brave`,
 For the Fedora RPM, run:
 
 ```sh
-python3 /usr/share/mediagrab/install_browser_integration.py --browser firefox
+python3 /usr/share/mediagrab/install_browser_integration.py --browser both
 ```
 
 The installer registers the native connection and copies extension files to a stable location under `~/.local/share/mediagrab/`. Close Zen first; the installer then installs it into the detected default profile automatically. Firefox and Chromium-family browsers still require a one-time manual load/approval because their extension security policies do not permit this installer to silently load an unpacked extension.
