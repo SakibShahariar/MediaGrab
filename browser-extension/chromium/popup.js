@@ -330,7 +330,7 @@ function resolutionLabel(height) {
 
 function candidateHeight(item) {
   return Number(item && item.height) ||
-    Number(String(item && item.label || "").match(/(?:^|\\D)(\\d{2,4})p(?:\\D|$)/i)?.[1]) || 0;
+    Number(String(item && item.label || "").match(/(?:^|\D)(\d{2,4})p(?:\D|$)/i)?.[1]) || 0;
 }
 
 function safeFilenamePart(value) {
