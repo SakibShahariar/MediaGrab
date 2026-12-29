@@ -169,3 +169,12 @@ body.sidebar-page .topbar { gap: 0; }
 }
 .crawl-option-fields label { justify-content: space-between; }
 .crawl-option-fields select { min-width: 58px; }
+
+.group-heading {
+  width: 100%; gap: 7px; border: 0; border-radius: 0; text-align: left;
+  cursor: pointer; font: inherit; letter-spacing: inherit; text-transform: inherit;
+}
+.group-heading:hover { background: color-mix(in srgb, var(--browser-popup-text, CanvasText) 5%, var(--browser-popup, Canvas)); }
+.group-chevron { width: 10px; flex: 0 0 10px; color: var(--muted); font-size: 12px; }
+.group-name { flex: 1 1 auto; }
+.group-items[hidden] { display: none; }
