@@ -438,8 +438,8 @@ def test_bulk_handoff_cleans_up_observed_candidates() -> None:
     for browser in ("chromium", "firefox"):
         source = (EXT / browser / "popup.js").read_text(encoding="utf-8")
         bulk = source.split("async function addSelectedCandidates() {", 1)[1].split("function selectVisibleCandidates", 1)[0]
-        assert "if (item.observed && currentTabForCrawl && typeof currentTabForCrawl.id === \"number\")" in bulk
-        assert "removeObservedCandidate(currentTabForCrawl.id, item.url)" in bulk
+        assert "if (item.observed && handoffTabId !== null)" in bulk
+        assert "removeObservedCandidate(handoffTabId, item.url)" in bulk
         assert "MediaGrab candidate cleanup failed:" in bulk
 
 
