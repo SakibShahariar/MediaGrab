@@ -4,6 +4,7 @@
 
 - Browser popup is now compact and background media detection starts automatically (all-HTTP(S)-sites permission is requested at install instead of via a popup toggle).
 - Integrated Zen extension installation into the guided browser setup; no separate Zen script is needed.
+- Added profile discovery and interactive profile selection for Firefox, Zen, Chromium, Chrome, Brave, Vivaldi, and Edge. The likely default/last-used profile is suggested but never silently selected when multiple profiles exist.
 
 ## v0.1.0 — 2026-11-29
 
