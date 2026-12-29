@@ -383,3 +383,17 @@ def test_chromium_side_panel_open_keeps_the_user_gesture_synchronous() -> None:
     assert "const opening = api.sidePanel.open({windowId: api.windows.WINDOW_ID_CURRENT});" in click
     assert click.index("api.sidePanel.open(") < click.index("await opening;")
     assert "await api.windows.getCurrent()" not in click
+
+ 
+def test_popup_supports_stable_sorting_and_hide_added_filter() -> None:
+    for browser in ("firefox", "chromium"):
+        html = (EXT / browser / "popup.html").read_text(encoding="utf-8")
+        css = (EXT / browser / "popup.css").read_text(encoding="utf-8")
+        js = (EXT / browser / "popup.js").read_text(encoding="utf-8")
+        assert 'id="sort-candidates"' in html
+        assert 'id="hide-added"' in html
+        assert "function sortCandidateGroup(group)" in js
+        assert 'mode === "name"' in js and 'mode === "size"' in js
+        assert "matchesAdded" in js
+        assert 'node.dataset.added = "true"' in js
+        assert ".sort-filter-label" in css

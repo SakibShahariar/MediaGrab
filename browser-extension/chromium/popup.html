@@ -27,6 +27,9 @@
           <option>Documents</option><option>Archives</option><option>Other files</option>
         </select>
       </label>
+      <label class="sort-filter-label">Sort
+        <select id="sort-candidates"><option value="found">Found</option><option value="name">Name</option><option value="size">Largest</option></select>
+      </label>
       <label class="size-filter-label">Min size
         <select id="minimum-size-filter">
           <option value="0">Any</option><option value="102400">100 KB</option>
@@ -34,6 +37,7 @@
           <option value="5242880">5 MB</option><option value="10485760">10 MB</option>
         </select>
       </label>
+      <label class="hide-added-label"><input id="hide-added" type="checkbox"> Hide added</label>
       <span id="selection-summary" role="status" aria-live="polite">Nothing selected</span>
     </div>
     <div class="selection-actions">
