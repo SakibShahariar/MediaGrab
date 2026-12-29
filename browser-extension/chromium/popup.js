@@ -1774,12 +1774,20 @@ async function scanActiveTab() {
     });
     // Probe every unresolved direct-video candidate that can appear in the
     // result list, not an arbitrary first six. Keep network concurrency bounded.
+    // Limit each scan to ten unresolved direct videos. Failed probes are
+    // cooled down for five minutes so automatic/manual rescans do not hammer
+    // the same protected or session-bound media URL repeatedly.
+    const probeNow = Date.now();
     const unresolvedVideos = sorted.slice(0, MAX_CANDIDATES)
       .map(([, item]) => item)
       .filter((item) => (/Video/.test(String(item.kind || "")) || item.kind === "Preview clip") &&
-        !candidateHeight(item) && item.url && !/\.(?:m3u8|mpd)(?:$|[?#])/i.test(item.url));
-    for (let offset = 0; offset < unresolvedVideos.length; offset += 10) {
-      const batch = unresolvedVideos.slice(offset, offset + 10);
+        !candidateHeight(item) && item.url &&
+        probeNow - Number(item.metadataProbeAttemptedAt || 0) >= 5 * 60 * 1000 &&
+        !/\.(?:m3u8|mpd)(?:$|[?#])/i.test(item.url))
+      .slice(0, 10);
+    if (unresolvedVideos.length) {
+      for (const item of unresolvedVideos) item.metadataProbeAttemptedAt = probeNow;
+      const batch = unresolvedVideos;
       const probed = await probeVideoMetadata(tab.id, batch.map((item) => item.url));
       if (scanSequence !== activeScanSequence) return;
       const byUrl = new Map(probed.filter((entry) => entry && entry.height)
@@ -1792,6 +1800,7 @@ async function scanActiveTab() {
         item.duration = item.duration || metadata.duration;
         item.label = item.label && item.label !== "Video" ? item.label : resolutionLabel(metadata.height);
       }
+    }
     }
     if (scanSequence !== activeScanSequence) return;
     for (const [, item] of sorted.slice(0, MAX_CANDIDATES)) {
