@@ -1044,7 +1044,8 @@ async function crawlPages(rootUrl, maxDepth, maxPages, fetchPage, onProgress, si
             if (!resource || typeof resource.url !== "string") continue;
             const kind = classify(resource.url, resource.hint || "");
             if (!kind || kind === "Media segment") continue;
-            if (!candidates.has(resource.url)) candidates.set(resource.url, {
+            const resourceKey = candidateDedupKey(resource.url);
+            if (!candidates.has(resourceKey)) candidates.set(resourceKey, {
               url: resource.url, kind, priority: priorityFor(kind), observed: false,
               sourcePage: page.url, sourceTitle: result.title || ""
             });
@@ -1427,7 +1428,7 @@ function addCandidate(url, item, tabId, pageUrl = "") {
   }
   group.querySelector(".group-items").append(node);
   sortCandidateGroup(group);
-  renderedCandidateUrls.add(url);
+  renderedCandidateUrls.add(candidateDedupKey(url));
   applyCandidateFilter();
 }
 
@@ -1820,7 +1821,7 @@ async function startLinkedCrawl() {
       }, crawlController.signal);
     const additional = [];
     for (const item of result.candidates) {
-      if (renderedCandidateUrls.has(item.url)) continue;
+      if (renderedCandidateUrls.has(candidateDedupKey(item.url))) continue;
       if (item.kind === "HLS playlist" || item.kind === "DASH manifest") {
         try {
           const expanded = item.kind === "HLS playlist"
@@ -1828,13 +1829,13 @@ async function startLinkedCrawl() {
           for (const row of expanded) {
             row.sourcePage = item.sourcePage;
             row.sourceTitle = item.sourceTitle;
-            if (!renderedCandidateUrls.has(row.url)) additional.push(row);
+            if (!renderedCandidateUrls.has(candidateDedupKey(row.url))) additional.push(row);
           }
         } catch (error) { console.debug("MediaGrab crawled manifest expansion unavailable:", error.message); }
       } else additional.push(item);
     }
     for (const item of additional) {
-      if (renderedCandidateUrls.has(item.url)) continue;
+      if (renderedCandidateUrls.has(candidateDedupKey(item.url))) continue;
       addCandidate(item.url, item, tab.id, item.sourcePage || tab.url);
     }
     if (crawlStatusNode) crawlStatusNode.textContent =
