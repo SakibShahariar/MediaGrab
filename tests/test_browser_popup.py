@@ -472,7 +472,7 @@ def test_bulk_handoff_cleanup_uses_original_tab_after_rescan() -> None:
 def test_candidate_identity_is_stable_across_metadata_enrichment_and_keeps_variants() -> None:
     for browser in ("chromium", "firefox"):
         source = (EXT / browser / "popup.js").read_text(encoding="utf-8")
-        identity = source.split("function candidateIdentityKey(item) {", 1)[1].split("\\n}", 1)[0]
+        identity = source.split("function candidateIdentityKey(item) {", 1)[1].split("\n}", 1)[0]
         assert "item.height" not in identity
         assert "item.width" not in identity
         assert "candidateDedupKey(item.url)" in identity
