@@ -223,6 +223,75 @@ function readPageMeta(tabId) {
     {title: "", thumbnail: "", duration: 0, width: 0, height: 0});
 }
 
+async function probeResourceSize(rawUrl, referer = "") {
+  let url;
+  try { url = new URL(rawUrl); } catch { return null; }
+  if (!/^https?:$/.test(url.protocol) || url.username || url.password) return null;
+  const host = url.hostname.toLowerCase();
+  if (!host || host === "localhost" || host.endsWith(".localhost") ||
+      host.endsWith(".local") || host.endsWith(".internal") ||
+      host.endsWith(".test") || host.endsWith(".invalid") ||
+      host.endsWith(".example") || host.startsWith("[") ||
+      /^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(host)) return null;
+
+  let pageReferrer = "";
+  try {
+    const parsedReferrer = new URL(referer);
+    if (/^https?:$/.test(parsedReferrer.protocol)) pageReferrer = parsedReferrer.href;
+  } catch { /* The active tab may be a browser-internal page. */ }
+
+  const request = async (method, range = false) => {
+    const response = await fetch(url.href, {
+      method,
+      credentials: "include",
+      redirect: "follow",
+      cache: "no-store",
+      referrer: pageReferrer || undefined,
+      referrerPolicy: "strict-origin-when-cross-origin",
+      headers: range ? {Range: "bytes=0-0"} : {},
+      signal: AbortSignal.timeout(8000)
+    });
+    return response;
+  };
+  const declaredLength = (response) => {
+    const raw = response.headers && response.headers.get("content-length");
+    if (!raw || !/^\\d+$/.test(raw)) return null;
+    const value = Number(raw);
+    return Number.isSafeInteger(value) && value > 0 ? value : null;
+  };
+  try {
+    try {
+      const head = await request("HEAD");
+      const size = head.ok ? declaredLength(head) : null;
+      if (size !== null) return {bytes: size, estimated: true, source: "head"};
+    } catch { /* Fall back to a one-byte range request. */ }
+
+    const response = await request("GET", true);
+    try {
+      if (response.status === 206) {
+        const value = response.headers && response.headers.get("content-range");
+        const match = typeof value === "string" && value.match(/^bytes\\s+0-0\\/(\\d+)$/i);
+        if (match) {
+          const size = Number(match[1]);
+          if (Number.isSafeInteger(size) && size > 0) {
+            return {bytes: size, estimated: false, source: "content-range"};
+          }
+        }
+      } else if (response.status === 200) {
+        const size = declaredLength(response);
+        if (size !== null) return {bytes: size, estimated: true, source: "range-ignored"};
+      }
+      return null;
+    } finally {
+      if (response.body && typeof response.body.cancel === "function") {
+        try { await response.body.cancel(); } catch { /* The response may already be closed. */ }
+      }
+    }
+  } catch {
+    return null;
+  }
+}
+
 function formatBytes(bytes) {
   if (!Number.isFinite(bytes) || bytes < 0) return "Size unknown";
   if (bytes === 0) return "0 B";
@@ -604,7 +673,7 @@ async function expandDashManifest(url, sourceItem) {
   return output;
 }
 
-function addCandidate(url, item, tabId) {
+function addCandidate(url, item, tabId, pageUrl = "") {
   const node = document.createElement("li");
   node.className = "candidate card";
   const parsed = new URL(url);
@@ -651,6 +720,16 @@ function addCandidate(url, item, tabId) {
     ? (item.language ? languageLabel(item.language.split(/[-_]/, 1)[0]) : (item.label || "")) : "";
   const durationLabel = formatDuration(item.duration || 0);
   display.textContent = [languageText, sizeLabel, durationLabel ? "Duration " + durationLabel : ""].filter(Boolean).join(" · ");
+  const hasKnownSize = Number.isSafeInteger(item.size) && item.size >= 0;
+  if (!hasKnownSize && !item.estimatedSize && !isManifest && item.kind !== "Media segment") {
+    probeResourceSize(url, pageUrl).then((result) => {
+      if (!result || !node.isConnected) return;
+      item.size = result.bytes;
+      item.estimatedSize = result.estimated;
+      const updatedSize = (result.estimated ? "~" : "") + formatBytes(result.bytes);
+      display.textContent = [languageText, updatedSize, durationLabel ? "Duration " + durationLabel : ""].filter(Boolean).join(" · ");
+    });
+  }
 
   function makeAction(type, label, doneLabel, className) {
     const button = document.createElement("button");
@@ -838,7 +917,7 @@ async function scanActiveTab() {
         : item.kind.includes("Audio") ? 1 : item.kind.includes("Subtitle") ? 2 : 3;
       return rank(a[1]) - rank(b[1]) || (Number(b[1].height) || 0) - (Number(a[1].height) || 0);
     });
-    for (const [, item] of sorted.slice(0, MAX_CANDIDATES)) addCandidate(item.url, item, tab.id);
+    for (const [, item] of sorted.slice(0, MAX_CANDIDATES)) addCandidate(item.url, item, tab.id, tab.url);
     applyCandidateFilter();
     statusNode.textContent = sorted.length ? "" : "No downloadable resources found on this page yet.";
   } catch (error) {
