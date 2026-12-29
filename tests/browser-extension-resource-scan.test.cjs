@@ -207,6 +207,22 @@ for (const browserName of EXTENSIONS) {
       error=>error && error.name==="AbortError");
   });
 
+
+  test(browserName + ": groups resource types and reports aggregate selection size", () => {
+    const start = source.indexOf("function candidateGroupForKind(");
+    const end = source.indexOf("\nfunction updateSelectionSummary(", start);
+    assert.notEqual(start, -1);
+    const context = {URL};
+    vm.runInNewContext(source.slice(start, end) + "\nthis.candidateGroupForKind = candidateGroupForKind; this.candidateIsBulkDownloadable = candidateIsBulkDownloadable;", context);
+    assert.equal(context.candidateGroupForKind("Video file"), "Video");
+    assert.equal(context.candidateGroupForKind("Subtitle file"), "Subtitles");
+    assert.equal(context.candidateGroupForKind("HLS playlist"), "Streams");
+    assert.equal(context.candidateGroupForKind("Document file"), "Documents");
+    assert.equal(context.candidateIsBulkDownloadable({url:"https://cdn.example.com/file.pdf",kind:"Document file"}), true);
+    assert.equal(context.candidateIsBulkDownloadable({url:"https://cdn.example.com/master.m3u8",kind:"HLS playlist"}), false);
+    assert.equal(context.candidateIsBulkDownloadable({url:"https://cdn.example.com/segment.ts",kind:"Media segment"}), false);
+  });
+
   test(browserName + ": exposes useful scan result details and size confidence", () => {
     const start = source.indexOf("function candidateDetailRows(");
     const end = source.indexOf("\nfunction addCandidate(", start);

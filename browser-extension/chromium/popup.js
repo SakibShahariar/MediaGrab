@@ -502,14 +502,137 @@ async function removeObservedCandidate(tabId, url) {
   await api.storage.session.set({[STORAGE_KEY]: candidates.filter((item) => item.tabId !== tabId || item.url !== url)});
 }
 
+
+const selectedCandidates = new Map();
+const candidateGroups = new Map();
+const typeFilter = document.getElementById("type-filter");
+const selectVisibleButton = document.getElementById("select-visible");
+const clearSelectionButton = document.getElementById("clear-selection");
+const invertSelectionButton = document.getElementById("invert-selection");
+const bulkDownloadButton = document.getElementById("bulk-download");
+const selectionSummary = document.getElementById("selection-summary");
+
+function candidateGroupForKind(kind) {
+  if (/HLS|DASH|stream|manifest/i.test(kind)) return "Streams";
+  if (/Video|Preview/i.test(kind)) return "Video";
+  if (/Audio/i.test(kind)) return "Audio";
+  if (/Subtitle/i.test(kind)) return "Subtitles";
+  if (/Image/i.test(kind)) return "Images";
+  if (/Document|Web page/i.test(kind)) return "Documents";
+  if (/Archive/i.test(kind)) return "Archives";
+  return "Other files";
+}
+
+function candidateIsBulkDownloadable(item) {
+  return item && item.kind !== "HLS playlist" && item.kind !== "DASH manifest" &&
+    item.kind !== "Media segment" && /^https?:$/.test((() => {
+      try { return new URL(item.url).protocol; } catch { return ""; }
+    })());
+}
+
+function updateSelectionSummary() {
+  const items = [...selectedCandidates.values()];
+  const known = items.filter(item => Number.isSafeInteger(item.size) && item.size >= 0);
+  const total = known.reduce((sum, item) => sum + item.size, 0);
+  const unknown = items.length - known.length;
+  const estimated = known.some(item => item.estimatedSize);
+  const sizeText = known.length ? (estimated ? "~" : "") + formatBytes(total) : "size unknown";
+  selectionSummary.textContent = items.length
+    ? items.length + " selected · " + sizeText + (unknown ? " · " + unknown + " unknown" : "")
+    : "Nothing selected";
+  bulkDownloadButton.disabled = items.length === 0;
+  bulkDownloadButton.textContent = items.length ? "Add selected (" + items.length + ")" : "Add selected";
+}
+
 function applyCandidateFilter() {
   const query = filterInput.value.trim().toLowerCase();
-  for (const node of list.children) {
-    node.hidden = Boolean(query) && !node.dataset.search.includes(query);
+  const category = typeFilter ? typeFilter.value : "all";
+  for (const node of list.querySelectorAll(".candidate")) {
+    const matchesText = !query || node.dataset.search.includes(query);
+    const matchesType = category === "all" || node.dataset.group === category;
+    node.hidden = !matchesText || !matchesType;
+  }
+  for (const group of list.querySelectorAll(".resource-group")) {
+    const visible = group.querySelectorAll(".candidate:not([hidden])").length;
+    group.hidden = visible === 0;
+    const count = group.querySelector(".group-count");
+    if (count) count.textContent = String(visible);
+  }
+}
+
+function setCandidateSelected(node, checked) {
+  const item = node._mediagrabItem;
+  if (!item || !candidateIsBulkDownloadable(item)) return;
+  if (checked) selectedCandidates.set(item.url, item);
+  else selectedCandidates.delete(item.url);
+  node.classList.toggle("selected", checked);
+  updateSelectionSummary();
+}
+
+async function addSelectedCandidates() {
+  const items = [...selectedCandidates.values()];
+  if (!items.length || bulkDownloadButton.disabled) return;
+  bulkDownloadButton.disabled = true;
+  bulkDownloadButton.textContent = "Adding…";
+  let added = 0;
+  const failed = [];
+  for (let index = 0; index < items.length; index++) {
+    const item = items[index];
+    try {
+      const filename = downloadFilename(item.url, item, displayTitle(item.url, item.kind, item.filename, item.language || ""), item.format || null);
+      const response = await sendNative(item.url, "add-url", {
+        filename, format: item.format || null, kind: item.kind
+      });
+      if (!response || response.ok !== true) throw new Error((response && response.error) || "Rejected");
+      added++;
+      selectedCandidates.delete(item.url);
+      const node = [...list.querySelectorAll(".candidate")].find(entry => entry.dataset.url === item.url);
+      if (node) {
+        const checkbox = node.querySelector(".candidate-select");
+        if (checkbox) checkbox.checked = false;
+        node.classList.remove("selected");
+        const action = node.querySelector("button.download");
+        if (action) { action.disabled = true; action.textContent = "Added"; }
+      }
+    } catch (error) {
+      failed.push({url: item.url, error: error.message || "Unknown error"});
+    }
+    bulkDownloadButton.textContent = "Adding " + (index + 1) + "/" + items.length + "…";
+  }
+  updateSelectionSummary();
+  if (failed.length) {
+    statusNode.textContent = added + " added; " + failed.length + " failed. Failed items remain selected for retry.";
+  } else {
+    statusNode.textContent = added + " resources added to MediaGrab.";
+  }
+  bulkDownloadButton.disabled = selectedCandidates.size === 0;
+}
+
+function selectVisibleCandidates(mode) {
+  for (const node of list.querySelectorAll(".candidate")) {
+    if (node.hidden || !candidateIsBulkDownloadable(node._mediagrabItem)) continue;
+    const checkbox = node.querySelector(".candidate-select");
+    if (!checkbox) continue;
+    const next = mode === "invert" ? !checkbox.checked : mode === "select";
+    checkbox.checked = next;
+    setCandidateSelected(node, next);
   }
 }
 
 filterInput.addEventListener("input", applyCandidateFilter);
+typeFilter?.addEventListener("change", applyCandidateFilter);
+selectVisibleButton?.addEventListener("click", () => selectVisibleCandidates("select"));
+clearSelectionButton?.addEventListener("click", () => {
+  selectedCandidates.clear();
+  for (const node of list.querySelectorAll(".candidate")) {
+    const checkbox = node.querySelector(".candidate-select");
+    if (checkbox) checkbox.checked = false;
+    node.classList.remove("selected");
+  }
+  updateSelectionSummary();
+});
+invertSelectionButton?.addEventListener("click", () => selectVisibleCandidates("invert"));
+bulkDownloadButton?.addEventListener("click", () => addSelectedCandidates());
 
 
 function candidateDedupKey(url) {
@@ -1070,13 +1193,46 @@ function addCandidate(url, item, tabId, pageUrl = "") {
     }
     node.append(thumb);
   }
+  const groupName = candidateGroupForKind(item.kind);
+  node.dataset.group = groupName;
+  node._mediagrabItem = {...item, url};
+  if (candidateIsBulkDownloadable(node._mediagrabItem)) {
+    const selectLabel = document.createElement("label");
+    selectLabel.className = "candidate-select-wrap";
+    const select = document.createElement("input");
+    select.type = "checkbox";
+    select.className = "candidate-select";
+    select.setAttribute("aria-label", "Select " + titleText);
+    select.addEventListener("change", () => setCandidateSelected(node, select.checked));
+    selectLabel.append(select);
+    actions.prepend(selectLabel);
+  }
   body.append(title, meta, display, actions, detailsPanel);
   node.append(body);
   node.dataset.url = url;
   node.dataset.title = titleText;
   node.dataset.format = outputFormat || "";
   node.dataset.search = (title.textContent + " " + item.kind + " " + parsed.host + " " + parsed.pathname).toLowerCase();
-  list.append(node);
+  let group = candidateGroups.get(groupName);
+  if (!group) {
+    group = document.createElement("li");
+    group.className = "resource-group";
+    group.dataset.group = groupName;
+    const heading = document.createElement("div");
+    heading.className = "group-heading";
+    const name = document.createElement("span");
+    name.textContent = groupName;
+    const count = document.createElement("span");
+    count.className = "group-count";
+    count.textContent = "0";
+    heading.append(name, count);
+    const groupList = document.createElement("ul");
+    groupList.className = "group-items";
+    group.append(heading, groupList);
+    candidateGroups.set(groupName, group);
+    list.append(group);
+  }
+  group.querySelector(".group-items").append(node);
   renderedCandidateUrls.add(url);
   applyCandidateFilter();
 }
@@ -1142,6 +1298,9 @@ async function scanActiveTab() {
   if (crawlController) crawlController.abort();
   if (recheckButton) { recheckButton.disabled = true; recheckButton.textContent = "Checking…"; }
   list.replaceChildren();
+  candidateGroups.clear();
+  selectedCandidates.clear();
+  updateSelectionSummary();
   renderedCandidateUrls.clear();
   currentTabForCrawl = null;
   if (crawlStartButton) crawlStartButton.disabled = true;
