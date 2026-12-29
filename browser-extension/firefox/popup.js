@@ -412,7 +412,18 @@ function scanTab(tabId) {
       };
       const addSrcset = (value, hint) => {
         if (!value || typeof value !== "string") return;
-        for (const match of value.matchAll(/(?:^|,)\s*([^\s,]+)(?:\s+[^,]+)?/g)) add(match[1], hint);
+        const matches = [...value.matchAll(/(?:^|,)\s*([^\s,]+)(?:\s+([0-9.]+)(w|x))?/g)];
+        if (!matches.length) return;
+        let best = matches[matches.length - 1];
+        let bestScore = -1;
+        for (const match of matches) {
+          const descriptor = Number(match[2]) || 0;
+          const score = match[3] === "x" ? descriptor * 100000 : descriptor || matches.indexOf(match);
+          if (score > bestScore) { best = match; bestScore = score; }
+        }
+        // A responsive image is one resource; keep the best declared variant,
+        // not every thumbnail/retina rendition as a separate download result.
+        add(best[1], hint);
       };
       const nodes = document.querySelectorAll("a[href], area[href], img, video, audio, source, track[src], iframe[src], frame[src], embed[src], object[data], link[href], meta[content], [style*='url(']");
       for (const element of nodes) {
