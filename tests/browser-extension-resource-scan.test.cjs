@@ -370,6 +370,11 @@ for (const browserName of EXTENSIONS) {
       {oldValue: original, newValue: [{...original[0], url:
         "https://cdn.example.com/movie.mp4?quality=720"}]}, 7), true,
     "a distinct quality variant must still trigger a refresh");
+    const withSegments = [...original, {tabId: 7,
+      url: "https://cdn.example.com/segment-001.m4s", kind: "Media segment"}];
+    assert.equal(context.candidateStorageChangeRequiresScan(
+      {oldValue: original, newValue: withSegments}, 7), false,
+    "invisible HLS/DASH media segments must not trigger a full popup refresh");
     assert.equal(context.candidateStorageChangeRequiresScan(
       {oldValue: original, newValue: []}, 7), true,
     "removed resources must be reflected in the result list");
