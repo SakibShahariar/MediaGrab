@@ -1447,6 +1447,24 @@ if (api.storage && api.storage.onChanged) {
   });
 }
 
+function mergeCandidateMetadata(existing, incoming) {
+  const merged = {...existing};
+  for (const key of ["height", "width", "duration", "thumbnail", "label", "language",
+    "format", "filename", "sizeSource", "audioUrl", "sourcePage", "sourceTitle"]) {
+    const value = incoming && incoming[key];
+    const missing = merged[key] === undefined || merged[key] === null || merged[key] === "" || merged[key] === 0;
+    if (missing && value !== undefined && value !== null && value !== "") merged[key] = value;
+  }
+  if (!Number.isSafeInteger(merged.size) || merged.size < 0) {
+    if (Number.isSafeInteger(incoming && incoming.size) && incoming.size >= 0) {
+      merged.size = incoming.size;
+      merged.estimatedSize = Boolean(incoming.estimatedSize);
+    }
+  }
+  if (incoming && incoming.observed) merged.observed = true;
+  return merged;
+}
+
 async function scanActiveTab() {
   const scanSequence = ++activeScanSequence;
   if (crawlController) crawlController.abort();
@@ -1492,6 +1510,7 @@ async function scanActiveTab() {
         // <track> element. Enrich that existing candidate instead of dropping
         // the authoritative language/label metadata from the HTML track.
         if (item.hint === "subtitle") existing.kind = "Subtitle file";
+        Object.assign(existing, mergeCandidateMetadata(existing, item));
         if (language) existing.language = language;
         if (label) existing.label = label;
         existing.priority = priorityFor(existing.kind);
@@ -1505,7 +1524,10 @@ async function scanActiveTab() {
       if (item.kind === "HLS playlist" || item.kind === "DASH manifest") {
         try {
           const rows = item.kind === "HLS playlist" ? await expandHlsManifest(url, item) : await expandDashManifest(url, item);
-          for (const row of rows) expanded.set(candidateDedupKey(row.url), row);
+          for (const row of rows) {
+            const key = candidateDedupKey(row.url);
+            expanded.set(key, expanded.has(key) ? mergeCandidateMetadata(expanded.get(key), row) : row);
+          }
         } catch (error) { console.debug("MediaGrab manifest expansion unavailable:", error.message); }
       } else expanded.set(candidateDedupKey(url), {...item, url});
     }
