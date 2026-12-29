@@ -155,4 +155,68 @@ for (const browserName of EXTENSIONS) {
     assert.ok(!found.some(item => item.url.endsWith("/files/1000.pdf")));
   });
 
+  test(browserName + ": probes resource sizes with authenticated HEAD and exact range fallback", async () => {
+    const start = source.indexOf("async function probeResourceSize(");
+    const end = source.indexOf("\\nfunction formatBytes(", start);
+    assert.notEqual(start, -1, "probeResourceSize exists");
+    assert.notEqual(end, -1, "probeResourceSize ends before formatBytes");
+    const code = source.slice(start, end) + "\\nthis.probeResourceSize = probeResourceSize;";
+    const calls = [];
+    const response = (status, headers = {}) => ({
+      status, ok: status >= 200 && status < 300,
+      headers: {get(name) { return headers[name.toLowerCase()] ?? null; }},
+      body: {cancel: async () => { calls.push("cancel"); }}
+    });
+    const context = {
+      URL, AbortSignal,
+      fetch: async (url, options) => {
+        calls.push({method: options.method, credentials: options.credentials, referrer: options.referrer,
+          range: options.headers && options.headers.Range});
+        if (options.method === "HEAD") return response(200, {"content-length": "123456"});
+        throw new Error("unexpected range request");
+      }
+    };
+    vm.runInNewContext(code, context);
+    const head = await context.probeResourceSize("https://cdn.test/file.bin", "https://page.test/watch");
+    assert.equal(head.bytes, 123456);
+    assert.equal(head.estimated, true, "HEAD length is displayed as an estimate");
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].credentials, "include", "probe uses the active browser cookie context");
+    assert.equal(calls[0].referrer, "https://page.test/watch");
+
+    const rangeCalls = [];
+    const rangeContext = {
+      URL, AbortSignal,
+      fetch: async (_url, options) => {
+        rangeCalls.push(options.method);
+        return options.method === "HEAD"
+          ? response(405)
+          : response(206, {"content-range": "bytes 0-0/987654"});
+      }
+    };
+    vm.runInNewContext(code, rangeContext);
+    const ranged = await rangeContext.probeResourceSize("https://cdn.test/private.pdf", "https://page.test/");
+    assert.equal(ranged.bytes, 987654);
+    assert.equal(ranged.estimated, false, "Content-Range total is authoritative for this representation");
+    assert.deepEqual(rangeCalls, ["HEAD", "GET"]);
+
+    const ignoredContext = {
+      URL, AbortSignal,
+      fetch: async (_url, options) => options.method === "HEAD"
+        ? response(200)
+        : response(200, {"content-length": "4567"})
+    };
+    vm.runInNewContext(code, ignoredContext);
+    const ignored = await ignoredContext.probeResourceSize("https://cdn.test/legacy.zip");
+    assert.equal(ignored.bytes, 4567);
+    assert.equal(ignored.estimated, true, "a server ignoring Range remains an estimate");
+
+    let unsafeRequests = 0;
+    const unsafeContext = {URL, AbortSignal, fetch: async () => { unsafeRequests++; return response(200); }};
+    vm.runInNewContext(code, unsafeContext);
+    assert.equal(await unsafeContext.probeResourceSize("http://127.0.0.1/private"), null);
+    assert.equal(await unsafeContext.probeResourceSize("http://localhost/private"), null);
+    assert.equal(unsafeRequests, 0, "local endpoints are never probed");
+  });
+
 }
