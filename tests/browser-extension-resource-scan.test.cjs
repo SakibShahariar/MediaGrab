@@ -74,7 +74,6 @@ for (const browserName of EXTENSIONS) {
     });
     const audio = element("audio", {src: "/audio/episode.ogg"});
     const track = element("track", {src: "/captions/en.vtt"}, {srclang: "en", label: "English"});
-    const frame = element("iframe", {src: "/embedded"});
     const meta = element("meta", {property: "og:image", content: "/social/preview.png"});
     const nodes = [lazyImage, download, duplicateDownload, archive, mediaLink, video, audio, track, frame, blockedFrame, meta];
     const doc = {
