@@ -645,7 +645,7 @@ async function acquireSharedScan(tab, force) {
     const cached = await readSharedScanSnapshot(tab.id, tab.url, minScannedAt);
     if (cached) return {snapshot: cached, owner: null};
   }
-  for (let attempt = 0; attempt < 240; attempt += 1) {
+  for (let attempt = 0; attempt < 480; attempt += 1) {
     const response = await api.runtime.sendMessage({
       type: "mediagrab:shared-scan",
       action: "acquire",
@@ -674,6 +674,18 @@ async function releaseSharedScan(owner) {
     await api.runtime.sendMessage({type: "mediagrab:shared-scan", action: "release", owner});
   } catch {}
   if (activeSharedScanLease === owner) activeSharedScanLease = null;
+}
+
+async function invalidateSharedScanSnapshot(tabId) {
+  try {
+    const stored = await api.storage.session.get(SHARED_SCAN_SNAPSHOT_KEY);
+    const snapshots = stored[SHARED_SCAN_SNAPSHOT_KEY] || {};
+    if (!Object.prototype.hasOwnProperty.call(snapshots, String(tabId))) return;
+    delete snapshots[String(tabId)];
+    await api.storage.session.set({[SHARED_SCAN_SNAPSHOT_KEY]: snapshots});
+  } catch (error) {
+    console.debug("MediaGrab shared scan cache invalidation unavailable:", error.message);
+  }
 }
 
 async function publishSharedScanSnapshot(tab, candidates, metadata) {
@@ -1892,7 +1904,7 @@ if (api.storage && api.storage.onChanged) {
   api.storage.onChanged.addListener((changes, areaName) => {
     if (areaName === "session" && changes[STORAGE_KEY] &&
         candidateStorageChangeRequiresScan(changes[STORAGE_KEY], candidateMetadataCacheTabId)) {
-      scheduleCandidateRefresh();
+      invalidateSharedScanSnapshot(candidateMetadataCacheTabId).finally(() => scheduleCandidateRefresh());
     }
   });
 }
