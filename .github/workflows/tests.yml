@@ -5,6 +5,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Keep only the newest run for this workflow and Git ref. This prevents
+# obsolete queued test matrices from consuming the repository's runner slots.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
