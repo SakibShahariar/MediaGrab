@@ -699,7 +699,7 @@ for (const browserName of EXTENSIONS) {
     const identityStart = source.indexOf("function candidateDedupKey(");
     const identityEnd = source.indexOf("\nfunction candidateKindScore(", identityStart);
     const mergeStart = source.indexOf("function candidateCanMerge(");
-    const mergeEnd = source.indexOf("\nfunction candidateStorageChangeRequiresScan(", mergeStart);
+    const mergeEnd = source.indexOf("\nfunction mergeCandidateMetadata(", mergeStart);
     const cacheStart = source.indexOf("function mergeCandidateMetadata(");
     const cacheEnd = source.indexOf("\nasync function probeVideoMetadata(", cacheStart);
     const code = source.slice(identityStart, identityEnd) + "\n" +
