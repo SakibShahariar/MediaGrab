@@ -729,6 +729,23 @@ for (const browserName of EXTENSIONS) {
     assert.equal(ambiguous, null, "a partial repeat must not borrow an arbitrary variant or create a third row");
     assert.equal(cache.size, 2);
 
+    const progressive = new Map();
+    context.retainCandidateMetadata(progressive, 7, {
+      url: "https://cdn.example.com/progressive.mp4?token=a", kind: "Video file", width: null, height: null
+    });
+    context.retainCandidateMetadata(progressive, 7, {
+      url: "https://cdn.example.com/progressive.mp4?token=b", kind: "Video file", width: 1280, height: 720
+    });
+    context.retainCandidateMetadata(progressive, 7, {
+      url: "https://cdn.example.com/progressive.mp4?token=c", kind: "Video file", width: 1920, height: 1080
+    });
+    const progressivePartial = context.retainCandidateMetadata(progressive, 7, {
+      url: "https://cdn.example.com/progressive.mp4?token=d", kind: "Video file", width: null, height: null
+    });
+    assert.equal(progressivePartial, null,
+      "an initially unresolved candidate must be promoted to representation identity before a second quality appears");
+    assert.equal(progressive.size, 2);
+
     const single = new Map();
     context.retainCandidateMetadata(single, 7, {
       url: "https://cdn.example.com/single.mp4?token=a", kind: "Video file", width: 1920, height: 1080
