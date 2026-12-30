@@ -55,7 +55,7 @@ class HostConnectionTuner:
             # against live throughput; reuse its best measured result instead.
             eligible = {
                 count: rate for count, rate in samples.items()
-                if count in candidates
+                if 1 <= count <= max_connections
             }
             if not eligible:
                 return max_connections
@@ -67,10 +67,9 @@ class HostConnectionTuner:
             raise ValueError("host must not be empty")
         if isinstance(max_connections, bool) or not isinstance(max_connections, int) or not 1 <= max_connections <= 16:
             raise ValueError("max_connections must be between 1 and 16")
-        candidates = set(self._candidates(max_connections))
         with self._lock:
             return any(
-                count in candidates
+                1 <= count <= max_connections
                 for count in self._samples.get(host, {})
             )
 
