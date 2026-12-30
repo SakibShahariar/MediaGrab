@@ -52,21 +52,21 @@ def parse_command(args: list[str]) -> tuple[str, str | None, str | None, str | N
     if len(args) == 1 and args[0] in {"--list", "--status", "--progress"}:
         return args[0][2:], None, None, None
 
-    if len(args) == 2 and args[0] == "--add-stream":
+    if len(args) == 2 and args[0] in {"--add-stream", "--review-stream"}:
         try:
             payload = json.loads(args[1])
         except json.JSONDecodeError as exc:
-            raise ValueError("add-stream requires a JSON object") from exc
+            raise ValueError("stream action requires a JSON object") from exc
         if not isinstance(payload, dict) or not is_valid_http_url(payload.get("url")):
-            raise ValueError("add-stream requires a valid video URL")
+            raise ValueError("stream action requires a valid video URL")
         if not is_valid_http_url(payload.get("audio_url")):
-            raise ValueError("add-stream requires a valid audio URL")
+            raise ValueError("stream action requires a valid audio URL")
         if payload.get("format", "mp4") not in {"mkv", "mp4"}:
-            raise ValueError("add-stream format must be mkv or mp4")
+            raise ValueError("stream format must be mkv or mp4")
         title = payload.get("title")
         if title is not None:
             _clean_title(title)
-        return "add-stream", args[1], None, None
+        return ("review-stream" if args[0] == "--review-stream" else "add-stream"), args[1], None, None
 
     if len(args) == 2 and args[0] == "--add-batch":
         try:
