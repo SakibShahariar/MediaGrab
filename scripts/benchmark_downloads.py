@@ -36,11 +36,13 @@ class _BenchmarkHTTPServer(ThreadingHTTPServer):
 
 class _ServerState:
     def __init__(
-        self, payload: bytes, latency_seconds: float, per_connection_bytes_per_second: float
+        self, payload: bytes, latency_seconds: float, per_connection_bytes_per_second: float,
+        final_range_delay_seconds: float,
     ) -> None:
         self.payload = payload
         self.latency_seconds = latency_seconds
         self.per_connection_bytes_per_second = per_connection_bytes_per_second
+        self.final_range_delay_seconds = final_range_delay_seconds
         self.lock = threading.Lock()
         self.requests = 0
         self.active = 0
@@ -68,9 +70,12 @@ class _ServerState:
 
 
 def _make_server(
-    payload: bytes, latency_seconds: float, per_connection_bytes_per_second: float
+    payload: bytes, latency_seconds: float, per_connection_bytes_per_second: float,
+    final_range_delay_seconds: float = 0,
 ) -> tuple[ThreadingHTTPServer, _ServerState]:
-    state = _ServerState(payload, latency_seconds, per_connection_bytes_per_second)
+    state = _ServerState(
+        payload, latency_seconds, per_connection_bytes_per_second, final_range_delay_seconds
+    )
 
     class RangeHandler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -99,6 +104,10 @@ def _make_server(
                         self.end_headers()
                         return
                     end = min(end, len(payload) - 1)
+                    # Delay only the final byte range to model a single slow
+                    # straggler after the rest of the queue has drained.
+                    if end == len(payload) - 1 and state.final_range_delay_seconds:
+                        time.sleep(state.final_range_delay_seconds)
                     body = memoryview(payload)[start : end + 1]
                     self.send_response(206)
                     self.send_header("Content-Range", f"bytes {start}-{end}/{len(payload)}")
@@ -144,11 +153,15 @@ def benchmark_case(
     latency_ms: float,
     repeats: int = 3,
     per_connection_mib: float = 0,
+    final_range_delay_ms: float = 0,
 ) -> dict[str, Any]:
     """Run repeated verified downloads and return median performance metrics."""
-    if size_bytes <= 0 or repeats < 1 or latency_ms < 0 or per_connection_mib < 0:
+    if (
+        size_bytes <= 0 or repeats < 1 or latency_ms < 0
+        or per_connection_mib < 0 or final_range_delay_ms < 0
+    ):
         raise ValueError(
-            "size_bytes and repeats must be positive; latency_ms and per_connection_mib cannot be negative"
+            "size_bytes and repeats must be positive; latency, bandwidth and straggler settings cannot be negative"
         )
     if not 1 <= connections <= 16:
         raise ValueError("connections must be between 1 and 16")
@@ -156,7 +169,9 @@ def benchmark_case(
     payload = _payload(size_bytes)
     expected_digest = hashlib.sha256(payload).hexdigest()
     bytes_per_second = per_connection_mib * 1024 * 1024
-    server, state = _make_server(payload, latency_ms / 1000, bytes_per_second)
+    server, state = _make_server(
+        payload, latency_ms / 1000, bytes_per_second, final_range_delay_ms / 1000
+    )
     thread = threading.Thread(target=server.serve_forever, name="mediagrab-benchmark-server", daemon=True)
     thread.start()
     durations: list[float] = []
@@ -198,6 +213,7 @@ def benchmark_case(
         "connections": connections,
         "latency_ms": latency_ms,
         "per_connection_mib": per_connection_mib,
+        "final_range_delay_ms": final_range_delay_ms,
         "repeats": repeats,
         "median_seconds": round(median_seconds, 6),
         "min_seconds": round(min(durations), 6),
@@ -227,6 +243,10 @@ def _parse_args() -> argparse.Namespace:
         "--per-connection-mib", nargs="+", type=float, default=[0, 8],
         help="per-response bandwidth cap in MiB/s (0 disables the cap; default: 0 8)",
     )
+    parser.add_argument(
+        "--final-range-delay-ms", nargs="+", type=float, default=[0, 1500],
+        help="extra delay applied only to the final byte range to simulate a straggler (default: 0 1500)",
+    )
     parser.add_argument("--runs", type=int, default=3, help="repetitions per configuration (default: 3)")
     parser.add_argument("--json", type=Path, help="also write the complete results as JSON")
     return parser.parse_args()
@@ -242,24 +262,29 @@ def main() -> int:
         raise SystemExit("--latency-ms values cannot be negative")
     if any(rate < 0 for rate in args.per_connection_mib):
         raise SystemExit("--per-connection-mib values cannot be negative")
+    if any(delay < 0 for delay in args.final_range_delay_ms):
+        raise SystemExit("--final-range-delay-ms values cannot be negative")
 
     results: list[dict[str, Any]] = []
     configurations = [
-        (size * 1024 * 1024, rate, latency, count)
+        (size * 1024 * 1024, rate, latency, count, straggler_delay)
         for size in args.sizes_mib
         for rate in args.per_connection_mib
         for latency in args.latency_ms
         for count in args.connections
+        for straggler_delay in args.final_range_delay_ms
     ]
-    for index, (size_bytes, per_connection_mib, latency_ms, connections) in enumerate(configurations, start=1):
+    for index, (size_bytes, per_connection_mib, latency_ms, connections, straggler_delay_ms) in enumerate(configurations, start=1):
         print(
             f"[{index}/{len(configurations)}] {size_bytes / (1024 * 1024):g} MiB, "
             f"{connections} connection(s), {latency_ms:g} ms response latency, "
-            f"{per_connection_mib:g} MiB/s per-response cap ...",
+            f"{per_connection_mib:g} MiB/s per-response cap, "
+            f"{straggler_delay_ms:g} ms final-range delay ...",
             flush=True,
         )
         result = benchmark_case(
-            size_bytes, connections, latency_ms, args.runs, per_connection_mib
+            size_bytes, connections, latency_ms, args.runs, per_connection_mib,
+            straggler_delay_ms,
         )
         results.append(result)
         print(
@@ -270,14 +295,15 @@ def main() -> int:
 
     print("\nResults (median throughput):")
     print(
-        f"{'MiB':>7} {'Latency':>9} {'Cap':>7} {'Conn.':>6} "
+        f"{'MiB':>7} {'Latency':>9} {'Cap':>7} {'Strag.':>8} {'Conn.':>6} "
         f"{'MiB/s':>10} {'Req/run':>9} {'Max active':>11}"
     )
     for result in results:
         print(
             f"{result['size_bytes'] / (1024 * 1024):7.0f} "
             f"{result['latency_ms']:8.1f}ms {result['per_connection_mib']:6.1f} "
-            f"{result['connections']:6d} {result['median_mib_per_second']:10.2f} "
+            f"{result['final_range_delay_ms']:7.0f}ms {result['connections']:6d} "
+            f"{result['median_mib_per_second']:10.2f} "
             f"{result['requests_per_run']:9.1f} {result['max_active_requests']:11d}"
         )
 
