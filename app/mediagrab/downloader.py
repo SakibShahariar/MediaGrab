@@ -516,6 +516,9 @@ class DownloadTask:
                 # server/load conditions. Retrying permanent 4xx responses
                 # just delays a failure that cannot recover on its own.
                 retryable = exc.code in {408, 425, 429, 500, 502, 503, 504}
+                if exc.code in {429, 503}:
+                    with progress_lock:
+                        progress["overloaded"] = 1
                 if not retryable or attempt == 2 or self._cancel.is_set() or self._pause.is_set():
                     errors.append(exc)
                     return
@@ -765,15 +768,14 @@ class DownloadTask:
                 current_bytes = progress["bytes"]
             sample_bytes = max(0, current_bytes - previous_bytes)
             elapsed_sample = max(0.001, now - previous_sample_at)
-            if not self.max_bytes_per_second and not errors:
+            overloaded = False
+            with progress_lock:
+                overloaded = bool(progress.pop("overloaded", 0))
+            if not self.max_bytes_per_second and (not errors or overloaded):
                 new_limit = controller.observe(
                     sample_bytes / elapsed_sample,
                     sample_bytes,
-                    overloaded=any(
-                        isinstance(error, urllib.error.HTTPError)
-                        and error.code in {429, 503}
-                        for error in errors
-                    ),
+                    overloaded=overloaded,
                 )
                 with worker_condition:
                     if new_limit != allowed_workers["count"]:
