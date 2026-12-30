@@ -10,17 +10,21 @@ def test_new_origin_starts_at_user_configured_limit() -> None:
     assert tuner.select("example.test:443", 8) == 8
 
 
-def test_tuner_probes_lower_counts_then_keeps_fastest() -> None:
+def test_tuner_reuses_best_measured_count_without_speculative_probes() -> None:
     tuner = HostConnectionTuner(smoothing=1.0)
     host = "cdn.example.test:443"
 
+    # First transfer establishes the configured ceiling as a baseline.
     assert tuner.select(host, 4) == 4
     tuner.observe(host, 4, 100.0)
-    assert tuner.select(host, 4) == 2
-    tuner.observe(host, 2, 160.0)
-    assert tuner.select(host, 4) == 1
-    tuner.observe(host, 1, 90.0)
+    assert tuner.select(host, 4) == 4
 
+    # A completed adaptive trial may report a better measured count.
+    tuner.observe(host, 2, 160.0)
+    assert tuner.select(host, 4) == 2
+
+    # A later slower sample must not displace the proven best setting.
+    tuner.observe(host, 1, 90.0)
     assert tuner.select(host, 4) == 2
 
 
@@ -32,7 +36,7 @@ def test_tuner_never_exceeds_a_reduced_user_limit() -> None:
     tuner.observe(host, 16, 500.0)
     assert tuner.select(host, 4) == 4
     tuner.observe(host, 4, 400.0)
-    assert tuner.select(host, 4) == 2
+    assert tuner.select(host, 4) == 4
 
 
 def test_tuner_ignores_invalid_or_nonpositive_measurements() -> None:
