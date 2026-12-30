@@ -11,7 +11,7 @@ from mediagrab.url_utils import is_valid_http_url
 
 _USAGE = (
     "Usage: mediagrab [--help] | [--add-url|--add-candidate|--review-url HTTP(S)_URL [TITLE [FORMAT]]] | "
-    "[--list|--status|--progress] | [--add-batch JSON] | [--pause|--resume|--retry|--cancel QUEUE_ID]"
+    "[--list|--status|--progress] | [--add-batch JSON] | [--add-stream|--review-stream JSON] | [--pause|--resume|--retry|--cancel QUEUE_ID]"
 )
 
 HELP_TEXT = """MediaGrab command-line options:
