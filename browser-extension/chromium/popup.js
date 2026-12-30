@@ -624,6 +624,92 @@ let activeScanSequence = 0;
 let activeScanInProgress = false;
 let autoRefreshQueued = false;
 
+const SHARED_SCAN_SNAPSHOT_KEY = "mediagrabSharedScanSnapshots";
+const SHARED_SCAN_MAX_AGE_MS = 20000;
+let activeSharedScanLease = null;
+
+function readSharedScanSnapshot(tabId, pageUrl, minScannedAt = Date.now() - SHARED_SCAN_MAX_AGE_MS) {
+  return api.storage.session.get(SHARED_SCAN_SNAPSHOT_KEY).then((stored) => {
+    const snapshots = stored[SHARED_SCAN_SNAPSHOT_KEY] || {};
+    const snapshot = snapshots[String(tabId)];
+    return snapshot && snapshot.pageUrl === pageUrl &&
+      Number.isFinite(snapshot.scannedAt) && snapshot.scannedAt >= minScannedAt
+      ? snapshot : null;
+  });
+}
+
+async function acquireSharedScan(tab, force) {
+  const requestedAt = Date.now();
+  const minScannedAt = force ? requestedAt : requestedAt - SHARED_SCAN_MAX_AGE_MS;
+  if (!force) {
+    const cached = await readSharedScanSnapshot(tab.id, tab.url, minScannedAt);
+    if (cached) return {snapshot: cached, owner: null};
+  }
+  for (let attempt = 0; attempt < 240; attempt += 1) {
+    const response = await api.runtime.sendMessage({
+      type: "mediagrab:shared-scan",
+      action: "acquire",
+      tabId: tab.id
+    });
+    if (response && response.acquired && typeof response.owner === "string") {
+      if (!force) {
+        const cached = await readSharedScanSnapshot(tab.id, tab.url, minScannedAt);
+        if (cached) {
+          await releaseSharedScan(response.owner);
+          return {snapshot: cached, owner: null};
+        }
+      }
+      return {snapshot: null, owner: response.owner};
+    }
+    const cached = await readSharedScanSnapshot(tab.id, tab.url, minScannedAt);
+    if (cached) return {snapshot: cached, owner: null};
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  throw new Error("Another MediaGrab view is still scanning this tab. Please try again.");
+}
+
+async function releaseSharedScan(owner) {
+  if (!owner) return;
+  try {
+    await api.runtime.sendMessage({type: "mediagrab:shared-scan", action: "release", owner});
+  } catch {}
+  if (activeSharedScanLease === owner) activeSharedScanLease = null;
+}
+
+async function publishSharedScanSnapshot(tab, candidates, metadata) {
+  const stored = await api.storage.session.get(SHARED_SCAN_SNAPSHOT_KEY);
+  const snapshots = stored[SHARED_SCAN_SNAPSHOT_KEY] || {};
+  snapshots[String(tab.id)] = {
+    pageUrl: tab.url,
+    scannedAt: Date.now(),
+    pageMeta: metadata,
+    candidates
+  };
+  await api.storage.session.set({[SHARED_SCAN_SNAPSHOT_KEY]: snapshots});
+}
+
+function renderSharedScanSnapshot(snapshot, tab) {
+  pageMeta = snapshot.pageMeta || {title: "", thumbnail: "", videoUrl: "", duration: 0, width: 0, height: 0};
+  for (const item of snapshot.candidates || []) {
+    if (item && typeof item.url === "string") addCandidate(item.url, item, tab.id, tab.url);
+  }
+  applyCandidateFilter();
+  statusNode.textContent = (snapshot.candidates || []).length
+    ? "" : "No downloadable resources found on this page yet.";
+  if (crawlStartButton) crawlStartButton.disabled = !isSafeCrawlPageUrl(tab.url, tab.url);
+}
+
+window.addEventListener("pagehide", () => {
+  if (activeSharedScanLease) {
+    api.runtime.sendMessage({
+      type: "mediagrab:shared-scan",
+      action: "release",
+      owner: activeSharedScanLease
+    }).catch(() => {});
+    activeSharedScanLease = null;
+  }
+});
+
 function candidateGroupForKind(kind) {
   if (/HLS|DASH|stream|manifest/i.test(kind)) return "Streams";
   if (/Video|Preview/i.test(kind)) return "Video";
@@ -2002,6 +2088,8 @@ async function probeVideoMetadata(tabId, urls) {
 
 async function scanActiveTab(options = {}) {
   const automatic = options.automatic === true;
+  const forceScan = options.force === true;
+  let sharedScanLease = null;
   if (activeScanInProgress) {
     if (automatic) autoRefreshQueued = true;
     return;
@@ -2024,6 +2112,14 @@ async function scanActiveTab(options = {}) {
     if (scanSequence !== activeScanSequence) return;
     if (!tab || typeof tab.id !== "number") throw new Error("No active tab");
     currentTabForCrawl = tab;
+    const shared = await acquireSharedScan(tab, forceScan);
+    if (scanSequence !== activeScanSequence) return;
+    if (shared.snapshot) {
+      renderSharedScanSnapshot(shared.snapshot, tab);
+      return;
+    }
+    sharedScanLease = shared.owner;
+    activeSharedScanLease = shared.owner;
     // Restore metadata from session storage so popup close/reopen and later
     // rechecks cannot discard dimensions learned from the page's live video.
     await hydrateCandidateMetadataCache();
@@ -2180,10 +2276,13 @@ async function scanActiveTab(options = {}) {
       }
     }
     if (scanSequence !== activeScanSequence) return;
-    for (const [, item] of sorted.slice(0, MAX_CANDIDATES)) {
+    const snapshotCandidates = sorted.slice(0, MAX_CANDIDATES).map(([, item]) => {
       const retained = retainCandidateMetadata(candidateMetadataCache, tab.id, item);
-      if (retained) addCandidate(retained.url, retained, tab.id, tab.url);
-    }
+      return retained || item;
+    });
+    await publishSharedScanSnapshot(tab, snapshotCandidates, pageMeta);
+    if (scanSequence !== activeScanSequence) return;
+    for (const item of snapshotCandidates) addCandidate(item.url, item, tab.id, tab.url);
     await persistCandidateMetadataCache();
     if (scanSequence !== activeScanSequence) return;
     applyCandidateFilter();
@@ -2200,6 +2299,7 @@ async function scanActiveTab(options = {}) {
       recheckButton.textContent = "Recheck";
     }
     activeScanInProgress = false;
+    if (sharedScanLease) await releaseSharedScan(sharedScanLease);
     if (autoRefreshQueued) {
       autoRefreshQueued = false;
       scheduleCandidateRefresh();
@@ -2295,7 +2395,7 @@ async function startLinkedCrawl() {
 crawlStartButton?.addEventListener("click", () => startLinkedCrawl());
 crawlCancelButton?.addEventListener("click", () => crawlController?.abort());
 
-recheckButton?.addEventListener("click", () => scanActiveTab());
+recheckButton?.addEventListener("click", () => scanActiveTab({force: true}));
 scanActiveTab();
 applyBrowserTheme().catch(() => {});
 refreshQueueStatus().catch(() => {});
