@@ -480,33 +480,35 @@ def test_bulk_handoff_cleanup_uses_original_tab_after_rescan() -> None:
         assert "removeObservedCandidate(currentTabForCrawl.id, item.url)" not in bulk
 
 
-def test_candidate_identity_is_stable_across_metadata_enrichment_and_keeps_variants() -> None:
+def test_candidate_identity_tracks_explicit_and_metadata_derived_variants() -> None:
     for browser in ("chromium", "firefox"):
         source = (EXT / browser / "popup.js").read_text(encoding="utf-8")
         identity = source.split("function candidateIdentityKey(item) {", 1)[1].split("\n}", 1)[0]
-        assert "item.height" not in identity
-        assert "item.width" not in identity
         assert "candidateDedupKey(item.url)" in identity
-        assert "item.height" not in identity
-        assert "item.bandwidth" not in identity
-        assert "candidateVariantsCompatible(existing, item)" in source
-        assert "candidateVariantsCompatible(cached, item)" in source
-        assert "candidateIdentityKey({...item, url})" in source
-        assert "candidateIdentityKey(row)" in source
+        assert "candidateUrlHasVariantParameter(item.url)" in identity
+        assert "candidateVariantFacts(item)" in identity
+        assert '"|representation:"' in identity
+        assert "function candidateVariantsCompatible(left, right)" in source
+        assert "candidateKindsCompatible(existing.kind, incoming.kind)" in source
+        assert "candidateVariantsCompatible(existing, incoming)" in source
+        assert "candidateIdentityKey(merged)" in source
 
 
-def test_candidate_store_never_merges_ambiguous_variants_or_downgrades_resolution() -> None:
+def test_candidate_store_preserves_known_metadata_and_rejects_ambiguous_partial_observations() -> None:
     for browser in ("chromium", "firefox"):
         source = (EXT / browser / "popup.js").read_text(encoding="utf-8")
         assert "if (compatible.length === 1)" in source
-        assert "An observation without representation details must not be merged" in source
-        assert "Missing variant metadata is ambiguous" in source
+        assert "A metadata-poor observation matching several known variants is ambiguous." in source
+        assert "if (!hasVariantFacts && compatible.length > 1) return null;" in source
+        assert "if (!facts.representationId && !facts.width && !facts.height && !facts.bandwidth) return null;" in source
         assert "incomingWidth * incomingHeight > existingWidth * existingHeight" in source
 
 
-def test_probe_attempt_timestamp_is_refreshed_and_query_noise_is_not_identity() -> None:
+def test_probe_attempt_timestamp_is_refreshed_and_variant_identity_ignores_query_noise() -> None:
     for browser in ("chromium", "firefox"):
         source = (EXT / browser / "popup.js").read_text(encoding="utf-8")
+        identity = source.split("function candidateIdentityKey(item) {", 1)[1].split("\n}", 1)[0]
         assert "incomingProbeAt > previousProbeAt" in source
         assert '"video", "audio", "mime", "type"' not in source
-        assert "return candidateDedupKey(item.url);" in source
+        assert "return resourceKey;" in identity
+        assert "candidateUrlHasVariantParameter(item.url)" in identity
