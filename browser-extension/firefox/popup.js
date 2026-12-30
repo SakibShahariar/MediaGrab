@@ -9,32 +9,24 @@ const filterInput = document.getElementById("candidate-filter");
 const queueStatus = document.getElementById("queue-status");
 const connectionDot = document.querySelector(".status-dot");
 const recheckButton = document.getElementById("recheck");
-const crawlStartButton = document.getElementById("crawl-start");
-const crawlCancelButton = document.getElementById("crawl-cancel");
-const crawlDepthSelect = document.getElementById("crawl-depth");
-const crawlPagesSelect = document.getElementById("crawl-pages");
-const crawlStatusNode = document.getElementById("crawl-status");
-let crawlController = null;
-let currentTabForCrawl = null;
-const renderedCandidateUrls = new Set();
 const pinToggleButton = document.getElementById("pin-toggle");
 const isSidebarPage = location.pathname.endsWith("/sidebar.html");
 if (isSidebarPage) document.body.classList.add("sidebar-page");
 const MAX_CANDIDATES = 100;
-let pageMeta = {title: "", thumbnail: "", videoUrl: "", duration: 0, width: 0, height: 0};
+let pageMeta = {title: "", thumbnail: "", duration: 0, width: 0, height: 0};
 
 let capturedThumbnailUrl = "";
 let capturedThumbnailPromise = null;
 
-async function capturePageThumbnail(thumbnailUrl = "") {
-  if (!thumbnailUrl || typeof OffscreenCanvas === "undefined" ||
+async function capturePageThumbnail() {
+  if (!pageMeta.thumbnail || typeof OffscreenCanvas === "undefined" ||
       typeof createImageBitmap !== "function") return null;
-  if (capturedThumbnailUrl === thumbnailUrl && capturedThumbnailPromise) {
+  if (capturedThumbnailUrl === pageMeta.thumbnail && capturedThumbnailPromise) {
     return capturedThumbnailPromise;
   }
-  capturedThumbnailUrl = thumbnailUrl;
+  capturedThumbnailUrl = pageMeta.thumbnail;
   capturedThumbnailPromise = (async () => {
-    const posterUrl = new URL(thumbnailUrl);
+    const posterUrl = new URL(pageMeta.thumbnail);
     const posterHost = posterUrl.hostname.toLowerCase();
     if (posterUrl.protocol !== "https:" || posterUrl.username || posterUrl.password ||
         posterHost === "localhost" || posterHost.endsWith(".localhost") ||
@@ -127,12 +119,12 @@ function sendNative(url, type = "add-candidate", extra = {}) {
     version: 1, type, url,
     title: safeFilenamePart(extra.filename || extra.title || pageMeta.title) || undefined,
     format: extra.format || undefined,
-    media_kind: extra.media_kind || (extra.kind === "HLS playlist" ? "hls" : extra.kind === "DASH manifest" ? "dash" : undefined),
+    media_kind: extra.kind === "HLS playlist" ? "hls" : extra.kind === "DASH manifest" ? "dash" : undefined,
     audio_url: extra.audio_url || undefined,
     thumbnail_data: extra.thumbnailData || undefined,
-    duration_seconds: extra.duration || undefined,
-    width: extra.width || undefined,
-    height: extra.height || undefined
+    duration_seconds: pageMeta.duration || undefined,
+    width: pageMeta.width || undefined,
+    height: pageMeta.height || undefined
   });
 }
 
@@ -212,134 +204,23 @@ function readPageMeta(tabId) {
   return api.scripting.executeScript({
     target: {tabId},
     func: () => {
-      const videos = [...document.querySelectorAll("video")];
-      const video = videos.find((entry) => entry.currentSrc || entry.src || entry.poster) || videos[0] || null;
-      const metaThumbnail = document.querySelector(
-        'meta[property="og:image"], meta[property="og:image:url"], meta[name="twitter:image"], meta[property="twitter:image"], meta[itemprop="thumbnailUrl"]'
-      )?.content || document.querySelector('link[rel="image_src"]')?.href || "";
-      const rawThumbnail = videos.map((entry) => entry.poster).find(Boolean) || metaThumbnail;
+      const video = document.querySelector("video");
+      const rawThumbnail = (document.querySelector('meta[property="og:image"]') || {}).content ||
+        (document.querySelector('meta[name="twitter:image"]') || {}).content ||
+        (video && video.poster) ||
+        (document.querySelector("video[poster]") || {}).poster || "";
       let thumbnail = "";
-      let videoUrl = "";
-      try {
-        const candidate = rawThumbnail ? new URL(rawThumbnail, document.baseURI) : null;
-        if (candidate && /^https?:$/.test(candidate.protocol)) thumbnail = candidate.href;
-        const rawVideoUrl = video && (video.currentSrc || video.src);
-        videoUrl = rawVideoUrl ? new URL(rawVideoUrl, document.baseURI).href : "";
-      } catch {}
-      // JSON-LD video objects often carry a poster even when the player does not.
-      if (!thumbnail) {
-        for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
-          try {
-            const parsed = JSON.parse(script.textContent || "null");
-            const queue = Array.isArray(parsed) ? [...parsed] : [parsed];
-            while (queue.length && !thumbnail) {
-              const entry = queue.shift();
-              if (!entry || typeof entry !== "object") continue;
-              if (Array.isArray(entry)) { queue.push(...entry); continue; }
-              const image = entry.thumbnailUrl || entry.thumbnailURL ||
-                (typeof entry.thumbnail === "string" ? entry.thumbnail : "") ||
-                (entry.thumbnail && (entry.thumbnail.url || entry.thumbnail.contentUrl)) || "";
-              if (image) {
-                try {
-                  const candidate = new URL(Array.isArray(image) ? image[0] : image, document.baseURI);
-                  if (/^https?:$/.test(candidate.protocol)) thumbnail = candidate.href;
-                } catch {}
-              }
-              for (const value of Object.values(entry)) {
-                if (value && typeof value === "object") queue.push(value);
-              }
-            }
-          } catch {}
-          if (thumbnail) break;
-        }
-      }
+      try { thumbnail = rawThumbnail ? new URL(rawThumbnail, document.baseURI).href : ""; } catch {}
       return {
         title: document.title || "",
         thumbnail,
-        videoUrl,
         duration: video && Number.isFinite(video.duration) ? video.duration : 0,
         width: video ? video.videoWidth : 0,
         height: video ? video.videoHeight : 0
       };
     }
   }).then((results) => (results && results[0] && results[0].result) ||
-    {title: "", thumbnail: "", videoUrl: "", duration: 0, width: 0, height: 0});
-}
-
-function isSafeProbeUrl(rawUrl) {
-  let url;
-  try { url = new URL(rawUrl); } catch { return false; }
-  if (!/^https?:$/.test(url.protocol) || url.username || url.password) return false;
-  const host = url.hostname.toLowerCase();
-  return Boolean(host && host !== "localhost" && !host.endsWith(".localhost") &&
-    !host.endsWith(".local") && !host.endsWith(".internal") &&
-    !host.endsWith(".test") && !host.endsWith(".invalid") &&
-    !host.endsWith(".example") && !host.startsWith("[") &&
-    !/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host));
-}
-
-async function probeResourceSize(rawUrl, referer = "") {
-  let url;
-  try { url = new URL(rawUrl); } catch { return null; }
-  if (!isSafeProbeUrl(url.href)) return null;
-
-  let pageReferrer = "";
-  try {
-    const parsedReferrer = new URL(referer);
-    if (/^https?:$/.test(parsedReferrer.protocol)) pageReferrer = parsedReferrer.href;
-  } catch { /* The active tab may be a browser-internal page. */ }
-
-  const request = async (method, range = false) => {
-    const response = await fetch(url.href, {
-      method,
-      credentials: "include",
-      redirect: "follow",
-      cache: "no-store",
-      referrer: pageReferrer || undefined,
-      referrerPolicy: "strict-origin-when-cross-origin",
-      headers: range ? {Range: "bytes=0-0"} : {},
-      signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
-        ? AbortSignal.timeout(8000) : undefined
-    });
-    return response;
-  };
-  const declaredLength = (response) => {
-    const raw = response.headers && response.headers.get("content-length");
-    if (!raw || !/^\d+$/.test(raw)) return null;
-    const value = Number(raw);
-    return Number.isSafeInteger(value) && value > 0 ? value : null;
-  };
-  try {
-    try {
-      const head = await request("HEAD");
-      const size = head.ok ? declaredLength(head) : null;
-      if (size !== null) return {bytes: size, estimated: true, source: "head"};
-    } catch { /* Fall back to a one-byte range request. */ }
-
-    const response = await request("GET", true);
-    try {
-      if (response.status === 206) {
-        const value = response.headers && response.headers.get("content-range");
-        const match = typeof value === "string" && value.match(/^bytes\s+0-0\/(\d+)$/i);
-        if (match) {
-          const size = Number(match[1]);
-          if (Number.isSafeInteger(size) && size > 0) {
-            return {bytes: size, estimated: false, source: "content-range"};
-          }
-        }
-      } else if (response.status === 200) {
-        const size = declaredLength(response);
-        if (size !== null) return {bytes: size, estimated: true, source: "range-ignored"};
-      }
-      return null;
-    } finally {
-      if (response.body && typeof response.body.cancel === "function") {
-        try { await response.body.cancel(); } catch { /* The response may already be closed. */ }
-      }
-    }
-  } catch {
-    return null;
-  }
+    {title: "", thumbnail: "", duration: 0, width: 0, height: 0});
 }
 
 function formatBytes(bytes) {
@@ -363,11 +244,6 @@ function formatDuration(seconds) {
 
 function resolutionLabel(height) {
   return Number.isFinite(height) && height > 0 ? String(Math.round(height)) + "p" : "";
-}
-
-function candidateHeight(item) {
-  return Number(item && item.height) ||
-    Number(String(item && item.label || "").match(/(?:^|\D)(\d{2,4})p(?:\D|$)/i)?.[1]) || 0;
 }
 
 function safeFilenamePart(value) {
@@ -441,31 +317,6 @@ function scanTab(tabId) {
       const candidates = [];
       const subtitleTracks = [];
       const seen = new Set();
-      const ignoredImageUrls = new Set();
-      const rememberIgnoredImage = (raw) => {
-        if (!raw) return;
-        try {
-          const url = new URL(String(raw).trim(), document.baseURI);
-          if (/^https?:$/.test(url.protocol) && !url.username && !url.password) ignoredImageUrls.add(url.href);
-        } catch {}
-      };
-      const isTinyImageElement = (element) => {
-        const naturalWidth = Number(element.naturalWidth) || 0;
-        const naturalHeight = Number(element.naturalHeight) || 0;
-        const declaredWidth = Number.parseInt(element.getAttribute("width"), 10) || 0;
-        const declaredHeight = Number.parseInt(element.getAttribute("height"), 10) || 0;
-        const width = naturalWidth || declaredWidth;
-        const height = naturalHeight || declaredHeight;
-        if ((declaredWidth > 0 && declaredWidth < 8) || (declaredHeight > 0 && declaredHeight < 8)) return true;
-        return width > 0 && height > 0 &&
-          (width * height < 8192 || Math.max(width, height) < 80);
-      };
-      const isKnownTrackingImage = (raw) => {
-        try {
-          const path = new URL(raw, document.baseURI).pathname.toLowerCase();
-          return /(?:^|[/_.-])(?:pixel|tracking[-_]?pixel|beacon|spacer|blank|transparent|1x1)(?:[._-](?:gif|png|jpe?g|webp))?$/i.test(path);
-        } catch { return false; }
-      };
       const add = (raw, hint = "", extra = {}) => {
         if (!raw || candidates.length >= 1000) return;
         let url;
@@ -479,18 +330,7 @@ function scanTab(tabId) {
       };
       const addSrcset = (value, hint) => {
         if (!value || typeof value !== "string") return;
-        const matches = [...value.matchAll(/(?:^|,)\s*([^\s,]+)(?:\s+([0-9.]+)(w|x))?/g)];
-        if (!matches.length) return;
-        let best = matches[matches.length - 1];
-        let bestScore = -1;
-        for (const match of matches) {
-          const descriptor = Number(match[2]) || 0;
-          const score = match[3] === "x" ? descriptor * 100000 : descriptor || matches.indexOf(match);
-          if (score > bestScore) { best = match; bestScore = score; }
-        }
-        // A responsive image is one resource; keep the best declared variant,
-        // not every thumbnail/retina rendition as a separate download result.
-        add(best[1], hint);
+        for (const match of value.matchAll(/(?:^|,)\s*([^\s,]+)(?:\s+[^,]+)?/g)) add(match[1], hint);
       };
       const nodes = document.querySelectorAll("a[href], area[href], img, video, audio, source, track[src], iframe[src], frame[src], embed[src], object[data], link[href], meta[content], [style*='url(']");
       for (const element of nodes) {
@@ -500,32 +340,15 @@ function scanTab(tabId) {
           if (element.hasAttribute("download")) add(href, "download");
           else if (href && /\.(?:m3u8|mpd|vtt|srt|ass|ssa|ttml|dfxp|mp4|m4v|mkv|webm|mov|ogv|avi|mpeg|mpg|mp3|m4a|aac|ogg|opus|wav|flac|weba|jpe?g|png|gif|webp|avif|bmp|svg|ico|tiff?|pdf|epub|mobi|azw3?|docx?|xlsx?|pptx?|odt|ods|odp|rtf|txt|csv|zip|7z|rar|tar|gz|bz2|xz|zst|woff2?|ttf|otf|eot)(?:$|[?#])/i.test(href)) add(href);
         } else if (tag === "img") {
-          const imageSources = [
-            element.currentSrc, element.getAttribute("src"),
-            ...["data-src", "data-original", "data-lazy-src", "data-original-src"].map((attr) => element.getAttribute(attr))
-          ].filter(Boolean);
-          if (isTinyImageElement(element) || imageSources.some(isKnownTrackingImage)) {
-            imageSources.forEach(rememberIgnoredImage);
-            for (const attr of ["srcset", "data-srcset"]) {
-              const value = element.getAttribute(attr);
-              if (value) for (const match of value.matchAll(/(?:^|,)\s*([^\s,]+)/g)) rememberIgnoredImage(match[1]);
-            }
-          } else {
-            for (const value of imageSources) add(value, "image");
-            addSrcset(element.getAttribute("srcset"), "image");
-            addSrcset(element.getAttribute("data-srcset"), "image");
-          }
+          add(element.currentSrc || element.getAttribute("src"), "image");
+          for (const attr of ["data-src", "data-original", "data-lazy-src", "data-original-src"]) add(element.getAttribute(attr), "image");
+          addSrcset(element.getAttribute("srcset"), "image");
+          addSrcset(element.getAttribute("data-srcset"), "image");
         } else if (tag === "video" || tag === "audio") {
           const hint = tag;
-          const mediaMetadata = tag === "video" ? {
-            width: Number(element.videoWidth) || null,
-            height: Number(element.videoHeight) || null,
-            duration: Number.isFinite(element.duration) ? element.duration : null
-          } : {};
-          add(element.currentSrc || element.getAttribute("src"), hint, mediaMetadata);
-          // Child source URLs inherit the dimensions of their owning video element.
-          // Video posters are presentation thumbnails, not separate downloadable results.
-          for (const child of element.querySelectorAll("source")) add(child.getAttribute("src"), hint, mediaMetadata);
+          add(element.currentSrc || element.getAttribute("src"), hint);
+          if (tag === "video") add(element.getAttribute("poster"), "image");
+          for (const child of element.querySelectorAll("source")) add(child.getAttribute("src"), hint);
         } else if (tag === "source") {
           const type = (element.getAttribute("type") || "").toLowerCase();
           const parent = element.parentElement?.tagName.toLowerCase() || "";
@@ -553,24 +376,19 @@ function scanTab(tabId) {
         } else if (tag === "link") {
           const rel = (element.getAttribute("rel") || "").toLowerCase();
           const as = (element.getAttribute("as") || "").toLowerCase();
-          // Browser/site icons are page chrome, not useful grabber results.
-          const hint = /image_src/.test(rel) || as === "image" ? "image"
+          const hint = /icon|image_src/.test(rel) || as === "image" ? "image"
             : as === "font" ? "font" : as === "document" ? "document" : "";
           if (hint || /preload|attachment/.test(rel)) add(element.getAttribute("href"), hint);
         } else if (tag === "meta") {
           const key = (element.getAttribute("property") || element.getAttribute("name") || "").toLowerCase();
           const value = element.getAttribute("content");
-          // Social preview images are page decoration; video posters already supply thumbnails.
-          if (/^(og:video|twitter:player:stream)$/.test(key)) add(value, "video");
+          if (/^(og:image|twitter:image)$/.test(key)) add(value, "image");
+          else if (/^(og:video|twitter:player:stream)$/.test(key)) add(value, "video");
           else if (/^og:audio$/.test(key)) add(value, "audio");
         }
         const style = element.getAttribute("style");
         if (style && style.includes("url(")) {
-          const rect = typeof element.getBoundingClientRect === "function" ? element.getBoundingClientRect() : null;
-          // Tiny decorative backgrounds (icons, badges, UI chrome) create noise.
-          if (!rect || (rect.width >= 96 && rect.height >= 64)) {
-            for (const match of style.matchAll(/url\(\s*['"]?([^'")]+)['"]?\s*\)/g)) add(match[1], "image");
-          }
+          for (const match of style.matchAll(/url\(\s*['"]?([^'")]+)['"]?\s*\)/g)) add(match[1], "image");
         }
       }
       // Inspect same-origin child frames where the browser exposes their documents.
@@ -585,8 +403,7 @@ function scanTab(tabId) {
           }
         } catch { /* Cross-origin frames are intentionally not inspected. */ }
       }
-      const usefulResources = resources.filter((item) => !ignoredImageUrls.has(item.url) && !isKnownTrackingImage(item.url));
-      return [...usefulResources, ...candidates, ...subtitleTracks];
+      return [...resources, ...candidates, ...subtitleTracks];
     }
   }).then((results) => (results && results[0] && results[0].result) || []);
 }
@@ -607,536 +424,24 @@ async function removeObservedCandidate(tabId, url) {
   await api.storage.session.set({[STORAGE_KEY]: candidates.filter((item) => item.tabId !== tabId || item.url !== url)});
 }
 
-
-const selectedCandidates = new Map();
-const candidateGroups = new Map();
-const candidateMetadataCache = new Map();
-const CANDIDATE_METADATA_CACHE_KEY = "mediagrabCandidateMetadataCache";
-let candidateMetadataCacheTabId = null;
-
-async function hydrateCandidateMetadataCache() {
-  if (!api.storage || !api.storage.session) return;
-  try {
-    const stored = await api.storage.session.get(CANDIDATE_METADATA_CACHE_KEY);
-    const entries = stored && stored[CANDIDATE_METADATA_CACHE_KEY];
-    if (!Array.isArray(entries)) return;
-    for (const entry of entries) {
-      if (!entry || typeof entry.key !== "string" || !entry.item ||
-          !Number.isInteger(entry.tabId) || typeof entry.item.url !== "string") continue;
-      candidateMetadataCache.set(entry.key, entry.item);
-    }
-  } catch (error) {
-    console.debug("MediaGrab metadata cache restore unavailable:", error.message);
-  }
-}
-
-async function persistCandidateMetadataCache() {
-  if (!api.storage || !api.storage.session) return;
-  try {
-    const entries = [...candidateMetadataCache.entries()].slice(-500).map(([key, item]) => ({
-      key, tabId: Number(String(key).split("|", 1)[0]), item
-    }));
-    await api.storage.session.set({[CANDIDATE_METADATA_CACHE_KEY]: entries});
-  } catch (error) {
-    console.debug("MediaGrab metadata cache persistence unavailable:", error.message);
-  }
-}
-const typeFilter = document.getElementById("type-filter");
-const minimumSizeFilter = document.getElementById("minimum-size-filter");
-const selectVisibleButton = document.getElementById("select-visible");
-const clearSelectionButton = document.getElementById("clear-selection");
-const invertSelectionButton = document.getElementById("invert-selection");
-const bulkDownloadButton = document.getElementById("bulk-download");
-const selectionSummary = document.getElementById("selection-summary");
-const sortSelect = document.getElementById("sort-candidates");
-const hideAddedCheckbox = document.getElementById("hide-added");
-let candidateFoundSequence = 0;
-let activeScanSequence = 0;
-let activeScanInProgress = false;
-let pendingSidebarTabSwitch = false;
-let autoRefreshQueued = false;
-
-const SHARED_SCAN_SNAPSHOT_KEY = "mediagrabSharedScanSnapshots";
-const SHARED_SCAN_MAX_AGE_MS = 120000;
-let activeSharedScanLease = null;
-
-function settleWithin(task, timeoutMs, fallback) {
-  return new Promise(resolve => {
-    let settled = false;
-    const finish = (value) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolve(value);
-    };
-    const timer = setTimeout(() => finish(fallback), timeoutMs);
-    Promise.resolve().then(() => typeof task === "function" ? task() : task)
-      .then(finish, () => finish(fallback));
-  });
-}
-
-function readSharedScanSnapshot(tabId, pageUrl, minScannedAt = Date.now() - SHARED_SCAN_MAX_AGE_MS) {
-  return settleWithin(
-    () => api.storage.session.get(SHARED_SCAN_SNAPSHOT_KEY),
-    500,
-    null
-  ).then((stored) => {
-    if (!stored) return null;
-    const snapshots = stored[SHARED_SCAN_SNAPSHOT_KEY] || {};
-    const snapshot = snapshots[String(tabId)];
-    return snapshot && snapshot.pageUrl === pageUrl &&
-      Number.isFinite(snapshot.scannedAt) && snapshot.scannedAt >= minScannedAt
-      ? snapshot : null;
-  });
-}
-
-async function acquireSharedScan(tab, force) {
-  const requestedAt = Date.now();
-  const minScannedAt = force ? requestedAt : requestedAt - SHARED_SCAN_MAX_AGE_MS;
-  if (!force) {
-    const cached = await readSharedScanSnapshot(tab.id, tab.url, minScannedAt);
-    if (cached) return {snapshot: cached, owner: null};
-  }
-
-  // A popup can be destroyed immediately after opening the sidebar, before
-  // its asynchronous release message reaches the background worker. Never
-  // leave the persistent sidebar waiting on that abandoned lease indefinitely.
-  const waitDeadline = Date.now() + 5000;
-  for (let attempt = 0; attempt < 16 && Date.now() < waitDeadline; attempt += 1) {
-    let response;
-    try {
-      response = await settleWithin(
-        () => api.runtime.sendMessage({
-          type: "mediagrab:shared-scan",
-          action: "acquire",
-          tabId: tab.id
-        }),
-        750,
-        null
-      );
-      if (!response) {
-        console.debug("MediaGrab shared scan lock did not respond; scanning independently.");
-        return {snapshot: null, owner: null};
-      }
-    } catch (error) {
-      console.debug("MediaGrab shared scan lock unavailable; scanning independently:", error.message);
-      return {snapshot: null, owner: null};
-    }
-
-    if (response && response.error) {
-      console.debug("MediaGrab shared scan lock failed; scanning independently:", response.error);
-      return {snapshot: null, owner: null};
-    }
-    if (response && response.acquired && typeof response.owner === "string") {
-      if (!force) {
-        const cached = await readSharedScanSnapshot(tab.id, tab.url, minScannedAt);
-        if (cached) {
-          await releaseSharedScan(response.owner);
-          return {snapshot: cached, owner: null};
-        }
-      }
-      return {snapshot: null, owner: response.owner};
-    }
-
-    const cached = await readSharedScanSnapshot(tab.id, tab.url, minScannedAt);
-    if (cached) return {snapshot: cached, owner: null};
-    await new Promise(resolve => setTimeout(resolve, 150));
-  }
-
-  // The other view may have vanished without releasing its lock. Reuse any
-  // same-page snapshot, even if it is just outside the normal freshness window;
-  // otherwise fail open and perform this view's scan rather than spin forever.
-  const staleSnapshot = force ? null : await readSharedScanSnapshot(tab.id, tab.url, 0);
-  return {snapshot: staleSnapshot, owner: null};
-}
-
-async function releaseSharedScan(owner) {
-  if (!owner) return;
-  try {
-    await settleWithin(
-      () => api.runtime.sendMessage({type: "mediagrab:shared-scan", action: "release", owner}),
-      300,
-      null
-    );
-  } catch {}
-  if (activeSharedScanLease === owner) activeSharedScanLease = null;
-}
-
-async function invalidateSharedScanSnapshot(tabId) {
-  try {
-    const stored = await settleWithin(
-      () => api.storage.session.get(SHARED_SCAN_SNAPSHOT_KEY),
-      1200,
-      null
-    );
-    if (!stored) return;
-    const snapshots = stored[SHARED_SCAN_SNAPSHOT_KEY] || {};
-    if (!Object.prototype.hasOwnProperty.call(snapshots, String(tabId))) return;
-    delete snapshots[String(tabId)];
-    await settleWithin(
-      () => api.storage.session.set({[SHARED_SCAN_SNAPSHOT_KEY]: snapshots}),
-      1200,
-      null
-    );
-  } catch (error) {
-    console.debug("MediaGrab shared scan cache invalidation unavailable:", error.message);
-  }
-}
-
-async function publishSharedScanSnapshot(tab, candidates, metadata) {
-  const stored = await settleWithin(
-    () => api.storage.session.get(SHARED_SCAN_SNAPSHOT_KEY),
-    500,
-    null
-  );
-  if (!stored) return;
-  const snapshots = stored[SHARED_SCAN_SNAPSHOT_KEY] || {};
-  snapshots[String(tab.id)] = {
-    pageUrl: tab.url,
-    scannedAt: Date.now(),
-    pageMeta: metadata,
-    candidates
-  };
-  await settleWithin(
-    () => api.storage.session.set({[SHARED_SCAN_SNAPSHOT_KEY]: snapshots}),
-    500,
-    null
-  );
-}
-
-function renderSharedScanSnapshot(snapshot, tab) {
-  pageMeta = snapshot.pageMeta || {title: "", thumbnail: "", videoUrl: "", duration: 0, width: 0, height: 0};
-  for (const item of snapshot.candidates || []) {
-    if (item && typeof item.url === "string") addCandidate(item.url, item, tab.id, tab.url);
-  }
-  applyCandidateFilter();
-  statusNode.textContent = (snapshot.candidates || []).length
-    ? "" : "No downloadable resources found on this page yet.";
-  if (crawlStartButton) crawlStartButton.disabled = !isSafeCrawlPageUrl(tab.url, tab.url);
-}
-
-window.addEventListener("pagehide", () => {
-  if (activeSharedScanLease) {
-    api.runtime.sendMessage({
-      type: "mediagrab:shared-scan",
-      action: "release",
-      owner: activeSharedScanLease
-    }).catch(() => {});
-    activeSharedScanLease = null;
-  }
-});
-
-function candidateGroupForKind(kind) {
-  if (/HLS|DASH|stream|manifest/i.test(kind)) return "Streams";
-  if (/Video|Preview/i.test(kind)) return "Video";
-  if (/Audio/i.test(kind)) return "Audio";
-  if (/Subtitle/i.test(kind)) return "Subtitles";
-  if (/Image/i.test(kind)) return "Images";
-  if (/Document|Web page/i.test(kind)) return "Documents";
-  if (/Archive/i.test(kind)) return "Archives";
-  return "Other files";
-}
-
-function candidateIsBulkDownloadable(item) {
-  return item && item.kind !== "HLS playlist" && item.kind !== "DASH manifest" &&
-    item.kind !== "Media segment" && /^https?:$/.test((() => {
-      try { return new URL(item.url).protocol; } catch { return ""; }
-    })());
-}
-
-function updateSelectionSummary() {
-  const items = [...selectedCandidates.values()];
-  const known = items.filter(item => Number.isSafeInteger(item.size) && item.size >= 0);
-  const total = known.reduce((sum, item) => sum + item.size, 0);
-  const unknown = items.length - known.length;
-  const estimated = known.some(item => item.estimatedSize);
-  const sizeText = known.length ? (estimated ? "~" : "") + formatBytes(total) : "size unknown";
-  selectionSummary.textContent = items.length
-    ? items.length + " selected · " + sizeText + (unknown ? " · " + unknown + " unknown" : "")
-    : "Nothing selected";
-  bulkDownloadButton.disabled = items.length === 0;
-  bulkDownloadButton.textContent = items.length ? "Add selected (" + items.length + ")" : "Add selected";
-}
-
-function candidatePassesSizeFilter(item, minimumBytes) {
-  return !item || !Number.isSafeInteger(item.size) || item.size < 0 || item.size >= minimumBytes;
-}
-
-function sortCandidateGroup(group) {
-  const groupList = group.querySelector(".group-items");
-  if (!groupList) return;
-  const mode = sortSelect ? sortSelect.value : "found";
-  const nodes = [...groupList.children];
-  nodes.sort((a, b) => {
-    if (mode === "name") return (a.dataset.title || "").localeCompare(b.dataset.title || "", undefined, {numeric: true, sensitivity: "base"}) || Number(a.dataset.foundOrder) - Number(b.dataset.foundOrder);
-    if (mode === "size") {
-      const left = a._mediagrabItem && Number.isSafeInteger(a._mediagrabItem.size) ? a._mediagrabItem.size : null;
-      const right = b._mediagrabItem && Number.isSafeInteger(b._mediagrabItem.size) ? b._mediagrabItem.size : null;
-      if (left === null && right !== null) return 1;
-      if (right === null && left !== null) return -1;
-      if (left !== null && right !== null && left !== right) return right - left;
-    }
-    return Number(a.dataset.foundOrder) - Number(b.dataset.foundOrder);
-  });
-  for (const node of nodes) groupList.append(node);
-}
-
-function sortAllCandidateGroups() {
-  for (const group of candidateGroups.values()) sortCandidateGroup(group);
-}
-
 function applyCandidateFilter() {
   const query = filterInput.value.trim().toLowerCase();
-  const category = typeFilter ? typeFilter.value : "all";
-  const minimumBytes = minimumSizeFilter ? Number(minimumSizeFilter.value) || 0 : 0;
-  for (const node of list.querySelectorAll(".candidate")) {
-    const matchesText = !query || node.dataset.search.includes(query);
-    const matchesType = category === "all" || node.dataset.group === category;
-    const matchesSize = candidatePassesSizeFilter(node._mediagrabItem, minimumBytes);
-    const matchesAdded = !(hideAddedCheckbox && hideAddedCheckbox.checked && node.dataset.added === "true");
-    node.hidden = !matchesText || !matchesType || !matchesSize || !matchesAdded;
-  }
-  for (const group of list.querySelectorAll(".resource-group")) {
-    const visible = group.querySelectorAll(".candidate:not([hidden])").length;
-    group.hidden = visible === 0;
-    const count = group.querySelector(".group-count");
-    if (count) count.textContent = String(visible);
-  }
-}
-
-function setCandidateSelected(node, checked) {
-  const item = node._mediagrabItem;
-  if (!item || !candidateIsBulkDownloadable(item)) return;
-  if (checked) selectedCandidates.set(item.url, item);
-  else selectedCandidates.delete(item.url);
-  node.classList.toggle("selected", checked);
-  updateSelectionSummary();
-}
-
-async function addSelectedCandidates() {
-  const items = [...selectedCandidates.values()];
-  if (!items.length || bulkDownloadButton.disabled) return;
-  // A rescan can replace currentTabForCrawl while a native handoff is pending.
-  // Keep cleanup scoped to the tab whose candidates were selected.
-  const handoffTabId = currentTabForCrawl && typeof currentTabForCrawl.id === "number"
-    ? currentTabForCrawl.id : null;
-  bulkDownloadButton.disabled = true;
-  bulkDownloadButton.textContent = "Adding…";
-  const individualButtons = [...list.querySelectorAll("button.download")];
-  for (const button of individualButtons) button.disabled = true;
-  let added = 0;
-  const failed = [];
-  for (let index = 0; index < items.length; index++) {
-    const item = items[index];
-    // Selection may change while native handoff is awaiting a response.
-    // Skip entries already handed off individually or deselected in the meantime.
-    if (!selectedCandidates.has(item.url)) continue;
-    try {
-      const filename = downloadFilename(item.url, item, displayTitle(item.url, item.kind, item.filename, item.language || ""), item.format || null);
-      const response = await sendNative(item.url, "add-url", {
-        filename, format: item.format || null, kind: item.kind, media_kind: item.mediaKind,
-        audio_url: item.audioUrl, duration: item.duration, width: item.width, height: item.height
-      });
-      if (!response || response.ok !== true) throw new Error((response && response.error) || "Rejected");
-      added++;
-      if (item.observed && handoffTabId !== null) {
-        removeObservedCandidate(handoffTabId, item.observedUrl || item.url).catch((error) => {
-          console.error("MediaGrab candidate cleanup failed:", error.message);
-        });
-      }
-      selectedCandidates.delete(item.url);
-      const node = [...list.querySelectorAll(".candidate")].find(entry => entry.dataset.url === item.url);
-      if (node) {
-        const checkbox = node.querySelector(".candidate-select");
-        if (checkbox) {
-          checkbox.checked = false;
-          if (!reviewOnly) checkbox.disabled = true;
-        }
-        node.classList.remove("selected");
-        const action = node.querySelector("button.download");
-        if (action) { action.disabled = true; action.textContent = "Added"; }
-        node.dataset.added = "true";
-        applyCandidateFilter();
-      }
-    } catch (error) {
-      failed.push({url: item.url, error: error.message || "Unknown error"});
-    }
-    bulkDownloadButton.textContent = "Adding " + (index + 1) + "/" + items.length + "…";
-  }
-  updateSelectionSummary();
-  if (failed.length) {
-    statusNode.textContent = added + " added; " + failed.length + " failed. Failed items remain selected for retry.";
-  } else {
-    statusNode.textContent = added + " resources added to MediaGrab.";
-  }
-  for (const button of individualButtons) {
-    const node = button.closest(".candidate");
-    if (node && node.dataset.added !== "true") button.disabled = false;
-  }
-  bulkDownloadButton.disabled = selectedCandidates.size === 0;
-}
-
-function selectVisibleCandidates(mode) {
-  for (const node of list.querySelectorAll(".candidate")) {
-    if (node.hidden || !candidateIsBulkDownloadable(node._mediagrabItem)) continue;
-    const checkbox = node.querySelector(".candidate-select");
-    if (!checkbox) continue;
-    const next = mode === "invert" ? !checkbox.checked : mode === "select";
-    checkbox.checked = next;
-    setCandidateSelected(node, next);
+  for (const node of list.children) {
+    node.hidden = Boolean(query) && !node.dataset.search.includes(query);
   }
 }
 
 filterInput.addEventListener("input", applyCandidateFilter);
-typeFilter?.addEventListener("change", applyCandidateFilter);
-minimumSizeFilter?.addEventListener("change", applyCandidateFilter);
-sortSelect?.addEventListener("change", sortAllCandidateGroups);
-hideAddedCheckbox?.addEventListener("change", applyCandidateFilter);
-selectVisibleButton?.addEventListener("click", () => selectVisibleCandidates("select"));
-clearSelectionButton?.addEventListener("click", () => {
-  selectedCandidates.clear();
-  for (const node of list.querySelectorAll(".candidate")) {
-    const checkbox = node.querySelector(".candidate-select");
-    if (checkbox) checkbox.checked = false;
-    node.classList.remove("selected");
-  }
-  updateSelectionSummary();
-});
-invertSelectionButton?.addEventListener("click", () => selectVisibleCandidates("invert"));
-bulkDownloadButton?.addEventListener("click", () => addSelectedCandidates());
 
 
 function candidateDedupKey(url) {
   const parsed = new URL(url);
-  // Most media hosts append request/session/analytics parameters that change
-  // on every observation. Retain only parameters that actually distinguish a
-  // downloadable quality/representation; treating every unknown query value
-  // as identity was allowing the same file to appear several times.
-  const identityParameters = new Set([
-    "id", "file", "media_id", "asset_id", "resource_id", "video_id",
-    "document_id", "v"
-  ]);
-  const variantParameters = new Set([
-    "quality", "resolution", "height", "width", "bitrate", "bandwidth",
-    "itag", "format", "representation", "representation_id", "variant"
-  ]);
   for (const key of [...parsed.searchParams.keys()]) {
-    const normalizedKey = key.toLowerCase();
-    if (!variantParameters.has(normalizedKey) && !identityParameters.has(normalizedKey)) {
-      parsed.searchParams.delete(key);
-    }
+    if (/^(?:token|access_token|sig|signature|expires?|auth|authorization|policy|key-pair-id|hdnts|jwt|nonce|session)$/i.test(key) ||
+        /^x-amz-/i.test(key) || /^x-goog-/i.test(key)) parsed.searchParams.delete(key);
   }
-  parsed.searchParams.sort();
   parsed.hash = "";
   return parsed.href;
-}
-
-function candidateVariantFacts(item) {
-  const representationId = String(item && item.representationId || "").trim();
-  const width = Number(item && item.width) || 0;
-  const height = Number(item && item.height) || 0;
-  const bandwidth = Number(item && item.bandwidth) || 0;
-  return {
-    representationId,
-    width: Number.isFinite(width) && width > 0 ? Math.round(width) : 0,
-    height: Number.isFinite(height) && height > 0 ? Math.round(height) : 0,
-    bandwidth: Number.isFinite(bandwidth) && bandwidth > 0 ? Math.round(bandwidth) : 0
-  };
-}
-
-function candidateUrlHasVariantParameter(rawUrl) {
-  const variantParameters = new Set([
-    "quality", "resolution", "height", "width", "bitrate", "bandwidth",
-    "itag", "format", "representation", "representation_id", "variant"
-  ]);
-  try {
-    const parsed = new URL(rawUrl);
-    return [...parsed.searchParams.keys()].some((key) => variantParameters.has(key.toLowerCase()));
-  } catch {
-    return false;
-  }
-}
-
-function candidateIdentityKey(item) {
-  const resourceKey = candidateDedupKey(item.url);
-  // HLS master rows are containers for their quality variants. Their identity
-  // is the master playlist URL, not whichever quality happened to be preferred
-  // by this scan; the preferred quality can change when a child probe fails.
-  if (item && item.mediaKind === "hls" && Array.isArray(item.variants)) return resourceKey;
-  // An explicit quality/representation URL parameter is already authoritative.
-  // Metadata must not split that URL or let a contradictory probe replace it.
-  if (candidateUrlHasVariantParameter(item.url)) return resourceKey;
-  const facts = candidateVariantFacts(item);
-  if (!facts.representationId && !facts.width && !facts.height && !facts.bandwidth) return resourceKey;
-  // Metadata-derived representation facts distinguish streams that reuse one
-  // URL. Missing facts are deliberately not part of the identity so a later
-  // enrichment can still be matched to its earlier unresolved observation.
-  return resourceKey + "|representation:" +
-    [facts.representationId, facts.width, facts.height, facts.bandwidth].join(":");
-}
-
-function candidateVariantsCompatible(left, right) {
-  if (!left || !right) return false;
-  const leftHlsGroup = left.mediaKind === "hls" && Array.isArray(left.variants);
-  const rightHlsGroup = right.mediaKind === "hls" && Array.isArray(right.variants);
-  // A master-playlist group is one stable resource. Its quality options are
-  // merged as a collection below, never compared using the selected quality.
-  if (leftHlsGroup || rightHlsGroup) {
-    const other = leftHlsGroup ? right : left;
-    return leftHlsGroup && rightHlsGroup || other.kind === "HLS playlist";
-  }
-  const a = candidateVariantFacts(left);
-  const b = candidateVariantFacts(right);
-  if (a.representationId && b.representationId && a.representationId !== b.representationId) return false;
-  if (a.width && b.width && a.width !== b.width) return false;
-  if (a.height && b.height && a.height !== b.height) return false;
-  if (a.bandwidth && b.bandwidth && a.bandwidth !== b.bandwidth) return false;
-  return true;
-}
-
-function mergeCandidateVariants(existing, incoming) {
-  const merged = new Map();
-  for (const variant of [...(Array.isArray(existing) ? existing : []),
-    ...(Array.isArray(incoming) ? incoming : [])]) {
-    if (!variant || typeof variant.url !== "string") continue;
-    const key = candidateDedupKey(variant.url);
-    const previous = merged.get(key);
-    if (!previous) {
-      merged.set(key, {...variant});
-      continue;
-    }
-    const next = {...previous, ...variant};
-    for (const field of ["height", "bandwidth", "audioUrl", "label"]) {
-      if (variant[field] === null || variant[field] === undefined || variant[field] === "") {
-        next[field] = previous[field];
-      }
-    }
-    merged.set(key, next);
-  }
-  return [...merged.values()].sort((a, b) =>
-    (Number(b.height) || 0) - (Number(a.height) || 0) ||
-    (Number(b.bandwidth) || 0) - (Number(a.bandwidth) || 0));
-}function candidateKindsCompatible(left, right) {
-  const category = (kind) => {
-    const value = String(kind || "");
-    if (/subtitle/i.test(value)) return "subtitle";
-    if (/audio/i.test(value)) return "audio";
-    if (/video|preview clip|hls playlist|dash manifest/i.test(value)) return "video";
-    return "generic";
-  };
-  const a = category(left);
-  const b = category(right);
-  return a === "generic" || b === "generic" || a === b;
-}
-
-function candidateKindScore(kind) {
-  const value = String(kind || "");
-  if (value === "HLS playlist" || value === "DASH manifest") return 100;
-  if (value === "Preview clip" || /Video/.test(value)) return 90;
-  if (/Audio|Subtitle/.test(value)) return 80;
-  if (/Image|Document|Archive|Font/.test(value)) return 70;
-  if (value === "Downloadable file" || value === "Web page") return 10;
-  return 40;
 }
 
 async function fetchMediaResource(url, options = {}) {
@@ -1164,50 +469,6 @@ async function fetchManifestText(url) {
   const text = await response.text();
   if (text.length > 1024 * 1024) throw new Error("Manifest is too large");
   return {url: response.url || url, text};
-}
-
-async function fetchHlsManifestText(rawUrl) {
-  if (!isSafeProbeUrl(rawUrl)) throw new Error("Unsafe HLS playlist host");
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 6000);
-  try {
-    const response = await fetch(rawUrl, {
-      method: "GET", credentials: "omit", redirect: "error", cache: "no-store",
-      headers: {Accept: "application/vnd.apple.mpegurl, application/x-mpegURL, text/plain"},
-      signal: controller.signal
-    });
-    const finalUrl = response.url || rawUrl;
-    if (!isSafeProbeUrl(finalUrl)) throw new Error("HLS redirect target is not a public host");
-    if (!response.ok) throw new Error("HLS playlist request failed");
-    const declared = Number(response.headers && response.headers.get("content-length"));
-    if (Number.isFinite(declared) && declared > 1024 * 1024) throw new Error("HLS playlist is too large");
-    let text = "";
-    if (response.body && typeof response.body.getReader === "function") {
-      const reader = response.body.getReader();
-      const chunks = [];
-      let total = 0;
-      while (true) {
-        const part = await reader.read();
-        if (part.done) break;
-        total += part.value.byteLength;
-        if (total > 1024 * 1024) {
-          await reader.cancel();
-          throw new Error("HLS playlist is too large");
-        }
-        chunks.push(part.value);
-      }
-      const bytes = new Uint8Array(total);
-      let offset = 0;
-      for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-      text = new TextDecoder("utf-8").decode(bytes);
-    } else {
-      text = await response.text();
-      if (new TextEncoder().encode(text).byteLength > 1024 * 1024) throw new Error("HLS playlist is too large");
-    }
-    return {url: finalUrl, text};
-  } finally {
-    clearTimeout(timeout);
-  }
 }
 function parseHlsAttributes(value) {
   const attrs = {};
@@ -1252,180 +513,68 @@ async function estimateHlsPlaylist(url, bandwidth = 0) {
     return {duration: duration || null, size, estimated};
   } catch { return {duration: null, size: null, estimated: false}; }
 }
-async function expandHlsManifest(url, sourceItem, result = null) {
-  const playlist = result || await fetchHlsManifestText(url);
-  if (!playlist.text.trimStart().startsWith("#EXTM3U")) return [];
+async function expandHlsManifest(url, sourceItem, depth = 0) {
+  const result = await fetchManifestText(url);
+  if (!result.text.trimStart().startsWith("#EXTM3U")) return [];
   const variants = [];
   const renditions = [];
   let pending = null;
-  for (const line of playlist.text.split(/\r?\n/).map(value => value.trim())) {
-    if (line.startsWith("#EXT-X-STREAM-INF:")) {
-      pending = parseHlsAttributes(line.slice(line.indexOf(":") + 1));
-    } else if (line.startsWith("#EXT-X-MEDIA:")) {
+  for (const line of result.text.split(/\r?\n/).map((value) => value.trim())) {
+    if (line.startsWith("#EXT-X-STREAM-INF:")) pending = parseHlsAttributes(line.slice(line.indexOf(":") + 1));
+    else if (line.startsWith("#EXT-X-MEDIA:")) {
       const attrs = parseHlsAttributes(line.slice(line.indexOf(":") + 1));
       const kind = (attrs.TYPE || "").toLowerCase();
-      if ((kind === "audio" || kind === "subtitles") && attrs.URI) {
-        renditions.push({
-          kind, name: attrs.NAME || "", language: attrs.LANGUAGE || attrs["ASSOC-LANGUAGE"] || "",
-          group: attrs["GROUP-ID"] || "", isDefault: attrs.DEFAULT === "YES",
-          url: new URL(attrs.URI, playlist.url).href
-        });
-      }
+      if ((kind === "audio" || kind === "subtitles") && attrs.URI) renditions.push({
+        kind, name: attrs.NAME || "", language: attrs.LANGUAGE || attrs["ASSOC-LANGUAGE"] || "",
+        group: attrs["GROUP-ID"] || "", isDefault: attrs.DEFAULT === "YES", url: new URL(attrs.URI, result.url).href
+      });
     } else if (line && !line.startsWith("#") && pending) {
       const resolution = (pending.RESOLUTION || "").split("x");
-      const height = Number(resolution[1]) || null;
       variants.push({
-        url: new URL(line, playlist.url).href, height,
+        url: new URL(line, result.url).href, height: Number(resolution[1]) || null,
         bandwidth: Number(pending["AVERAGE-BANDWIDTH"] || pending.BANDWIDTH) || 0,
-        audioGroup: pending.AUDIO || "", audioUrl: null,
-        label: height ? height + "p" : "Variant " + (variants.length + 1)
+        audioGroup: pending.AUDIO || ""
       });
       pending = null;
     }
   }
-  // EXT-X-MEDIA may appear before or after EXT-X-STREAM-INF entries.
-  for (const variant of variants) {
-    const audioTrack = renditions.find(track =>
-      track.kind === "audio" && track.group === variant.audioGroup && track.isDefault) ||
-      renditions.find(track => track.kind === "audio" && track.group === variant.audioGroup);
-    variant.audioUrl = audioTrack ? audioTrack.url : null;
-  }
   const output = [];
-  if (variants.length) {
-    const preferred = [...variants].sort((left, right) =>
-      (Number(right.height) || 0) - (Number(left.height) || 0) ||
-      right.bandwidth - left.bandwidth)[0];
-    output.push({
-      url, kind: "Video file", priority: 2, observed: sourceItem.observed,
-      filename: "", format: "mp4", mediaKind: "hls", variants,
-      height: preferred.height, bandwidth: preferred.bandwidth, label: preferred.label,
-      audioUrl: preferred.audioUrl, duration: pageMeta.videoUrl &&
-        candidateDedupKey(pageMeta.videoUrl) === candidateDedupKey(url) ? pageMeta.duration : null,
-      thumbnail: pageMeta.videoUrl &&
-        candidateDedupKey(pageMeta.videoUrl) === candidateDedupKey(url) ? pageMeta.thumbnail : ""
-    });
-  } else {
-    const duration = playlist.text.split(/\r?\n/).reduce((total, line) => {
-      if (!line.startsWith("#EXTINF:")) return total;
-      const seconds = Number.parseFloat(line.slice(8).split(",", 1)[0]);
-      return total + (Number.isFinite(seconds) && seconds > 0 ? seconds : 0);
-    }, 0);
-    output.push({
-      url, kind: "Video file", priority: 2, observed: sourceItem.observed,
-      filename: "", format: "mp4", mediaKind: "hls",
-      variants: [{url: playlist.url, height: null, bandwidth: 0, audioUrl: null, label: "Original"}],
-      duration: duration || null, label: "HLS stream"
+  for (const variant of variants) {
+    if (output.length >= 32) break;
+    let nested = null;
+    try {
+      const child = await fetchManifestText(variant.url);
+      if (child.text.includes("#EXT-X-STREAM-INF") && depth < 2) nested = await expandHlsManifest(variant.url, sourceItem, depth + 1);
+    } catch {}
+    if (nested && nested.length) { output.push(...nested.slice(0, 32 - output.length)); continue; }
+    const details = await estimateHlsPlaylist(variant.url, variant.bandwidth);
+    const duration = details.duration || pageMeta.duration || null;
+    const size = details.size !== null ? details.size :
+      (duration && variant.bandwidth ? Math.round(duration * variant.bandwidth / 8) : null);
+    output.push({url: variant.url, kind: "Video file", priority: 2, observed: sourceItem.observed,
+      filename: "", size, estimatedSize: details.estimated || (details.size === null && size !== null), duration,
+      height: variant.height, format: "mp4", label: variant.height ? variant.height + "p" : "Video",
+      audioUrl: (renditions.find((track) => track.kind === "audio" && track.group === variant.audioGroup && track.isDefault) ||
+        renditions.find((track) => track.kind === "audio" && track.group === variant.audioGroup) || {}).url || null});
+  }
+  if (!variants.length) {
+    const details = await estimateHlsPlaylist(url, 0);
+    if (details.duration || sourceItem.kind === "HLS playlist") output.push({
+      url, kind: "Video file", priority: 2, observed: sourceItem.observed, filename: "",
+      size: details.size, estimatedSize: false, duration: details.duration, format: "mp4", label: "Video"
     });
   }
   for (const track of renditions) {
+    const details = await estimateHlsPlaylist(track.url, 0);
     const language = track.language || track.name;
-    output.push({
-      url: track.url, kind: track.kind === "audio" ? "Audio file" : "Subtitle file",
-      priority: track.kind === "audio" ? 3 : 1, observed: sourceItem.observed,
-      filename: "", size: null, estimatedSize: false, duration: null, language,
+    output.push({url: track.url, kind: track.kind === "audio" ? "Audio file" : "Subtitle file",
+      priority: track.kind === "audio" ? 3 : 1, observed: sourceItem.observed, filename: "",
+      size: details.size, estimatedSize: false, duration: details.duration, language,
       format: track.kind === "audio" ? "m4a" : "vtt",
-      mediaKind: track.kind === "audio" ? "hls" : null,
-      label: (track.kind === "audio" ? "Audio · " : "Subtitle · ") + (language || "Unknown language")
-    });
+      label: (track.kind === "audio" ? "Audio · " : "Subtitle · ") + (language || "Unknown language")});
   }
   return output;
 }
-
-function splitHlsVariantRows(rows) {
-  const output = [];
-  for (const row of Array.isArray(rows) ? rows : []) {
-    if (!row || row.mediaKind !== "hls" || !Array.isArray(row.variants) || !row.variants.length) {
-      output.push(row);
-      continue;
-    }
-    for (const variant of row.variants) {
-      if (!variant || typeof variant.url !== "string" || !variant.url) continue;
-      output.push({
-        ...row, url: variant.url, observedUrl: row.observedUrl || row.url,
-        variants: undefined, width: Number(variant.width) || row.width || null,
-        height: Number(variant.height) || row.height || null,
-        bandwidth: Number(variant.bandwidth) || 0, audioUrl: variant.audioUrl || null,
-        label: variant.label || (variant.height ? String(variant.height) + "p" : "HLS stream"),
-        representationId: variant.representationId || row.representationId || null
-      });
-    }
-  }
-  return output;
-}
-
-function markExpandedHlsVariantUrlsAsGrouped(variants, hiddenUrls) {
-  for (const variant of Array.isArray(variants) ? variants : []) {
-    if (variant && typeof variant.url === "string") hiddenUrls.add(candidateDedupKey(variant.url));
-  }
-}
-
-function hideHlsChildUrl(url, hiddenUrls) {
-  if (typeof url === "string" && url) hiddenUrls.add(candidateDedupKey(url));
-}
-
-async function expandHlsVariantTree(variants, sourceItem, state, depth = 0) {
-  const flattened = [];
-  for (const variant of variants) {
-    if (state.remaining <= 0 || depth >= 4 || state.visited.has(variant.url)) {
-      flattened.push(variant);
-      continue;
-    }
-    state.visited.add(variant.url);
-    state.remaining -= 1;
-    let result = state.results.get(variant.url);
-    if (!result) {
-      try {
-        result = await fetchHlsManifestText(variant.url);
-        state.results.set(variant.url, result);
-      } catch {
-        flattened.push(variant);
-        continue;
-      }
-    }
-    if (!result.text.trimStart().startsWith("#EXTM3U")) {
-      flattened.push(variant);
-      continue;
-    }
-    if (result.text.includes("#EXT-X-STREAM-INF:")) {
-      const nestedRows = await expandHlsManifest(variant.url, sourceItem, result);
-      const nestedGroup = nestedRows.find(row =>
-        Array.isArray(row.variants) && row.variants.length > 0);
-      if (!nestedGroup) {
-        flattened.push(variant);
-        continue;
-      }
-      const nestedVariants = await expandHlsVariantTree(
-        nestedGroup.variants, sourceItem, state, depth + 1);
-      if (!nestedVariants.length) {
-        flattened.push(variant);
-        continue;
-      }
-      hideHlsChildUrl(variant.url, state.hiddenChildren);
-      hideHlsChildUrl(result.url, state.hiddenChildren);
-      for (const row of nestedRows) {
-        if (row.kind === "Audio file" || row.kind === "Subtitle file") {
-          state.renditionRows.push(row);
-        }
-      }
-      for (const child of nestedVariants) {
-        const height = Number(child.height) || Number(variant.height) || null;
-        flattened.push({
-          ...child,
-          height,
-          bandwidth: Number(child.bandwidth) || Number(variant.bandwidth) || 0,
-          audioUrl: child.audioUrl || variant.audioUrl || null,
-          label: height ? height + "p" : (variant.label || child.label || "Variant")
-        });
-      }
-    } else {
-      hideHlsChildUrl(variant.url, state.hiddenChildren);
-      hideHlsChildUrl(result.url, state.hiddenChildren);
-      flattened.push({...variant, url: result.url || variant.url});
-    }
-  }
-  return flattened;
-}
-
 async function expandDashManifest(url, sourceItem) {
   const result = await fetchManifestText(url);
   const xml = new DOMParser().parseFromString(result.text, "application/xml");
@@ -1448,262 +597,16 @@ async function expandDashManifest(url, sourceItem) {
     const size = duration && bandwidth ? Math.round(duration * bandwidth / 8) : null;
     output.push({url: new URL(base, url).href, kind: isAudio ? "Audio file" : isText ? "Subtitle file" : "Video file",
       priority: isText ? 1 : isVideo ? 2 : 3, observed: sourceItem.observed, filename: "",
-      size, estimatedSize: size !== null, duration, height, bandwidth, language: adaptation?.getAttribute("lang") || "",
+      size, estimatedSize: size !== null, duration, height, language: adaptation?.getAttribute("lang") || "",
       format: isAudio ? "m4a" : isText ? "vtt" : "mp4",
       label: isVideo ? (height ? height + "p" : "Video") : (isAudio ? "Audio · " : "Subtitle · ") + (adaptation?.getAttribute("lang") || "Unknown language")});
   }
   return output;
 }
 
-function candidateDetailRows(url, item, pageUrl, titleText, outputFormat) {
-  const parsed = new URL(url);
-  const hasSize = Number.isSafeInteger(item.size) && item.size >= 0;
-  const sizeText = !hasSize ? "Unavailable" : (item.estimatedSize ? "~" : "") + formatBytes(item.size);
-  const sizeSource = !hasSize ? "The server did not provide a usable length" :
-    item.sizeSource === "content-range" ? "Confirmed by HTTP Content-Range" :
-    item.estimatedSize ? "Estimated from Content-Length or stream metadata" : "Reported by the resource";
-  const rows = [
-    ["Resource type", item.kind || "Unknown"],
-    ["File name", downloadFilename(url, item, titleText, outputFormat)],
-    ["Format", (outputFormat || item.format || parsed.pathname.split(".").pop() || "Unknown").toUpperCase()],
-    ["File size", sizeText],
-    ["Size information", sizeSource],
-    ["Host", parsed.host],
-    ["Resource URL", parsed.href],
-    ["Page title", cleanPageTitle(item.sourceTitle || pageMeta.title) || "Untitled page"],
-    ["Found on", item.sourcePage || pageUrl || "Current page"]
-  ];
-  const height = candidateHeight(item);
-  if (height > 0) rows.push(["Resolution", resolutionLabel(height)]);
-  const duration = formatDuration(item.duration || 0);
-  if (duration) rows.push(["Duration", duration]);
-  const language = item.language || item.label || "";
-  if (language && (item.kind || "").includes("Subtitle")) {
-    rows.push(["Language", languageLabel(String(language).split(/[-_]/, 1)[0])]);
-  }
-  return rows;
-}
-
-function isSafeCrawlPageUrl(raw, rootUrl) {
-  let url;
-  let root;
-  try { url = new URL(raw, rootUrl); root = new URL(rootUrl); } catch { return null; }
-  const host = url.hostname.toLowerCase();
-  if (!/^https?:$/.test(url.protocol) || url.username || url.password || url.origin !== root.origin ||
-      !host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
-      host.endsWith(".lan") || host.endsWith(".internal") || host.endsWith(".test") ||
-      host.endsWith(".invalid") || host.endsWith(".example") || host.startsWith("[") ||
-      /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) return null;
-  url.hash = "";
-  return url.href;
-}
-
-async function crawlPages(rootUrl, maxDepth, maxPages, fetchPage, onProgress, signal) {
-  const root = isSafeCrawlPageUrl(rootUrl, rootUrl);
-  if (!root) throw new Error("Crawling is limited to public HTTP(S) pages on the current origin.");
-  const visited = new Set([root]);
-  const candidates = new Map();
-  let frontier = [{url: root, depth: 0}];
-  let pagesScanned = 0;
-  let pagesQueued = 1;
-  const pageLimit = Math.max(1, Math.min(50, Number(maxPages) || 20));
-  const depthLimit = Math.max(0, Math.min(3, Number(maxDepth) || 0));
-  const report = () => {
-    if (typeof onProgress === "function") onProgress({pagesScanned, pagesQueued, resources: candidates.size});
-  };
-  report();
-  while (frontier.length) {
-    if (signal && signal.aborted) throw new DOMException("Crawl cancelled", "AbortError");
-    const next = [];
-    for (let offset = 0; offset < frontier.length; offset += 3) {
-      const batch = frontier.slice(offset, offset + 3);
-      const results = await Promise.all(batch.map(async (page) => {
-        if (signal && signal.aborted) throw new DOMException("Crawl cancelled", "AbortError");
-        try { return {page, result: await fetchPage(page.url, signal)}; }
-        catch (error) {
-          if (error && error.name === "AbortError") throw error;
-          return {page, result: null};
-        }
-      }));
-      for (const {page, result} of results) {
-        pagesScanned++;
-        if (result) {
-          for (const resource of result.resources || []) {
-            if (!resource || typeof resource.url !== "string") continue;
-            const kind = classify(resource.url, resource.hint || "");
-            if (!kind || kind === "Media segment") continue;
-            const resourceKey = candidateDedupKey(resource.url);
-            if (!candidates.has(resourceKey)) candidates.set(resourceKey, {
-              url: resource.url, kind, priority: priorityFor(kind), observed: false,
-              sourcePage: page.url, sourceTitle: result.title || ""
-            });
-          }
-          if (page.depth < depthLimit) {
-            for (const rawPage of result.pages || []) {
-              if (pagesQueued >= pageLimit) break;
-              const target = isSafeCrawlPageUrl(rawPage, root);
-              if (!target || visited.has(target)) continue;
-              visited.add(target);
-              next.push({url: target, depth: page.depth + 1});
-              pagesQueued++;
-            }
-          }
-        }
-        report();
-      }
-    }
-    frontier = next;
-  }
-  return {candidates: [...candidates.values()], pagesScanned, pagesQueued};
-}
-
-async function fetchCrawlPage(pageUrl, outerSignal) {
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  if (outerSignal) {
-    if (outerSignal.aborted) controller.abort();
-    else outerSignal.addEventListener("abort", abort, {once: true});
-  }
-  const timeoutId = setTimeout(() => controller.abort(), 8000);
-  try {
-    const response = await fetch(pageUrl, {
-      method: "GET", credentials: "omit", redirect: "error", cache: "no-store",
-      headers: {Accept: "text/html,application/xhtml+xml"},
-      signal: controller.signal
-    });
-    const finalUrl = new URL(response.url || pageUrl);
-    if (!response.ok || finalUrl.origin !== new URL(pageUrl).origin) return null;
-    const type = (response.headers.get("content-type") || "").toLowerCase();
-    if (type && !type.includes("text/html") && !type.includes("application/xhtml+xml")) return null;
-    const declared = Number(response.headers.get("content-length"));
-    if (Number.isFinite(declared) && declared > 2 * 1024 * 1024) return null;
-    let html = "";
-    if (response.body && typeof response.body.getReader === "function") {
-      const reader = response.body.getReader();
-      const chunks = [];
-      let total = 0;
-      while (true) {
-        const part = await reader.read();
-        if (part.done) break;
-        total += part.value.byteLength;
-        if (total > 2 * 1024 * 1024) {
-          await reader.cancel();
-          return null;
-        }
-        chunks.push(part.value);
-      }
-      const bytes = new Uint8Array(total);
-      let offset = 0;
-      for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-      html = new TextDecoder("utf-8").decode(bytes);
-    } else {
-      html = await response.text();
-      if (new TextEncoder().encode(html).byteLength > 2 * 1024 * 1024) return null;
-    }
-    return parseCrawlHtml(html, finalUrl.href);
-  } catch (error) {
-    // A per-page timeout should skip that page; only an explicit user abort
-    // should cancel the entire crawl.
-    if (controller.signal.aborted && !(outerSignal && outerSignal.aborted)) return null;
-    throw error;
-  } finally {
-    clearTimeout(timeoutId);
-    if (outerSignal) outerSignal.removeEventListener("abort", abort);
-  }
-}
-
-function parseCrawlHtml(html, pageUrl) {
-  const doc = new DOMParser().parseFromString(html, "text/html");
-  const page = new URL(pageUrl);
-  let base = page;
-  try {
-    const rawBase = doc.querySelector("base[href]")?.getAttribute("href");
-    if (rawBase) {
-      const candidate = new URL(rawBase, page);
-      if (candidate.origin === page.origin) base = candidate;
-    }
-  } catch { /* Ignore invalid or cross-origin base elements. */ }
-  const resources = [];
-  const pages = [];
-  const seenResources = new Set();
-  const seenPages = new Set();
-  const addResource = (raw, hint = "") => {
-    if (!raw || resources.length >= 1000) return;
-    try {
-      const url = new URL(String(raw).trim(), base);
-      const host = url.hostname.toLowerCase();
-      if (!/^https?:$/.test(url.protocol) || url.username || url.password ||
-          host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
-          host.endsWith(".lan") || host.endsWith(".internal") || host.endsWith(".test") ||
-          host.endsWith(".invalid") || host.endsWith(".example") || host.startsWith("[") ||
-          /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) || seenResources.has(url.href)) return;
-      seenResources.add(url.href);
-      resources.push({url: url.href, hint});
-    } catch { /* Ignore malformed resource references. */ }
-  };
-  const addPage = (raw) => {
-    const target = isSafeCrawlPageUrl(raw, page.href);
-    if (target && !seenPages.has(target)) { seenPages.add(target); pages.push(target); }
-  };
-  const addSrcset = (raw, hint) => {
-    if (raw) for (const part of raw.split(",")) addResource(part.trim().split(/\s+/)[0], hint);
-  };
-  const nodes = doc.querySelectorAll("a[href], area[href], img, video, audio, source, track[src], iframe[src], frame[src], embed[src], object[data], link[href], meta[content], [style*='url(']");
-  for (const element of nodes) {
-    const tag = (element.tagName || "").toLowerCase();
-    if (tag === "a" || tag === "area") {
-      const href = element.getAttribute("href");
-      const hint = element.hasAttribute("download") ? "download" : "";
-      let kind = null;
-      try { if (href) kind = classify(new URL(href, base).href, hint); } catch { /* Ignore malformed links. */ }
-      if (kind) addResource(href, hint); else addPage(href);
-    } else if (tag === "img") {
-      for (const attr of ["src", "data-src", "data-original", "data-lazy-src"]) addResource(element.getAttribute(attr), "image");
-      addSrcset(element.getAttribute("srcset"), "image");
-      addSrcset(element.getAttribute("data-srcset"), "image");
-    } else if (tag === "video" || tag === "audio") {
-      addResource(element.getAttribute("src"), tag);
-      if (tag === "video") addResource(element.getAttribute("poster"), "image");
-    } else if (tag === "source") {
-      const mime = (element.getAttribute("type") || "").toLowerCase();
-      const hint = mime.startsWith("image/") ? "image" : mime.startsWith("audio/") ? "audio" : mime.startsWith("video/") ? "video" : "";
-      addResource(element.getAttribute("src"), hint);
-      addSrcset(element.getAttribute("srcset"), hint);
-    } else if (tag === "track") addResource(element.getAttribute("src"), "subtitle");
-    else if (tag === "iframe" || tag === "frame") addPage(element.getAttribute("src"));
-    else if (tag === "embed") addResource(element.getAttribute("src"), "download");
-    else if (tag === "object") addResource(element.getAttribute("data"), "download");
-    else if (tag === "link") {
-      const rel = (element.getAttribute("rel") || "").toLowerCase();
-      if (/icon|preload|attachment/.test(rel)) addResource(element.getAttribute("href"), /icon/.test(rel) ? "image" : "");
-    } else if (tag === "meta") {
-      const key = (element.getAttribute("property") || element.getAttribute("name") || "").toLowerCase();
-      if (/^(og:image|twitter:image)$/.test(key)) addResource(element.getAttribute("content"), "image");
-      else if (/^(og:video|twitter:player:stream)$/.test(key)) addResource(element.getAttribute("content"), "video");
-      else if (/^og:audio$/.test(key)) addResource(element.getAttribute("content"), "audio");
-    }
-    const style = element.getAttribute("style") || "";
-    for (const match of style.matchAll(/url\(\s*['"]?([^'")]+)['"]?\s*\)/g)) addResource(match[1], "image");
-  }
-  return {title: doc.title || "", resources, pages};
-}
-
-function addCandidate(url, item, tabId, pageUrl = "") {
-  const resourceKey = candidateIdentityKey({...item, url});
-  // Keep one row per stable representation, even after metadata enrichment.
-  if (renderedCandidateUrls.has(resourceKey)) return;
-  const observedUrl = item.observedUrl || url;
-  item.observedUrl = observedUrl;
-  const variants = Array.isArray(item.variants) ? item.variants : [];
-  let selectedVariant = variants.length
-    ? [...variants].sort((left, right) => (Number(right.height) || 0) - (Number(left.height) || 0) ||
-      (Number(right.bandwidth) || 0) - (Number(left.bandwidth) || 0))[0] : null;
-  let activeUrl = selectedVariant ? selectedVariant.url : url;
-  let activeAudioUrl = selectedVariant ? selectedVariant.audioUrl : item.audioUrl || null;
+function addCandidate(url, item, tabId) {
   const node = document.createElement("li");
   node.className = "candidate card";
-  node.dataset.foundOrder = String(candidateFoundSequence++);
-  node.dataset.added = "false";
   const parsed = new URL(url);
   const chipText = item.format ? item.format.toUpperCase() : formatChip(url, item.kind);
   const isManifest = item.kind === "HLS playlist" || item.kind === "DASH manifest";
@@ -1729,7 +632,7 @@ function addCandidate(url, item, tabId, pageUrl = "") {
   chip.className = "format-chip";
   chip.textContent = chipText;
   meta.append(chip);
-  const parsedHeight = candidateHeight(item) || null;
+  const parsedHeight = Number(item.height) || Number(String(item.label || "").match(/(?:^|\\D)(\\d{2,4})p(?:\\D|$)/i)?.[1]) || null;
   const qualityText = isVideoCandidate && item.kind !== "HLS playlist" && item.kind !== "DASH manifest"
     ? (parsedHeight ? resolutionLabel(parsedHeight) : (item.label || "")) : "";
   if (qualityText) {
@@ -1748,22 +651,6 @@ function addCandidate(url, item, tabId, pageUrl = "") {
     ? (item.language ? languageLabel(item.language.split(/[-_]/, 1)[0]) : (item.label || "")) : "";
   const durationLabel = formatDuration(item.duration || 0);
   display.textContent = [languageText, sizeLabel, durationLabel ? "Duration " + durationLabel : ""].filter(Boolean).join(" · ");
-  const hasKnownSize = Number.isSafeInteger(item.size) && item.size >= 0;
-  if (!hasKnownSize && !item.estimatedSize && !isManifest && item.kind !== "Media segment" && !item.mediaKind) {
-    probeResourceSize(url, pageUrl).then((result) => {
-      if (!result || !node.isConnected) return;
-      item.size = result.bytes;
-      item.estimatedSize = result.estimated;
-      item.sizeSource = result.source;
-      const updatedSize = (result.estimated ? "~" : "") + formatBytes(result.bytes);
-      display.textContent = [languageText, updatedSize, durationLabel ? "Duration " + durationLabel : ""].filter(Boolean).join(" · ");
-      if (!detailsPanel.hidden) updateDetailsPanel();
-      applyCandidateFilter();
-      updateSelectionSummary();
-      const group = node.closest(".resource-group");
-      if (group) sortCandidateGroup(group);
-    });
-  }
 
   function makeAction(type, label, doneLabel, className) {
     const button = document.createElement("button");
@@ -1773,38 +660,17 @@ function addCandidate(url, item, tabId, pageUrl = "") {
       button.disabled = true;
       button.textContent = "Sending…";
       try {
-        const filename = downloadFilename(activeUrl, item, titleText, outputFormat);
-        const thumbnailData = isVideoCandidate ? await capturePageThumbnail(item.thumbnail) : null;
-        const response = await sendNative(activeUrl, type, {
-          filename, format: outputFormat, kind: item.kind, media_kind: item.mediaKind,
-          audio_url: activeAudioUrl, thumbnailData, duration: item.duration,
-          width: item.width, height: item.height
+        const filename = downloadFilename(url, item, titleText, outputFormat);
+        const thumbnailData = isVideoCandidate ? await capturePageThumbnail() : null;
+        const response = await sendNative(url, type, {
+          filename, format: outputFormat, kind: item.kind, audio_url: item.audioUrl,
+          thumbnailData
         });
         if (!response || response.ok !== true) throw new Error((response && response.error) || "MediaGrab rejected the URL");
-        const reviewOnly = type === "review-url";
-        if (!reviewOnly && item.observed) removeObservedCandidate(tabId, observedUrl).catch((error) => {
+        if (item.observed) removeObservedCandidate(tabId, url).catch((error) => {
           console.error("MediaGrab candidate cleanup failed:", error.message);
         });
-        // A successful individual handoff must also leave the bulk-selection
-        // set; otherwise Hide added can conceal a still-selected resource.
-        selectedCandidates.delete(activeUrl);
-        const checkbox = node.querySelector(".candidate-select");
-        if (checkbox) {
-          checkbox.checked = false;
-          checkbox.disabled = true;
-        }
-        node.classList.remove("selected");
-        if (reviewOnly) {
-          button.textContent = "Review again";
-          button.disabled = false;
-          node.dataset.reviewOpened = "true";
-          statusNode.textContent = "Download confirmation opened in MediaGrab. Confirm or cancel there.";
-        } else {
-          button.textContent = doneLabel;
-          node.dataset.added = "true";
-        }
-        updateSelectionSummary();
-        applyCandidateFilter();
+        button.textContent = doneLabel;
       } catch (error) {
         button.disabled = false;
         button.textContent = "Retry";
@@ -1817,51 +683,19 @@ function addCandidate(url, item, tabId, pageUrl = "") {
 
   const actions = document.createElement("div");
   actions.className = "actions";
-
   const downloadGroup = document.createElement("div");
   downloadGroup.className = "download-split";
   if (!isManifest) {
-    downloadGroup.append(makeAction("review-url", "Download", "Added", "download"));
+    downloadGroup.append(makeAction("add-url", "Download", "Added", "download"));
   }
   actions.append(downloadGroup);
-  const detailsToggle = document.createElement("button");
-  detailsToggle.type = "button";
-  detailsToggle.className = "review details-toggle";
-  detailsToggle.textContent = "Details";
-  detailsToggle.setAttribute("aria-expanded", "false");
-  const detailsPanel = document.createElement("div");
-  detailsPanel.className = "candidate-details";
-  detailsPanel.hidden = true;
-  const updateDetailsPanel = () => {
-    detailsPanel.replaceChildren();
-    for (const [label, value] of candidateDetailRows(activeUrl, item, pageUrl, titleText, outputFormat)) {
-      const row = document.createElement("div");
-      row.className = "detail-row";
-      const key = document.createElement("span");
-      key.className = "detail-label";
-      key.textContent = label;
-      const textNode = document.createElement("span");
-      textNode.className = "detail-value";
-      textNode.textContent = value;
-      row.append(key, textNode);
-      detailsPanel.append(row);
-    }
-  };
-  detailsToggle.addEventListener("click", () => {
-    const expanded = detailsToggle.getAttribute("aria-expanded") === "true";
-    detailsToggle.setAttribute("aria-expanded", String(!expanded));
-    detailsToggle.textContent = expanded ? "Details" : "Hide details";
-    detailsPanel.hidden = expanded;
-    if (!expanded) updateDetailsPanel();
-  });
-  actions.append(detailsToggle);
 
   if (isVideoCandidate || item.kind.includes("Audio") || item.kind.includes("Subtitle")) {
     const thumb = document.createElement("div");
     thumb.className = "thumb";
-    if (isVideoCandidate && item.thumbnail) {
+    if (isVideoCandidate && pageMeta.thumbnail) {
       const image = document.createElement("img");
-      image.src = item.thumbnail;
+      image.src = pageMeta.thumbnail;
       image.alt = "";
       image.loading = "lazy";
       image.referrerPolicy = "no-referrer";
@@ -1883,62 +717,13 @@ function addCandidate(url, item, tabId, pageUrl = "") {
     }
     node.append(thumb);
   }
-  const groupName = candidateGroupForKind(item.kind);
-  node.dataset.group = groupName;
-  item.url = activeUrl;
-  item.audioUrl = activeAudioUrl;
-  node._mediagrabItem = item;
-  if (candidateIsBulkDownloadable(node._mediagrabItem)) {
-    const selectLabel = document.createElement("label");
-    selectLabel.className = "candidate-select-wrap";
-    const select = document.createElement("input");
-    select.type = "checkbox";
-    select.className = "candidate-select";
-    select.setAttribute("aria-label", "Select " + titleText);
-    select.addEventListener("change", () => setCandidateSelected(node, select.checked));
-    selectLabel.append(select);
-    actions.prepend(selectLabel);
-  }
-  body.append(title, meta, display, actions, detailsPanel);
+  body.append(title, meta, display, actions);
   node.append(body);
-  node.dataset.url = activeUrl;
+  node.dataset.url = url;
   node.dataset.title = titleText;
   node.dataset.format = outputFormat || "";
   node.dataset.search = (title.textContent + " " + item.kind + " " + parsed.host + " " + parsed.pathname).toLowerCase();
-  let group = candidateGroups.get(groupName);
-  if (!group) {
-    group = document.createElement("li");
-    group.className = "resource-group";
-    group.dataset.group = groupName;
-    const heading = document.createElement("button");
-    heading.type = "button";
-    heading.className = "group-heading";
-    heading.setAttribute("aria-expanded", "true");
-    const chevron = document.createElement("span");
-    chevron.className = "group-chevron";
-    chevron.textContent = "▾";
-    const name = document.createElement("span");
-    name.className = "group-name";
-    name.textContent = groupName;
-    const count = document.createElement("span");
-    count.className = "group-count";
-    count.textContent = "0";
-    heading.append(chevron, name, count);
-    const groupList = document.createElement("ul");
-    groupList.className = "group-items";
-    heading.addEventListener("click", () => {
-      const expanded = heading.getAttribute("aria-expanded") === "true";
-      heading.setAttribute("aria-expanded", String(!expanded));
-      groupList.hidden = expanded;
-      chevron.textContent = expanded ? "▸" : "▾";
-    });
-    group.append(heading, groupList);
-    candidateGroups.set(groupName, group);
-    list.append(group);
-  }
-  group.querySelector(".group-items").append(node);
-  sortCandidateGroup(group);
-  renderedCandidateUrls.add(resourceKey);
+  list.append(node);
   applyCandidateFilter();
 }
 
@@ -1991,281 +776,33 @@ if (api.theme && api.theme.onUpdated) {
   });
 }
 
-let autoScanTimer = null;
-let lastAutoScanAt = 0;
-
-function scheduleCandidateRefresh() {
-  if (autoScanTimer !== null) clearTimeout(autoScanTimer);
-  autoScanTimer = setTimeout(() => {
-    const wait = Math.max(0, 8000 - (Date.now() - lastAutoScanAt));
-    if (wait > 0) {
-      autoScanTimer = setTimeout(() => {
-        autoScanTimer = null;
-        lastAutoScanAt = Date.now();
-        scanActiveTab({automatic: true});
-      }, wait);
-      return;
-    }
-    autoScanTimer = null;
-    lastAutoScanAt = Date.now();
-    scanActiveTab({automatic: true});
-  }, 1200);
-}
-
 if (api.storage && api.storage.onChanged) {
   api.storage.onChanged.addListener((changes, areaName) => {
-    if (areaName === "session" && changes[STORAGE_KEY] &&
-        candidateStorageChangeRequiresScan(changes[STORAGE_KEY], candidateMetadataCacheTabId)) {
-      invalidateSharedScanSnapshot(candidateMetadataCacheTabId).finally(() => scheduleCandidateRefresh());
+    if (areaName === "session" && changes[STORAGE_KEY]) {
+      scanActiveTab();
     }
   });
 }
 
-function candidateCanMerge(existing, incoming) {
-  return Boolean(existing && incoming &&
-    candidateKindsCompatible(existing.kind, incoming.kind) &&
-    candidateVariantsCompatible(existing, incoming));
-}
-
-function candidateStorageChangeRequiresScan(change, tabId) {
-  if (!change || !Number.isInteger(tabId)) return false;
-  const identity = (items) => JSON.stringify([...new Set((Array.isArray(items) ? items : [])
-    .filter((item) => item && item.tabId === tabId && typeof item.url === "string" &&
-      item.kind !== "Media segment")
-    .map((item) => candidateDedupKey(item.url)))].sort());
-  // Rotating auth tokens and classification/metadata upgrades do not justify
-  // rebuilding the entire popup. Only a genuinely new/removed resource (or
-  // a distinct quality URL retained by candidateDedupKey) does.
-  return identity(change.oldValue) !== identity(change.newValue);
-}
-
-function upsertCandidate(map, item) {
-  const resourceKey = candidateDedupKey(item.url);
-  const exactKey = candidateIdentityKey(item);
-  if (map.has(exactKey)) {
-    if (candidateCanMerge(map.get(exactKey), item)) {
-      map.set(exactKey, mergeCandidateMetadata(map.get(exactKey), item));
-    }
-    return exactKey;
-  }
-  const compatible = [...map.entries()].filter(([, existing]) =>
-    candidateDedupKey(existing.url) === resourceKey && candidateCanMerge(existing, item));
-  if (compatible.length === 1) {
-    const [key, existing] = compatible[0];
-    const merged = mergeCandidateMetadata(existing, item);
-    const mergedKey = candidateIdentityKey(merged);
-    if (mergedKey !== key) map.delete(key);
-    map.set(mergedKey, merged);
-    return mergedKey;
-  }
-  const facts = candidateVariantFacts(item);
-  const hasVariantFacts = Boolean(facts.representationId || facts.width || facts.height || facts.bandwidth);
-  // A metadata-poor observation matching several known variants is ambiguous.
-  // Do not manufacture a third generic row or copy one variant's resolution.
-  if (!hasVariantFacts && compatible.length > 1) return null;
-  map.set(exactKey, {...item});
-  return exactKey;
-}
-
-function retainCandidateMetadata(cache, tabId, item) {
-  const tabPrefix = String(tabId) + "|";
-  const resourceKey = candidateDedupKey(item.url);
-  const exactKey = tabPrefix + candidateIdentityKey(item);
-  if (cache.has(exactKey) && !candidateCanMerge(cache.get(exactKey), item)) {
-    return cache.get(exactKey);
-  }
-  let match = cache.has(exactKey) ? [exactKey, cache.get(exactKey)] : null;
-  if (!match) {
-    const compatible = [...cache.entries()].filter(([key, cached]) =>
-      key.startsWith(tabPrefix) &&
-      candidateDedupKey(cached.url) === resourceKey &&
-      candidateCanMerge(cached, item));
-    if (compatible.length === 1) match = compatible[0];
-    else if (compatible.length > 1) {
-      const facts = candidateVariantFacts(item);
-      if (!facts.representationId && !facts.width && !facts.height && !facts.bandwidth) return null;
-    }
-  }
-  const key = match ? match[0] : exactKey;
-  const previous = match && match[1];
-  const merged = previous ? mergeCandidateMetadata(previous, item) : {...item};
-  const mergedKey = candidateIdentityKey(merged);
-  if (match && mergedKey !== key) cache.delete(key);
-  cache.set(tabPrefix + mergedKey, merged);
-  return merged;
-}
-
-function mergeCandidateMetadata(existing, incoming) {
-  const merged = {...existing};
-  const existingHlsGroup = existing && existing.mediaKind === "hls" && Array.isArray(existing.variants);
-  const incomingHlsGroup = incoming && incoming.mediaKind === "hls" && Array.isArray(incoming.variants);
-  // An expanded HLS master supersedes its unexpanded playlist placeholder.
-  // A later placeholder must never demote an already-expanded master group.
-  if (incomingHlsGroup) {
-    merged.kind = incoming.kind;
-    merged.priority = incoming.priority;
-    merged.mediaKind = incoming.mediaKind;
-  } else if (!existingHlsGroup &&
-      candidateKindScore(incoming && incoming.kind) > candidateKindScore(merged.kind)) {
-    merged.kind = incoming.kind;
-    merged.priority = incoming.priority;
-  }
-  for (const key of ["height", "width", "duration", "thumbnail", "label", "language",
-    "format", "filename", "sizeSource", "audioUrl", "sourcePage", "sourceTitle",
-    "bandwidth", "mimeType", "representationId", "metadataProbeAttemptedAt"]) {
-    const value = incoming && incoming[key];
-    const missing = merged[key] === undefined || merged[key] === null || merged[key] === "" || merged[key] === 0;
-    // A generic video label is not useful metadata. Allow a later scan or
-    // manifest/probe result to replace it with the discovered quality label.
-    const genericVideoLabel = key === "label" &&
-      ["Video", "Video file", "Video element source"].includes(String(merged[key] || "").trim());
-    if ((missing || genericVideoLabel) && value !== undefined && value !== null && value !== "") {
-      merged[key] = value;
-    }
-  }
-  const existingWidth = Number(merged.width) || 0;
-  const existingHeight = Number(merged.height) || 0;
-  const incomingWidth = Number(incoming && incoming.width) || 0;
-  const incomingHeight = Number(incoming && incoming.height) || 0;
-  if (incomingWidth > 0 && incomingHeight > 0 &&
-      incomingWidth * incomingHeight > existingWidth * existingHeight) {
-    merged.width = incomingWidth;
-    merged.height = incomingHeight;
-  }
-  const previousProbeAt = Number(existing && existing.metadataProbeAttemptedAt) || 0;
-  const incomingProbeAt = Number(incoming && incoming.metadataProbeAttemptedAt) || 0;
-  if (incomingProbeAt > previousProbeAt) merged.metadataProbeAttemptedAt = incomingProbeAt;
-  const existingHasSize = Number.isSafeInteger(merged.size) && merged.size >= 0;
-  const incomingHasSize = Number.isSafeInteger(incoming && incoming.size) && incoming.size >= 0;
-  if (incomingHasSize && (!existingHasSize ||
-      (merged.estimatedSize === true && incoming.estimatedSize !== true))) {
-    merged.size = incoming.size;
-    merged.estimatedSize = Boolean(incoming.estimatedSize);
-    if (incoming.sizeSource) merged.sizeSource = incoming.sizeSource;
-  }
-  if (Array.isArray(existing && existing.variants) || Array.isArray(incoming && incoming.variants)) {
-    merged.variants = mergeCandidateVariants(existing && existing.variants, incoming && incoming.variants);
-    const preferred = merged.variants[0];
-    if (preferred) {
-      merged.height = preferred.height || merged.height || null;
-      merged.bandwidth = preferred.bandwidth || merged.bandwidth || 0;
-      merged.label = preferred.label || merged.label || "HLS stream";
-      merged.audioUrl = preferred.audioUrl || merged.audioUrl || null;
-    }
-  }
-  // Keep the latest signed URL: an earlier token may have expired after a recheck.
-  if (incoming && typeof incoming.url === "string") merged.url = incoming.url;
-  if (incoming && incoming.observed) merged.observed = true;
-  return merged;
-}
-
-async function probeVideoMetadata(tabId, urls) {
-  if (!Array.isArray(urls) || !urls.length) return [];
-  try {
-    const results = await api.scripting.executeScript({
-      target: {tabId},
-      args: [urls],
-      func: async (targets) => {
-        const probe = (url) => new Promise((resolve) => {
-          const video = document.createElement("video");
-          let settled = false;
-          const finish = () => {
-            if (settled) return;
-            settled = true;
-            clearTimeout(timeout);
-            const result = {
-              url,
-              width: Number(video.videoWidth) || null,
-              height: Number(video.videoHeight) || null,
-              duration: Number.isFinite(video.duration) && video.duration > 0 ? video.duration : null
-            };
-            video.removeAttribute("src");
-            video.load();
-            resolve(result);
-          };
-          const timeout = setTimeout(finish, 3500);
-          video.preload = "metadata";
-          video.muted = true;
-          video.addEventListener("loadedmetadata", finish, {once: true});
-          video.addEventListener("error", finish, {once: true});
-          video.src = url;
-          video.load();
-        });
-        const results = new Array(targets.length);
-        let next = 0;
-        const worker = async () => {
-          while (next < targets.length) {
-            const index = next++;
-            results[index] = await probe(targets[index]);
-          }
-        };
-        await Promise.all(Array.from({length: Math.min(4, targets.length)}, worker));
-        return results;
-      }
-    });
-    return results && results[0] && Array.isArray(results[0].result) ? results[0].result : [];
-  } catch (error) {
-    console.debug("MediaGrab video metadata probe unavailable:", error.message);
-    return [];
-  }
-}
-
-async function scanActiveTab(options = {}) {
-  const automatic = options.automatic === true;
-  const forceScan = options.force === true;
-  let sharedScanLease = null;
-  if (activeScanInProgress) {
-    if (automatic) autoRefreshQueued = true;
-    return;
-  }
-  activeScanInProgress = true;
-  const scanSequence = ++activeScanSequence;
-  if (crawlController) crawlController.abort();
+async function scanActiveTab() {
   if (recheckButton) { recheckButton.disabled = true; recheckButton.textContent = "Checking…"; }
   list.replaceChildren();
-  candidateGroups.clear();
-  selectedCandidates.clear();
-  updateSelectionSummary();
-  renderedCandidateUrls.clear();
-  currentTabForCrawl = null;
-  if (crawlStartButton) crawlStartButton.disabled = true;
-  if (crawlStatusNode) crawlStatusNode.textContent = "";
   statusNode.textContent = "Scanning…";
   try {
     const [tab] = await api.tabs.query({active: true, currentWindow: true});
-    if (scanSequence !== activeScanSequence) return;
     if (!tab || typeof tab.id !== "number") throw new Error("No active tab");
-    currentTabForCrawl = tab;
-    const shared = await acquireSharedScan(tab, forceScan);
-    if (scanSequence !== activeScanSequence) return;
-    if (shared.snapshot) {
-      renderSharedScanSnapshot(shared.snapshot, tab);
-      return;
-    }
-    sharedScanLease = shared.owner;
-    activeSharedScanLease = shared.owner;
-    // Restore metadata from session storage so popup close/reopen and later
-    // rechecks cannot discard dimensions learned from the page's live video.
-    await hydrateCandidateMetadataCache();
-    candidateMetadataCacheTabId = tab.id;
     const [resources, observed, meta] = await Promise.all([
       scanTab(tab.id), getObservedCandidates(tab.id), readPageMeta(tab.id)
     ]);
-    if (scanSequence !== activeScanSequence) return;
     pageMeta = meta || {title: "", thumbnail: "", duration: 0, width: 0, height: 0};
     const found = new Map();
     for (const item of observed) {
       const kind = item.kind || classify(item.url);
-      if (kind && kind !== "Media segment") upsertCandidate(found, {
-        url: item.url, kind, priority: priorityFor(kind), observed: true,
+      if (kind && kind !== "Media segment") found.set(item.url, {kind, priority: priorityFor(kind), observed: true,
         filename: typeof item.filename === "string" ? item.filename : "",
         size: Number.isSafeInteger(item.size) ? item.size : null,
         language: typeof item.language === "string" ? item.language : null,
-        label: typeof item.label === "string" ? item.label : "",
-        duration: Number.isFinite(item.duration) ? item.duration : null,
-        width: Number.isFinite(item.width) && item.width > 0 ? item.width : null,
-        height: Number.isFinite(item.height) && item.height > 0 ? item.height : null
-      });
+        label: typeof item.label === "string" ? item.label : "", duration: pageMeta.duration || null});
     }
     for (const item of resources) {
       if (!item || typeof item.url !== "string") continue;
@@ -2273,169 +810,42 @@ async function scanActiveTab(options = {}) {
       if (!kind || kind === "Media segment") continue;
       const language = typeof item.language === "string" ? item.language : null;
       const label = typeof item.label === "string" ? item.label : "";
-      const candidate = {url: item.url, kind, priority: priorityFor(kind), observed: false,
-        language, label, duration: Number.isFinite(item.duration) ? item.duration : null,
-        width: Number.isFinite(item.width) && item.width > 0 ? item.width : null,
-        height: Number.isFinite(item.height) && item.height > 0 ? item.height : null};
-      if (item.hint === "subtitle") candidate.kind = "Subtitle file";
-      upsertCandidate(found, candidate);
+      const existing = found.get(item.url);
+      if (existing) {
+        // A subtitle URL commonly appears in Performance resources before its
+        // <track> element. Enrich that existing candidate instead of dropping
+        // the authoritative language/label metadata from the HTML track.
+        if (item.hint === "subtitle") existing.kind = "Subtitle file";
+        if (language) existing.language = language;
+        if (label) existing.label = label;
+        existing.priority = priorityFor(existing.kind);
+        continue;
+      }
+      found.set(item.url, {kind, priority: priorityFor(kind), observed: false, language, label,
+        duration: pageMeta.duration || null});
     }
     const expanded = new Map();
-    const hlsCandidates = [...found.values()].filter(item => item.kind === "HLS playlist");
-    const hlsResults = new Map();
-    // Inspect every HLS candidate once, with bounded concurrency and no cookies.
-    // Failed inspections are deliberately fail-open: original rows remain.
-    for (let offset = 0; offset < hlsCandidates.length; offset += 4) {
-      await Promise.all(hlsCandidates.slice(offset, offset + 4).map(async item => {
-        try { hlsResults.set(item.url, await fetchHlsManifestText(item.url)); }
-        catch (error) { console.debug("MediaGrab HLS inspection unavailable:", error.message); }
-      }));
-      if (scanSequence !== activeScanSequence) return;
-    }
-    const hiddenHlsChildren = new Set();
-    const masterRows = new Map();
-    for (const item of hlsCandidates) {
-      const result = hlsResults.get(item.url);
-      if (!result || !result.text.includes("#EXT-X-STREAM-INF:")) continue;
-      try {
-        const rows = await expandHlsManifest(item.url, item, result);
-        const group = rows.find(row => Array.isArray(row.variants) && row.variants.length > 0);
-        if (group) {
-          const state = {
-            results: hlsResults, visited: new Set([item.url]), hiddenChildren: new Set(),
-            remaining: 64, renditionRows: []
-          };
-          const flattened = await expandHlsVariantTree(group.variants, item, state);
-          if (flattened.length) {
-            // The group row already exposes these child playlists as quality
-            // choices. Do not render the same variants again as standalone rows.
-            markExpandedHlsVariantUrlsAsGrouped(flattened, state.hiddenChildren);
-            group.variants = flattened;
-            const preferred = [...flattened].sort((left, right) =>
-              (Number(right.height) || 0) - (Number(left.height) || 0) ||
-              (Number(right.bandwidth) || 0) - (Number(left.bandwidth) || 0))[0];
-            group.height = preferred.height || null;
-            group.bandwidth = preferred.bandwidth || 0;
-            group.label = preferred.label || "HLS stream";
-            group.audioUrl = preferred.audioUrl || null;
-            rows.push(...state.renditionRows);
-          }
-          for (const childUrl of state.hiddenChildren) hiddenHlsChildren.add(childUrl);
-          masterRows.set(item.url, rows);
-        }
-      } catch (error) {
-        console.debug("MediaGrab master playlist expansion unavailable:", error.message);
-      }
-    }
-    for (const item of hlsCandidates) {
-      const result = hlsResults.get(item.url);
-      if (hiddenHlsChildren.has(candidateDedupKey(item.url)) || (result && hiddenHlsChildren.has(candidateDedupKey(result.url)))) continue;
-      if (masterRows.has(item.url)) {
-        for (const row of splitHlsVariantRows(masterRows.get(item.url))) upsertCandidate(expanded, row);
-        continue;
-      }
-      if (!result) {
-        upsertCandidate(expanded, item);
-        continue;
-      }
-      try {
-        const rows = await expandHlsManifest(item.url, item, result);
-        if (rows.length) for (const row of splitHlsVariantRows(rows)) upsertCandidate(expanded, row);
-        else upsertCandidate(expanded, item);
-      } catch {
-        upsertCandidate(expanded, item);
-      }
-    }
-    for (const item of found.values()) {
-      if (item.kind === "HLS playlist" || hiddenHlsChildren.has(candidateDedupKey(item.url))) continue;
-      if (item.kind === "DASH manifest") {
+    for (const [url, item] of found.entries()) {
+      if (item.kind === "HLS playlist" || item.kind === "DASH manifest") {
         try {
-          const rows = await expandDashManifest(item.url, item);
-          if (scanSequence !== activeScanSequence) return;
-          for (const row of rows) upsertCandidate(expanded, row);
+          const rows = item.kind === "HLS playlist" ? await expandHlsManifest(url, item) : await expandDashManifest(url, item);
+          for (const row of rows) expanded.set(candidateDedupKey(row.url), row);
         } catch (error) { console.debug("MediaGrab manifest expansion unavailable:", error.message); }
-      } else upsertCandidate(expanded, item);
-    }
-    for (const item of expanded.values()) {
-      const isVideo = /Video/.test(String(item.kind || "")) || item.kind === "Preview clip";
-      const matchesLiveVideo = pageMeta.videoUrl &&
-        candidateDedupKey(pageMeta.videoUrl) === candidateDedupKey(item.url);
-      if (isVideo && !item.thumbnail && pageMeta.thumbnail) item.thumbnail = pageMeta.thumbnail;
-      if (matchesLiveVideo) {
-        item.duration = item.duration || pageMeta.duration || null;
-        item.width = item.width || pageMeta.width || null;
-        item.height = item.height || pageMeta.height || null;
-      }
-    }
-    // Merge retained metadata before deciding which videos need another probe.
-    // A known resolution is authoritative unless a richer value is discovered.
-    for (const item of expanded.values()) {
-      const retained = retainCandidateMetadata(candidateMetadataCache, tab.id, item);
-      if (retained) Object.assign(item, retained);
+      } else expanded.set(candidateDedupKey(url), {...item, url});
     }
     const sorted = [...expanded.entries()].sort((a, b) => {
       const rank = (item) => item.kind.includes("Video") || item.kind === "Preview clip" ? 0
         : item.kind.includes("Audio") ? 1 : item.kind.includes("Subtitle") ? 2 : 3;
       return rank(a[1]) - rank(b[1]) || (Number(b[1].height) || 0) - (Number(a[1].height) || 0);
     });
-    // Probe every unresolved direct-video candidate. Four workers bound
-    // concurrency; persisted five-minute cooldowns prevent repeated retries.
-    const probeNow = Date.now();
-    const unresolvedVideos = sorted.slice(0, MAX_CANDIDATES)
-      .map(([, item]) => item)
-      .filter((item) => (/Video/.test(String(item.kind || "")) || item.kind === "Preview clip") &&
-        !candidateHeight(item) && item.url &&
-        probeNow - Number(item.metadataProbeAttemptedAt || 0) >= 5 * 60 * 1000 &&
-        !/\.(?:m3u8|mpd)(?:$|[?#])/i.test(item.url));    if (unresolvedVideos.length) {
-      for (const item of unresolvedVideos) item.metadataProbeAttemptedAt = probeNow;
-      const batch = unresolvedVideos;
-      const probed = await probeVideoMetadata(tab.id, batch.map((item) => item.url));
-      if (scanSequence !== activeScanSequence) return;
-      const byUrl = new Map(probed.filter((entry) => entry && entry.height)
-        .map((entry) => [candidateDedupKey(entry.url), entry]));
-      for (const item of batch) {
-        const metadata = byUrl.get(candidateDedupKey(item.url));
-        if (!metadata) continue;
-        item.width = item.width || metadata.width;
-        item.height = item.height || metadata.height;
-        item.duration = item.duration || metadata.duration;
-        item.label = item.label && item.label !== "Video" ? item.label : resolutionLabel(metadata.height);
-      }
-    }
-    if (scanSequence !== activeScanSequence) return;
-    const snapshotCandidates = sorted.slice(0, MAX_CANDIDATES).map(([, item]) => {
-      const retained = retainCandidateMetadata(candidateMetadataCache, tab.id, item);
-      return retained || item;
-    });
-    await publishSharedScanSnapshot(tab, snapshotCandidates, pageMeta);
-    if (scanSequence !== activeScanSequence) return;
-    for (const item of snapshotCandidates) addCandidate(item.url, item, tab.id, tab.url);
-    await persistCandidateMetadataCache();
-    if (scanSequence !== activeScanSequence) return;
+    for (const [, item] of sorted.slice(0, MAX_CANDIDATES)) addCandidate(item.url, item, tab.id);
     applyCandidateFilter();
     statusNode.textContent = sorted.length ? "" : "No downloadable resources found on this page yet.";
-    if (crawlStartButton) crawlStartButton.disabled = !isSafeCrawlPageUrl(tab.url, tab.url);
   } catch (error) {
-    if (scanSequence === activeScanSequence) {
-      statusNode.textContent = "Scan unavailable on this page.";
-      console.error("MediaGrab scan failed:", error.message);
-    }
+    statusNode.textContent = "Scan unavailable on this page.";
+    console.error("MediaGrab scan failed:", error.message);
   } finally {
-    if (scanSequence === activeScanSequence && recheckButton) {
-      recheckButton.disabled = false;
-      recheckButton.textContent = "Recheck";
-    }
-    activeScanInProgress = false;
-    if (sharedScanLease) await releaseSharedScan(sharedScanLease);
-    if (pendingSidebarTabSwitch) {
-      pendingSidebarTabSwitch = false;
-      scanActiveTab({automatic: true});
-      return;
-    }
-    if (autoRefreshQueued) {
-      autoRefreshQueued = false;
-      scheduleCandidateRefresh();
-    }
+    if (recheckButton) { recheckButton.disabled = false; recheckButton.textContent = "Recheck"; }
   }
 }
 
@@ -2447,7 +857,6 @@ if (pinToggleButton) {
     pinToggleButton.addEventListener("click", async () => {
       pinToggleButton.disabled = true;
       try {
-        await releaseSharedScan(activeSharedScanLease);
         if (typeof browser !== "undefined" && browser.sidebarAction && browser.sidebarAction.close) {
           await browser.sidebarAction.close();
         } else if (api.sidePanel && api.sidePanel.close) {
@@ -2470,10 +879,6 @@ if (pinToggleButton) {
         } else {
           throw new Error("Persistent sidebar is not supported by this browser.");
         }
-        // Release the scan lease while the popup is still alive. Relying only
-        // on pagehide is unreliable because the browser may tear down the
-        // transient popup before the asynchronous message reaches background.
-        await releaseSharedScan(activeSharedScanLease);
         // Close the transient browser-action popup only after the sidebar opens.
         window.close();
       } catch (error) {
@@ -2484,86 +889,8 @@ if (pinToggleButton) {
   }
 }
 
-async function startLinkedCrawl() {
-  const tab = currentTabForCrawl;
-  if (!tab || !isSafeCrawlPageUrl(tab.url, tab.url) || crawlController) return;
-  crawlController = new AbortController();
-  if (crawlStartButton) crawlStartButton.disabled = true;
-  if (crawlCancelButton) crawlCancelButton.hidden = false;
-  if (crawlStatusNode) crawlStatusNode.textContent = "Starting same-origin crawl…";
-  try {
-    const result = await crawlPages(tab.url, Number(crawlDepthSelect?.value || 1),
-      Number(crawlPagesSelect?.value || 20), fetchCrawlPage, (progress) => {
-        if (crawlStatusNode) crawlStatusNode.textContent =
-          "Pages " + progress.pagesScanned + "/" + progress.pagesQueued +
-          " · " + progress.resources + " resources found";
-      }, crawlController.signal);
-    const additional = [];
-    for (const item of result.candidates) {
-      if (renderedCandidateUrls.has(candidateIdentityKey(item))) continue;
-      if (item.kind === "HLS playlist" || item.kind === "DASH manifest") {
-        try {
-          const expanded = item.kind === "HLS playlist"
-            ? await expandHlsManifest(item.url, item) : await expandDashManifest(item.url, item);
-          for (const row of expanded) {
-            row.sourcePage = item.sourcePage;
-            row.sourceTitle = item.sourceTitle;
-            if (!renderedCandidateUrls.has(candidateIdentityKey(row))) additional.push(row);
-          }
-        } catch (error) { console.debug("MediaGrab crawled manifest expansion unavailable:", error.message); }
-      } else additional.push(item);
-    }
-    for (const item of additional) {
-      if (renderedCandidateUrls.has(candidateIdentityKey(item))) continue;
-      addCandidate(item.url, item, tab.id, item.sourcePage || tab.url);
-    }
-    if (crawlStatusNode) crawlStatusNode.textContent =
-      "Crawl complete · " + result.pagesScanned + " pages scanned · " + additional.length + " additional resources";
-  } catch (error) {
-    if (crawlStatusNode) crawlStatusNode.textContent = error && error.name === "AbortError"
-      ? "Crawl cancelled." : "Crawl could not be completed: " + (error.message || "unknown error");
-  } finally {
-    crawlController = null;
-    if (crawlCancelButton) crawlCancelButton.hidden = true;
-    if (crawlStartButton) crawlStartButton.disabled = !currentTabForCrawl || !isSafeCrawlPageUrl(currentTabForCrawl.url, currentTabForCrawl.url);
-  }
-}
-
-crawlStartButton?.addEventListener("click", () => startLinkedCrawl());
-crawlCancelButton?.addEventListener("click", () => crawlController?.abort());
-
-recheckButton?.addEventListener("click", () => scanActiveTab({force: true}));
+recheckButton?.addEventListener("click", () => scanActiveTab());
 scanActiveTab();
-
-// A persistent sidebar must follow the active tab. Popups close on tab
-// activation, but sidebars stay mounted and otherwise keep the previous tab's UI.
-if (isSidebarPage && api.tabs && api.tabs.onActivated) {
-  api.tabs.onActivated.addListener((activeInfo) => {
-    api.tabs.query({active: true, windowId: activeInfo.windowId}).then(([tab]) => {
-      if (!tab || tab.id !== activeInfo.tabId) return;
-      pendingSidebarTabSwitch = true;
-      if (crawlController) crawlController.abort();
-      if (activeScanInProgress) {
-        // Invalidate the in-flight scan immediately so it cannot paint stale rows.
-        activeScanSequence++;
-        list.replaceChildren();
-        candidateGroups.clear();
-        selectedCandidates.clear();
-        updateSelectionSummary();
-        renderedCandidateUrls.clear();
-        currentTabForCrawl = null;
-        if (crawlStartButton) crawlStartButton.disabled = true;
-        if (crawlStatusNode) crawlStatusNode.textContent = "";
-        statusNode.textContent = "Switching tabs…";
-      } else {
-        pendingSidebarTabSwitch = false;
-        scanActiveTab({automatic: true});
-      }
-    }).catch((error) => {
-      console.debug("MediaGrab could not follow active tab:", error.message);
-    });
-  });
-}
 applyBrowserTheme().catch(() => {});
 refreshQueueStatus().catch(() => {});
 setInterval(() => { refreshQueueStatus().catch(() => {}); }, 5000);
