@@ -4056,6 +4056,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             mirrors=mirrors,
             destination=destination,
             speed_limit_kbps=speed_limit_kbps,
+            expected_size=expected_size,
         )
         row.metadata.update(_browser_candidate_metadata(url))
         row.set_thumbnail()
