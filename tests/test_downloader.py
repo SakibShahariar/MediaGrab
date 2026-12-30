@@ -1126,6 +1126,43 @@ def test_segmented_resume_uses_explicit_v3_segment_paths(
         server.server_close()
 
 
+
+def test_range_scheduler_prioritizes_largest_remaining_bytes(
+    tmp_path: Path,
+) -> None:
+    from mediagrab.downloader import _prioritize_range_jobs
+
+    small = tmp_path / "small.seg"
+    large = tmp_path / "large.seg"
+    resumed = tmp_path / "resumed.seg"
+    small.write_bytes(b"x" * 10)
+    large.write_bytes(b"x" * 5)
+    resumed.write_bytes(b"x" * 70)
+
+    jobs = [
+        (0, 99, small),
+        (100, 199, large),
+        (200, 299, resumed),
+    ]
+
+    ordered = _prioritize_range_jobs(jobs)
+
+    assert [path for _, _, path in ordered] == [small, large, resumed]
+    assert _prioritize_range_jobs(ordered) == ordered
+
+
+def test_range_scheduler_uses_lowest_offset_as_stable_tiebreaker(
+    tmp_path: Path,
+) -> None:
+    from mediagrab.downloader import _prioritize_range_jobs
+
+    later = tmp_path / "later.seg"
+    earlier = tmp_path / "earlier.seg"
+    jobs = [(100, 199, later), (0, 99, earlier)]
+
+    assert [path for _, _, path in _prioritize_range_jobs(jobs)] == [earlier, later]
+
+
 def test_segmented_download_rejects_changed_representation(tmp_path: Path) -> None:
     class ChangingRepresentationHandler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:  # noqa: N802
