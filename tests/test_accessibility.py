@@ -1065,3 +1065,15 @@ def test_browser_poster_metadata_is_attached_to_detected_and_queued_rows() -> No
     assert 'if media_kind == "video":' in detected
     assert 'details.append(f"{width}×{height}")' in detected
     assert 'details.append(f"Duration {duration_label}")' in detected
+
+
+def test_download_card_styling_uses_theme_native_tokens() -> None:
+    source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    css = source.split("_APPEARANCE_CSS = \"\"\"", 1)[1].split('\"\"\"', 1)[0]
+    assert "background-color: #" not in css
+    assert "color: #" not in css
+    assert "alpha(currentColor" in css
+    assert "window .boxed-list row { min-height: 112px" in css
+    assert "window .mg-download-thumb" in css
+    assert "window .mg-download-speed" in css
+    assert "window .boxed-list progressbar { min-width: 168px" in css
