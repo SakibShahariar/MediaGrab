@@ -81,11 +81,11 @@ class HostConnectionTuner:
 
 
 class AdaptiveConcurrencyController:
-    """Bounded staged worker controller driven by sustained throughput samples.
+    """Probe one additional worker at a time using sustained throughput samples.
 
-    The configured maximum is always a hard ceiling. A controller starts with
-    a small baseline and only opens another worker slot after a meaningful
-    throughput gain; overload or a sustained regression closes one slot.
+    The configured maximum is always a hard ceiling. Each probe is retained
+    only when it improves throughput by the configured margin; otherwise the
+    controller returns to the previous worker count.
     """
 
     def __init__(
@@ -107,10 +107,13 @@ class AdaptiveConcurrencyController:
             raise ValueError("min_sample_bytes must be a positive integer")
         self.max_connections = max_connections
         self.active_connections = initial_connections
+        self.best_connections = initial_connections
         self.improvement = improvement
         self.regression = regression
         self.min_sample_bytes = min_sample_bytes
         self._baseline: float | None = None
+        self._probe_from: int | None = None
+        self._probing = False
         self._lock = threading.Lock()
 
     def observe(
@@ -120,24 +123,50 @@ class AdaptiveConcurrencyController:
         *,
         overloaded: bool = False,
     ) -> int:
-        """Return the new worker-slot limit after a sufficiently large sample."""
+        """Return the worker-slot limit after a sufficiently large sample."""
         if sample_bytes < self.min_sample_bytes or bytes_per_second <= 0:
             return self.active_connections
         with self._lock:
             if overloaded:
                 self.active_connections = max(1, self.active_connections - 1)
+                self.best_connections = min(self.best_connections, self.active_connections)
                 self._baseline = None
+                self._probe_from = None
+                self._probing = False
                 return self.active_connections
+
+            rate = float(bytes_per_second)
             if self._baseline is None:
-                self._baseline = float(bytes_per_second)
+                self._baseline = rate
+                if self.active_connections < self.max_connections:
+                    self._probe_from = self.active_connections
+                    self.active_connections += 1
+                    self._probing = True
                 return self.active_connections
-            if bytes_per_second >= self._baseline * (1.0 + self.improvement):
-                self._baseline = float(bytes_per_second)
-                self.active_connections = min(self.max_connections, self.active_connections + 1)
-            elif bytes_per_second <= self._baseline * (1.0 - self.regression):
+
+            if self._probing:
+                if rate >= self._baseline * (1.0 + self.improvement):
+                    self.best_connections = self.active_connections
+                    self._baseline = rate
+                    self._probing = False
+                    self._probe_from = None
+                    if self.active_connections < self.max_connections:
+                        self._probe_from = self.active_connections
+                        self.active_connections += 1
+                        self._probing = True
+                else:
+                    # Extra parallelism did not earn its keep; stop ramping for
+                    # this transfer rather than oscillating around noisy rates.
+                    self.active_connections = self._probe_from or self.active_connections
+                    self._probing = False
+                    self._probe_from = None
+                    self._baseline = rate
+                return self.active_connections
+
+            if rate <= self._baseline * (1.0 - self.regression):
                 self.active_connections = max(1, self.active_connections - 1)
-                self._baseline = float(bytes_per_second)
+                self.best_connections = min(self.best_connections, self.active_connections)
+                self._baseline = rate
             else:
-                # Keep the best stable reference; noise must not cause ramp-up.
-                self._baseline = max(self._baseline, float(bytes_per_second))
+                self._baseline = max(self._baseline, rate)
             return self.active_connections
