@@ -552,3 +552,13 @@ def test_popup_progressively_discloses_secondary_controls_without_losing_actions
         assert ".filter-fields" in css
         assert ".candidate.card:hover" in css
 
+def test_video_cards_use_page_and_video_thumbnail_metadata() -> None:
+    for browser in ("firefox", "chromium"):
+        source = (EXT / browser / "popup.js").read_text(encoding="utf-8")
+        assert 'document.querySelectorAll("video")' in source
+        assert 'meta[property="og:image"]' in source
+        assert 'meta[name="twitter:image"]' in source
+        assert 'script[type="application/ld+json"]' in source
+        assert 'if (isVideo && !item.thumbnail && pageMeta.thumbnail) item.thumbnail = pageMeta.thumbnail;' in source
+        assert 'image.src = item.thumbnail;' in source
+
