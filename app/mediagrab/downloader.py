@@ -869,7 +869,8 @@ class DownloadTask:
         allowed_workers = {"count": initial_workers}
         active_ranges: dict[int, dict[str, object]] = {}
         recovery_pending = {"value": False}
-        recovery_used = {"value": False}
+        recovery_count = {"value": 0}
+        max_recoveries = 3
 
         def worker(worker_index: int) -> None:
             while True:
@@ -969,7 +970,7 @@ class DownloadTask:
             with worker_condition:
                 if (
                     self._recover_slow_ranges
-                    and not recovery_used["value"]
+                    and recovery_count["value"] < max_recoveries
                     and not recovery_pending["value"]
                     and not self.max_bytes_per_second
                     and not overload_seen
@@ -1088,7 +1089,7 @@ class DownloadTask:
                                 (original_start, split_end, original_path),
                                 (second_start, original_end, second_path),
                             ]))
-                            recovery_used["value"] = True
+                            recovery_count["value"] += 1
                             with worker_condition:
                                 allowed_workers["count"] = max(2, allowed_workers["count"])
                                 worker_condition.notify_all()
@@ -1097,7 +1098,7 @@ class DownloadTask:
                             # sample and cancellation. Requeue its exact
                             # remainder instead of leaving a cancelled hole.
                             jobs.append((original_start, original_end, original_path))
-                            recovery_used["value"] = True
+                            recovery_count["value"] += 1
                 except OSError as exc:
                     errors.append(DownloadError(f"Unable to persist slow-range recovery: {exc}"))
                     stop_assigning.set()
