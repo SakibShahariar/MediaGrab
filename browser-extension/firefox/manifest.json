@@ -24,13 +24,10 @@
       "background.js"
     ]
   },
-  "sidebar_action": {
-    "default_title": "MediaGrab",
-    "default_panel": "sidebar.html",
-    "open_at_install": false
-  },
-  "icons": {
-    "48": "icons/mediagrab-48.png"
+  "applications": {
+    "gecko": {
+      "id": "mediagrab@github.com"
+    }
   },
   "browser_action": {
     "default_title": "Scan page resources with MediaGrab",
@@ -40,5 +37,13 @@
       "32": "icons/mediagrab-32.png",
       "48": "icons/mediagrab-48.png"
     }
+  },
+  "sidebar_action": {
+    "default_title": "MediaGrab",
+    "default_panel": "sidebar.html",
+    "open_at_install": false
+  },
+  "icons": {
+    "48": "icons/mediagrab-48.png"
   }
 }
