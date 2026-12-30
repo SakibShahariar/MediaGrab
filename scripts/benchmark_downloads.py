@@ -40,11 +40,13 @@ class _ServerState:
     def __init__(
         self, payload: bytes, latency_seconds: float, per_connection_bytes_per_second: float,
         final_range_delay_seconds: float,
+        slow_range_offset: int | None = None,
     ) -> None:
         self.payload = payload
         self.latency_seconds = latency_seconds
         self.per_connection_bytes_per_second = per_connection_bytes_per_second
         self.final_range_delay_seconds = final_range_delay_seconds
+        self.slow_range_offset = slow_range_offset
         self.lock = threading.Lock()
         self.final_range_delay_applied = False
         self.requests = 0
@@ -75,9 +77,11 @@ class _ServerState:
 def _make_server(
     payload: bytes, latency_seconds: float, per_connection_bytes_per_second: float,
     final_range_delay_seconds: float = 0,
+    slow_range_offset: int | None = None,
 ) -> tuple[ThreadingHTTPServer, _ServerState]:
     state = _ServerState(
-        payload, latency_seconds, per_connection_bytes_per_second, final_range_delay_seconds
+        payload, latency_seconds, per_connection_bytes_per_second, final_range_delay_seconds,
+        slow_range_offset,
     )
 
     class RangeHandler(BaseHTTPRequestHandler):
@@ -108,7 +112,12 @@ def _make_server(
                         return
                     end = min(end, len(payload) - 1)
                     delay_final_range = False
-                    if end == len(payload) - 1 and state.final_range_delay_seconds:
+                    is_slow_range = (
+                        end == len(payload) - 1
+                        if state.slow_range_offset is None
+                        else start <= state.slow_range_offset <= end and end > start
+                    )
+                    if is_slow_range and state.final_range_delay_seconds:
                         with state.lock:
                             if not state.final_range_delay_applied:
                                 state.final_range_delay_applied = True
@@ -175,11 +184,13 @@ def benchmark_case(
     per_connection_mib: float = 0,
     final_range_delay_ms: float = 0,
     recover_slow_ranges: bool = True,
+    slow_range_offset: int | None = None,
 ) -> dict[str, Any]:
     """Run repeated verified downloads and return median performance metrics."""
     if (
         size_bytes <= 0 or repeats < 1 or latency_ms < 0
         or per_connection_mib < 0 or final_range_delay_ms < 0
+        or (slow_range_offset is not None and not 0 <= slow_range_offset < size_bytes)
     ):
         raise ValueError(
             "size_bytes and repeats must be positive; latency, bandwidth and straggler settings cannot be negative"
@@ -191,7 +202,8 @@ def benchmark_case(
     expected_digest = hashlib.sha256(payload).hexdigest()
     bytes_per_second = per_connection_mib * 1024 * 1024
     server, state = _make_server(
-        payload, latency_ms / 1000, bytes_per_second, final_range_delay_ms / 1000
+        payload, latency_ms / 1000, bytes_per_second, final_range_delay_ms / 1000,
+        slow_range_offset,
     )
     # Keep each local benchmark independent of learned per-origin settings
     # from other cases (or from earlier tests reusing an ephemeral port).
@@ -243,6 +255,7 @@ def benchmark_case(
         "latency_ms": latency_ms,
         "per_connection_mib": per_connection_mib,
         "final_range_delay_ms": final_range_delay_ms,
+        "slow_range_offset": slow_range_offset,
         "slow_range_recovery": recover_slow_ranges,
         "repeats": repeats,
         "run_seconds": [round(duration, 6) for duration in durations],
