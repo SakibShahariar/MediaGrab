@@ -108,6 +108,7 @@ class AdaptiveConcurrencyController:
         self.max_connections = max_connections
         self.active_connections = initial_connections
         self.best_connections = initial_connections
+        self.best_bytes_per_second: float | None = None
         self.improvement = improvement
         self.regression = regression
         self.min_sample_bytes = min_sample_bytes
@@ -130,6 +131,7 @@ class AdaptiveConcurrencyController:
             if overloaded:
                 self.active_connections = max(1, self.active_connections - 1)
                 self.best_connections = min(self.best_connections, self.active_connections)
+                self.best_bytes_per_second = None
                 self._baseline = None
                 self._probe_from = None
                 self._probing = False
@@ -138,6 +140,9 @@ class AdaptiveConcurrencyController:
             rate = float(bytes_per_second)
             if self._baseline is None:
                 self._baseline = rate
+                if self.best_bytes_per_second is None:
+                    self.best_bytes_per_second = rate
+                    self.best_connections = self.active_connections
                 if self.active_connections < self.max_connections:
                     self._probe_from = self.active_connections
                     self.active_connections += 1
@@ -147,6 +152,7 @@ class AdaptiveConcurrencyController:
             if self._probing:
                 if rate >= self._baseline * (1.0 + self.improvement):
                     self.best_connections = self.active_connections
+                    self.best_bytes_per_second = rate
                     self._baseline = rate
                     self._probing = False
                     self._probe_from = None
@@ -165,7 +171,6 @@ class AdaptiveConcurrencyController:
 
             if rate <= self._baseline * (1.0 - self.regression):
                 self.active_connections = max(1, self.active_connections - 1)
-                self.best_connections = min(self.best_connections, self.active_connections)
                 self._baseline = rate
             else:
                 self._baseline = max(self._baseline, rate)
