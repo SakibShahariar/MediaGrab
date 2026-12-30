@@ -4252,6 +4252,20 @@ class MediaGrabApplication(Adw.Application):
                 raise ValueError("The selected stream was rejected or is already queued.")
             return "Selected stream accepted."
 
+        if action in {"review-url", "review-url-hls", "review-url-dash"}:
+            if argument is None:
+                raise ValueError("A URL argument is required.")
+            media_kind = {
+                "review-url-hls": MediaKind.HLS,
+                "review-url-dash": MediaKind.DASH,
+            }.get(action) or classify_media(argument)
+            if media_kind in {MediaKind.HLS, MediaKind.DASH}:
+                window.inspect_media_url(argument, filename=title)
+                return "Media review opened."
+            if not window._show_download_review(argument, filename=title):
+                raise ValueError("The download could not be opened for review.")
+            return "Download confirmation opened."
+
         if action in {"add-url", "add-candidate", "add-candidate-hls", "add-candidate-dash"}:
             if argument is None:
                 raise ValueError("A URL argument is required.")
