@@ -904,7 +904,6 @@ class DownloadTask:
                     if (
                         active_path == segments[-1]
                         and active["end"] == total - 1
-                        and worker_id < allowed_workers["count"]
                         and not active["control"].cancelled
                     ):
                         try:
@@ -984,8 +983,9 @@ class DownloadTask:
                             jobs.append((original_start, split_end, original_path))
                             jobs.append((second_start, original_end, second_path))
                             recovery_used["value"] = True
-                            allowed_workers["count"] = max(2, allowed_workers["count"])
-                            worker_condition.notify_all()
+                            with worker_condition:
+                                allowed_workers["count"] = max(2, allowed_workers["count"])
+                                worker_condition.notify_all()
                 except OSError as exc:
                     errors.append(DownloadError(f"Unable to persist slow-range recovery: {exc}"))
                     stop_assigning.set()
