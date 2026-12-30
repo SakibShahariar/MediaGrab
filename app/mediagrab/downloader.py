@@ -927,56 +927,56 @@ class DownloadTask:
                             "A stalled range request could not be stopped safely"
                         ))
                         stop_assigning.set()
-                    if request_stopped:
-                        original_start = int(active["start"])
-                    original_end = int(active["end"])
-                    original_path = active["path"]
-                    original_length = original_end - original_start + 1
-                    try:
-                        prefix_size = original_path.stat().st_size
-                    except OSError:
-                        prefix_size = 0
-                    remaining = original_length - prefix_size
-                    minimum_child = 64 * 1024
-                    if remaining >= minimum_child * 2 and prefix_size <= original_length:
-                        if original_path.exists():
-                            with original_path.open("rb") as prefix_file:
-                                os.fsync(prefix_file.fileno())
-                        first_length = max(prefix_size, original_length // 2)
-                        first_length = min(first_length, original_length - minimum_child)
-                        split_end = original_start + first_length - 1
-                        second_start = split_end + 1
-                        second_path = partial.with_name(
-                            f"{partial.name}.seg{len(segments):05d}"
-                        )
-                        updated_ranges = list(ranges)
-                        updated_ranges[-1] = (original_start, split_end)
-                        updated_ranges.append((second_start, original_end))
-                        updated_manifest = dict(manifest)
-                        updated_manifest["ranges"] = [
-                            [range_start, range_end]
-                            for range_start, range_end in updated_ranges
-                        ]
-                        temporary_plan = plan.with_name(f"{plan.name}.recovery.tmp")
-                        with temporary_plan.open("w", encoding="utf-8") as manifest_file:
-                            json.dump(updated_manifest, manifest_file, sort_keys=True)
-                            manifest_file.write("\n")
-                            manifest_file.flush()
-                            os.fsync(manifest_file.fileno())
-                        os.replace(temporary_plan, plan)
-                        if hasattr(os, "O_DIRECTORY"):
-                            directory_fd = os.open(plan.parent, os.O_RDONLY | os.O_DIRECTORY)
-                            try:
-                                os.fsync(directory_fd)
-                            finally:
-                                os.close(directory_fd)
-                        ranges[:] = updated_ranges
-                        segments.append(second_path)
-                        manifest.clear()
-                        manifest.update(updated_manifest)
-                        jobs.append((original_start, split_end, original_path))
-                        jobs.append((second_start, original_end, second_path))
-                        recovery_used["value"] = True
+                    else:
+                            original_start = int(active["start"])
+                        original_end = int(active["end"])
+                        original_path = active["path"]
+                        original_length = original_end - original_start + 1
+                        try:
+                            prefix_size = original_path.stat().st_size
+                        except OSError:
+                            prefix_size = 0
+                        remaining = original_length - prefix_size
+                        minimum_child = 64 * 1024
+                        if remaining >= minimum_child * 2 and prefix_size <= original_length:
+                            if original_path.exists():
+                                with original_path.open("rb") as prefix_file:
+                                    os.fsync(prefix_file.fileno())
+                            first_length = max(prefix_size, original_length // 2)
+                            first_length = min(first_length, original_length - minimum_child)
+                            split_end = original_start + first_length - 1
+                            second_start = split_end + 1
+                            second_path = partial.with_name(
+                                f"{partial.name}.seg{len(segments):05d}"
+                            )
+                            updated_ranges = list(ranges)
+                            updated_ranges[-1] = (original_start, split_end)
+                            updated_ranges.append((second_start, original_end))
+                            updated_manifest = dict(manifest)
+                            updated_manifest["ranges"] = [
+                                [range_start, range_end]
+                                for range_start, range_end in updated_ranges
+                            ]
+                            temporary_plan = plan.with_name(f"{plan.name}.recovery.tmp")
+                            with temporary_plan.open("w", encoding="utf-8") as manifest_file:
+                                json.dump(updated_manifest, manifest_file, sort_keys=True)
+                                manifest_file.write("\n")
+                                manifest_file.flush()
+                                os.fsync(manifest_file.fileno())
+                            os.replace(temporary_plan, plan)
+                            if hasattr(os, "O_DIRECTORY"):
+                                directory_fd = os.open(plan.parent, os.O_RDONLY | os.O_DIRECTORY)
+                                try:
+                                    os.fsync(directory_fd)
+                                finally:
+                                    os.close(directory_fd)
+                            ranges[:] = updated_ranges
+                            segments.append(second_path)
+                            manifest.clear()
+                            manifest.update(updated_manifest)
+                            jobs.append((original_start, split_end, original_path))
+                            jobs.append((second_start, original_end, second_path))
+                            recovery_used["value"] = True
                 except OSError as exc:
                     errors.append(DownloadError(f"Unable to persist slow-range recovery: {exc}"))
                     stop_assigning.set()
