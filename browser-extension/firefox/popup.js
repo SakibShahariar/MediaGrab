@@ -950,7 +950,7 @@ async function addSelectedCandidates() {
         const checkbox = node.querySelector(".candidate-select");
         if (checkbox) {
           checkbox.checked = false;
-          checkbox.disabled = true;
+          if (!reviewOnly) checkbox.disabled = true;
         }
         node.classList.remove("selected");
         const action = node.querySelector("button.download");
@@ -1795,8 +1795,8 @@ function addCandidate(url, item, tabId, pageUrl = "") {
         }
         node.classList.remove("selected");
         if (reviewOnly) {
-          button.textContent = "Review opened";
-          button.disabled = true;
+          button.textContent = "Review again";
+          button.disabled = false;
           node.dataset.reviewOpened = "true";
           statusNode.textContent = "Download confirmation opened in MediaGrab. Confirm or cancel there.";
         } else {
