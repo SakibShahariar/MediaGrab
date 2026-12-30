@@ -102,3 +102,14 @@ def test_live_activity_dashboard_uses_theme_native_adwaita_styling() -> None:
     assert "format_size(remaining)" in summary
     assert "#3584e4" not in dashboard
     assert "background-color:" not in dashboard
+
+
+
+def test_download_review_checks_available_destination_storage() -> None:
+    source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    review = source.split("def _show_download_review(", 1)[1].split("def inspect_media_url(", 1)[0]
+    assert "shutil.disk_usage(destination_path).free" in review
+    assert '("Available disk space", available_text)' in review
+    assert "shutil.disk_usage(selected_folder).free" in review
+    assert "if expected_size > free_bytes:" in review
+    assert "Not enough free space:" in review
