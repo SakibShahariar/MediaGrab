@@ -1,9 +1,9 @@
 """Conservative, in-memory per-host tuning for parallel HTTP downloads.
 
 The user's configured connection count remains a hard ceiling. New hosts start
-with that setting; later transfers probe lower counts and retain the setting
-that produced the best observed throughput. No hostnames or measurements are
-persisted to disk.
+with that setting; later transfers reuse the best measured count within the
+current ceiling. The in-transfer adaptive controller performs live worker
+admission trials. No hostnames or measurements are persisted to disk.
 """
 
 from __future__ import annotations
