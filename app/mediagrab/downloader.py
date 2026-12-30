@@ -910,7 +910,7 @@ class DownloadTask:
                 previous_bytes = current_bytes
                 previous_sample_at = now
 
-            # Split one stalled final range only after all queued work drains.
+            # Split one stalled range only after all queued work drains.
             # Stop its request first, preserve its durable prefix, then publish
             # a new manifest before scheduling non-overlapping child ranges.
             candidate = None
@@ -931,8 +931,7 @@ class DownloadTask:
                     worker_id, active = next(iter(active_ranges.items()))
                     active_path = active["path"]
                     if (
-                        active_path == segments[-1]
-                        and active["end"] == total - 1
+                        active_path in segments
                         and not active["control"].cancelled
                     ):
                         try:
@@ -1001,9 +1000,10 @@ class DownloadTask:
                                     os.fsync(directory_fd)
                                 finally:
                                     os.close(directory_fd)
+                            range_index = segments.index(original_path)
                             updated_ranges = list(ranges)
-                            updated_ranges[-1] = (original_start, split_end)
-                            updated_ranges.append((second_start, original_end))
+                            updated_ranges[range_index] = (original_start, split_end)
+                            updated_ranges.insert(range_index + 1, (second_start, original_end))
                             updated_manifest = dict(manifest)
                             updated_manifest["ranges"] = [
                                 [range_start, range_end]
@@ -1023,7 +1023,7 @@ class DownloadTask:
                                 finally:
                                     os.close(directory_fd)
                             ranges[:] = updated_ranges
-                            segments.append(second_path)
+                            segments.insert(range_index + 1, second_path)
                             manifest.clear()
                             manifest.update(updated_manifest)
                             jobs.append((original_start, split_end, original_path))
