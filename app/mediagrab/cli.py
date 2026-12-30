@@ -17,13 +17,15 @@ _USAGE = (
 HELP_TEXT = """MediaGrab command-line options:
   --help, -h                 Show this help
   --add-url URL [TITLE [FORMAT]] Add a direct HTTP(S) download
-  --add-candidate URL [TITLE [FORMAT]] Add a media candidate for review\n  --review-url URL [TITLE [FORMAT]] Open download confirmation without queueing
+  --add-candidate URL [TITLE [FORMAT]] Add a media candidate for review
+  --review-url URL [TITLE [FORMAT]] Open download confirmation without queueing
   --format FORMAT            Output format for streams: mkv, mp4, m4a or vtt
   --list                     Print queue entries as JSON
   --status                   Print queue counts as JSON
   --progress                 Print queue counts and per-download progress as JSON
   --add-batch JSON           Add a batch of downloads from a JSON payload
   --add-stream JSON          Add a selected video stream with its audio rendition
+  --review-stream JSON       Review a selected video stream without queueing
   --pause ID                 Pause a direct download
   --resume ID                Resume a download
   --retry ID                 Retry a download
