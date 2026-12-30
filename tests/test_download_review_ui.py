@@ -135,3 +135,14 @@ def test_unknown_size_downloads_show_received_bytes_not_empty_metrics() -> None:
     assert 'self.activity_stat_values["eta"].set_text(_("Unknown size"))' in summary
     assert 'self.summary_label.set_text(format_bytes(speed) if active else "")' in summary
     assert 'format_bytes(speed) + "/s"' not in summary
+
+
+def test_browser_size_metadata_reaches_review_and_queue_rows() -> None:
+    source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert "expected_size: int | None = None" in source
+    assert "expected_size=expected_size" in source
+    assert 'payload["expected_size"]' in source
+    assert 'action == "add-url-metadata"' in source
+    assert 'action == "add-candidate-metadata"' in source
+    assert 'action == "review-url-metadata"' in source
+    assert '"expected_size": row.expected_size' in source
