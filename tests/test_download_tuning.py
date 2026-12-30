@@ -40,6 +40,17 @@ def test_tuner_reports_reusable_measurement_within_current_limit() -> None:
     assert tuner.has_measurement(host, 2) is False
 
 
+
+def test_tuner_reuses_non_power_of_two_adaptive_result() -> None:
+    tuner = HostConnectionTuner(smoothing=1.0)
+    host = "cdn.example.test:443"
+
+    tuner.observe(host, 3, 180.0)
+    assert tuner.has_measurement(host, 8) is True
+    assert tuner.select(host, 8) == 3
+    assert tuner.select(host, 2) == 2
+
+
 def test_tuner_never_exceeds_a_reduced_user_limit() -> None:
     tuner = HostConnectionTuner()
     host = "cdn.example.test:443"
