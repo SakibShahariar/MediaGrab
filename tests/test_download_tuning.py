@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from mediagrab.download_tuning import HostConnectionTuner
+from mediagrab.download_tuning import AdaptiveConcurrencyController, HostConnectionTuner
 
 
 def test_new_origin_starts_at_user_configured_limit() -> None:
@@ -53,3 +53,42 @@ def test_tuner_can_clear_learned_samples() -> None:
     tuner.observe("example.test", 4, 100.0)
     tuner.clear()
     assert tuner.select("example.test", 4) == 4
+
+
+
+def test_adaptive_controller_ramps_up_only_after_measured_gain() -> None:
+    controller = AdaptiveConcurrencyController(8, initial_connections=2)
+
+    assert controller.active_connections == 2
+    assert controller.observe(1_000_000, 512 * 1024) == 2
+    assert controller.observe(1_020_000, 512 * 1024) == 2
+    assert controller.observe(1_200_000, 512 * 1024) == 3
+    assert controller.observe(1_400_000, 512 * 1024) == 4
+
+
+def test_adaptive_controller_never_exceeds_user_limit() -> None:
+    controller = AdaptiveConcurrencyController(3, initial_connections=2)
+    controller.observe(1_000_000, 512 * 1024)
+    assert controller.observe(1_200_000, 512 * 1024) == 3
+    controller.observe(1_500_000, 512 * 1024)
+    assert controller.active_connections == 3
+
+
+def test_adaptive_controller_backs_off_on_overload_or_regression() -> None:
+    controller = AdaptiveConcurrencyController(8, initial_connections=4)
+    controller.observe(1_000_000, 512 * 1024)
+    assert controller.observe(700_000, 512 * 1024) == 3
+    assert controller.observe(700_000, 512 * 1024, overloaded=True) == 2
+
+
+def test_adaptive_controller_ignores_small_or_invalid_samples() -> None:
+    controller = AdaptiveConcurrencyController(8, initial_connections=2)
+    assert controller.observe(1_000_000, 1024) == 2
+    assert controller.observe(0, 512 * 1024) == 2
+
+
+def test_adaptive_controller_validates_limits() -> None:
+    with pytest.raises(ValueError):
+        AdaptiveConcurrencyController(0)
+    with pytest.raises(ValueError):
+        AdaptiveConcurrencyController(4, initial_connections=5)
