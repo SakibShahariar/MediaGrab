@@ -132,7 +132,8 @@ function sendNative(url, type = "add-candidate", extra = {}) {
     thumbnail_data: extra.thumbnailData || undefined,
     duration_seconds: extra.duration || undefined,
     width: extra.width || undefined,
-    height: extra.height || undefined
+    height: extra.height || undefined,
+    expected_size: Number.isSafeInteger(extra.size) && extra.size >= 0 && !extra.estimatedSize ? extra.size : undefined
   });
 }
 
@@ -935,7 +936,8 @@ async function addSelectedCandidates() {
       const filename = downloadFilename(item.url, item, displayTitle(item.url, item.kind, item.filename, item.language || ""), item.format || null);
       const response = await sendNative(item.url, "add-url", {
         filename, format: item.format || null, kind: item.kind, media_kind: item.mediaKind,
-        audio_url: item.audioUrl, duration: item.duration, width: item.width, height: item.height
+        audio_url: item.audioUrl, duration: item.duration, width: item.width, height: item.height,
+        size: item.size, estimatedSize: item.estimatedSize
       });
       if (!response || response.ok !== true) throw new Error((response && response.error) || "Rejected");
       added++;
@@ -1778,7 +1780,7 @@ function addCandidate(url, item, tabId, pageUrl = "") {
         const response = await sendNative(activeUrl, type, {
           filename, format: outputFormat, kind: item.kind, media_kind: item.mediaKind,
           audio_url: activeAudioUrl, thumbnailData, duration: item.duration,
-          width: item.width, height: item.height
+          width: item.width, height: item.height, size: item.size, estimatedSize: item.estimatedSize
         });
         if (!response || response.ok !== true) throw new Error((response && response.error) || "MediaGrab rejected the URL");
         const reviewOnly = type === "review-url";
