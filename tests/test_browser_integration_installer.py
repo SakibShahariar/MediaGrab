@@ -162,6 +162,7 @@ def test_zen_uninstall_removes_only_managed_xpi_and_userjs_block(monkeypatch, tm
     profile = tmp_path / "zen-profile"
     profile.mkdir()
     (profile / "extensions").mkdir()
+    (profile / "extensions.json").write_text('{"addons": []}')
     xpi = profile / "extensions" / f"{installer.FIREFOX_ID}.xpi"
     xpi.write_bytes(b"MediaGrab")
     userjs = profile / "user.js"
