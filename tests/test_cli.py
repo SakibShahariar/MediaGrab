@@ -19,6 +19,7 @@ from mediagrab.cli import parse_command
         (["--progress"], ("progress", None, None, None)),
         (["--add-url", "https://example.test/video.mp4"], ("add-url", "https://example.test/video.mp4", None, None)),
         (["--add-candidate", "http://example.test/master.m3u8"], ("add-candidate", "http://example.test/master.m3u8", None, None)),
+        (["--review-url", "https://example.test/file.mp4", "Episode.mp4"], ("review-url", "https://example.test/file.mp4", "Episode.mp4", None)),
         (["--pause", "2"], ("pause", "2", None, None)),
         (["--resume", "3"], ("resume", "3", None, None)),
         (["--retry", "4"], ("retry", "4", None, None)),
@@ -55,7 +56,7 @@ def test_help_text_documents_every_supported_operation() -> None:
     from mediagrab.cli import HELP_TEXT
 
     for option in (
-        "--help", "--add-url", "--add-candidate", "--list", "--status", "--progress",
+        "--help", "--add-url", "--add-candidate", "--review-url", "--list", "--status", "--progress",
         "--pause", "--resume", "--retry", "--cancel",
     ):
         assert option in HELP_TEXT
