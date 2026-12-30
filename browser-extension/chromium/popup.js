@@ -731,15 +731,20 @@ async function releaseSharedScan(owner) {
 
 async function invalidateSharedScanSnapshot(tabId) {
   try {
-    const stored = await api.storage.session.get(SHARED_SCAN_SNAPSHOT_KEY);
+    const stored = await settleWithin(
+      () => api.storage.session.get(SHARED_SCAN_SNAPSHOT_KEY),
+      1200,
+      null
+    );
+    if (!stored) return;
     const snapshots = stored[SHARED_SCAN_SNAPSHOT_KEY] || {};
     if (!Object.prototype.hasOwnProperty.call(snapshots, String(tabId))) return;
     delete snapshots[String(tabId)];
     await settleWithin(
-    () => api.storage.session.set({[SHARED_SCAN_SNAPSHOT_KEY]: snapshots}),
-    1200,
-    null
-  );
+      () => api.storage.session.set({[SHARED_SCAN_SNAPSHOT_KEY]: snapshots}),
+      1200,
+      null
+    );
   } catch (error) {
     console.debug("MediaGrab shared scan cache invalidation unavailable:", error.message);
   }
@@ -759,7 +764,11 @@ async function publishSharedScanSnapshot(tab, candidates, metadata) {
     pageMeta: metadata,
     candidates
   };
-  await api.storage.session.set({[SHARED_SCAN_SNAPSHOT_KEY]: snapshots});
+  await settleWithin(
+    () => api.storage.session.set({[SHARED_SCAN_SNAPSHOT_KEY]: snapshots}),
+    1200,
+    null
+  );
 }
 
 function renderSharedScanSnapshot(snapshot, tab) {
