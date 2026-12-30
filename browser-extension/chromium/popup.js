@@ -645,12 +645,27 @@ async function acquireSharedScan(tab, force) {
     const cached = await readSharedScanSnapshot(tab.id, tab.url, minScannedAt);
     if (cached) return {snapshot: cached, owner: null};
   }
-  for (let attempt = 0; attempt < 480; attempt += 1) {
-    const response = await api.runtime.sendMessage({
-      type: "mediagrab:shared-scan",
-      action: "acquire",
-      tabId: tab.id
-    });
+
+  // A popup can be destroyed immediately after opening the sidebar, before
+  // its asynchronous release message reaches the background worker. Never
+  // leave the persistent sidebar waiting on that abandoned lease indefinitely.
+  for (let attempt = 0; attempt < 16; attempt += 1) {
+    let response;
+    try {
+      response = await api.runtime.sendMessage({
+        type: "mediagrab:shared-scan",
+        action: "acquire",
+        tabId: tab.id
+      });
+    } catch (error) {
+      console.debug("MediaGrab shared scan lock unavailable; scanning independently:", error.message);
+      return {snapshot: null, owner: null};
+    }
+
+    if (response && response.error) {
+      console.debug("MediaGrab shared scan lock failed; scanning independently:", response.error);
+      return {snapshot: null, owner: null};
+    }
     if (response && response.acquired && typeof response.owner === "string") {
       if (!force) {
         const cached = await readSharedScanSnapshot(tab.id, tab.url, minScannedAt);
@@ -661,11 +676,17 @@ async function acquireSharedScan(tab, force) {
       }
       return {snapshot: null, owner: response.owner};
     }
+
     const cached = await readSharedScanSnapshot(tab.id, tab.url, minScannedAt);
     if (cached) return {snapshot: cached, owner: null};
     await new Promise(resolve => setTimeout(resolve, 250));
   }
-  throw new Error("Another MediaGrab view is still scanning this tab. Please try again.");
+
+  // The other view may have vanished without releasing its lock. Reuse any
+  // same-page snapshot, even if it is just outside the normal freshness window;
+  // otherwise fail open and perform this view's scan rather than spin forever.
+  const staleSnapshot = await readSharedScanSnapshot(tab.id, tab.url, 0);
+  return {snapshot: staleSnapshot, owner: null};
 }
 
 async function releaseSharedScan(owner) {
