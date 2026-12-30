@@ -47,22 +47,26 @@ _HOST_CONNECTION_TUNER = HostConnectionTuner()
 
 
 class _TransferRate:
-    """Estimate recent throughput without averaging from the start of a transfer.
+    """Display a stable recent-throughput estimate rather than read-burst speed.
 
-    An exponential moving average reacts quickly to throughput changes while
-    avoiding the jitter of displaying each short read interval independently.
+    A short warm-up prevents the first small socket read from appearing as a
+    huge speed spike. A time-based EMA then smooths normal network burstiness
+    while still following sustained changes in throughput.
     """
 
-    _SMOOTHING_SECONDS = 0.4
+    _WARMUP_SECONDS = 0.6
+    _SMOOTHING_SECONDS = 1.8
 
     def __init__(self, started: float, initial_bytes: int = 0) -> None:
         self.reset(started, initial_bytes)
-        self.rate = 0.0
 
     def reset(self, now: float, received: int = 0) -> None:
         """Start a fresh measurement window, excluding previously saved bytes."""
+        self._start_time = now
+        self._start_received = received
         self._last_time = now
         self._last_received = received
+        self._warmed_up = False
         self.rate = 0.0
 
     def update(self, received: int, now: float) -> float:
@@ -70,11 +74,16 @@ class _TransferRate:
         if elapsed <= 0:
             return self.rate
 
-        delta = max(0, received - self._last_received)
-        instantaneous = delta / elapsed
-        if self.rate <= 0:
-            self.rate = instantaneous
+        if not self._warmed_up:
+            warmup_elapsed = now - self._start_time
+            if warmup_elapsed < self._WARMUP_SECONDS:
+                return self.rate
+            measured_bytes = max(0, received - self._start_received)
+            self.rate = measured_bytes / warmup_elapsed
+            self._warmed_up = True
         else:
+            delta = max(0, received - self._last_received)
+            instantaneous = delta / elapsed
             alpha = 1.0 - math.exp(-elapsed / self._SMOOTHING_SECONDS)
             self.rate += alpha * (instantaneous - self.rate)
 
