@@ -59,7 +59,7 @@ def test_pause_or_cancel_during_slow_range_recovery_keeps_resume_state(
         resumed = DownloadTask(url, tmp_path, connections=2, timeout=5).run()
         assert resumed.read_bytes() == payload
         assert not manifest.exists()
-        assert not partial.exists()
+        assert not (tmp_path / "payload.bin.part").exists()
     finally:
         server.shutdown()
         server_thread.join(timeout=2)
