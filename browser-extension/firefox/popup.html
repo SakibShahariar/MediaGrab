@@ -7,6 +7,55 @@
     <div class="topbar-actions"><button id="pin-toggle" type="button" title="Open MediaGrab in the browser sidebar">Open sidebar</button><button id="recheck" type="button" title="Scan this page again">Recheck</button><div class="desktop-status" title="Desktop application connection"><span class="status-dot" aria-hidden="true"></span><span id="queue-status" aria-live="polite">Idle</span></div></div>
   </header>
   <label class="search-wrap"><span aria-hidden="true">⌕</span><input id="candidate-filter" type="search" placeholder="Filter resources" aria-label="Filter resources"></label>
+  <div class="crawl-controls" aria-label="Recursive scan options">
+    <button id="crawl-start" type="button" disabled>Scan linked pages</button>
+    <button id="crawl-cancel" type="button" hidden>Cancel</button>
+    <details class="crawl-options">
+      <summary>Options</summary>
+      <div class="crawl-option-fields">
+        <label>Depth <select id="crawl-depth"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
+        <label>Page limit <select id="crawl-pages"><option value="10">10</option><option value="20" selected>20</option><option value="50">50</option></select></label>
+      </div>
+    </details>
+  </div>
+  <section class="selection-toolbar" aria-label="Select and add resources">
+    <div class="selection-primary">
+      <span id="selection-summary" role="status" aria-live="polite">Nothing selected</span>
+      <button id="bulk-download" class="primary" type="button" disabled>Add selected</button>
+    </div>
+    <details class="filter-options">
+      <summary>Filters &amp; sorting</summary>
+      <div class="filter-fields">
+        <label class="type-filter-label">Type
+          <select id="type-filter">
+            <option value="all">All types</option><option>Streams</option><option>Video</option>
+            <option>Audio</option><option>Subtitles</option><option>Images</option>
+            <option>Documents</option><option>Archives</option><option>Other files</option>
+          </select>
+        </label>
+        <label class="sort-filter-label">Sort
+          <select id="sort-candidates"><option value="found">Found</option><option value="name">Name</option><option value="size">Largest</option></select>
+        </label>
+        <label class="size-filter-label">Min size
+          <select id="minimum-size-filter">
+            <option value="0">Any</option><option value="102400">100 KB</option>
+            <option value="512000">500 KB</option><option value="1048576">1 MB</option>
+            <option value="5242880">5 MB</option><option value="10485760">10 MB</option>
+          </select>
+        </label>
+        <label class="hide-added-label"><input id="hide-added" type="checkbox"> Hide added</label>
+      </div>
+    </details>
+    <details class="selection-tools">
+      <summary>Selection tools</summary>
+      <div class="selection-actions">
+        <button id="select-visible" type="button">Select visible</button>
+        <button id="invert-selection" type="button">Invert</button>
+        <button id="clear-selection" type="button">Clear</button>
+      </div>
+    </details>
+  </section>
+  <p id="crawl-status" role="status" aria-live="polite"></p>
   <p id="status" role="status" aria-live="polite"></p>
   <ul id="candidates" aria-label="Detected resources"></ul>
 </main><script src="popup.js"></script></body></html>
