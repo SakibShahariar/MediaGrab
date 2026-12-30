@@ -165,7 +165,7 @@ def test_zen_uninstall_removes_only_managed_xpi_and_userjs_block(monkeypatch, tm
     xpi = profile / "extensions" / f"{installer.FIREFOX_ID}.xpi"
     xpi.write_bytes(b"MediaGrab")
     userjs = profile / "user.js"
-    userjs.write_text('user_pref("keep.this", true);\\n' + installer._managed_userjs_block())
+    userjs.write_text('user_pref("keep.this", true);\n' + installer._managed_userjs_block())
     calls: list[list[str]] = []
     monkeypatch.setattr(
         installer, "install_native_host_main",
@@ -176,7 +176,7 @@ def test_zen_uninstall_removes_only_managed_xpi_and_userjs_block(monkeypatch, tm
         "--browser", "zen", "--profile", str(profile), "--uninstall"
     ]) == 0
     assert not xpi.exists()
-    assert userjs.read_text() == 'user_pref("keep.this", true);\\n'
+    assert userjs.read_text() == 'user_pref("keep.this", true);\n'
     assert calls[0][-1] == "--uninstall"
 
 
