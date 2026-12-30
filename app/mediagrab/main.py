@@ -3071,8 +3071,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             suffix = Path(source_name).suffix
             if suffix:
                 output_name += suffix
-        output_path = destination_path / output_name
-
         group = Adw.PreferencesGroup(
             title="Review download",
             description="Edit the output name and destination before adding this download.",
