@@ -4611,7 +4611,9 @@ class MediaGrabApplication(Adw.Application):
                 )
             elif action == "add-candidate-metadata":
                 accepted = window.add_candidate_url(
-                    payload["url"], filename=payload.get("title"), expected_size=expected_size,
+                    payload["url"], filename=payload.get("title"),
+                    media_kind={"hls": MediaKind.HLS, "dash": MediaKind.DASH}.get(payload.get("media_kind")),
+                    expected_size=expected_size,
                 )
             else:
                 accepted = window.add_download_url(
