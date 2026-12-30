@@ -576,8 +576,9 @@ class DownloadRow(Adw.ActionRow):
         self.progress.set_text(None)
         self.cancel_button.set_sensitive(True)
         self.cancel_button.set_visible(True)
-        self.pause_button.set_visible(isinstance(task, DownloadTask))
+        self.pause_button.set_visible(False)
         self.pause_button.set_sensitive(True)
+        self.set_pause_presentation(False)
         self.retry_button.set_visible(False)
         self.candidate_action_button.set_visible(False)
         self.dismiss_candidate_button.set_visible(False)
@@ -4157,6 +4158,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             self._active_downloads.add(row)
             row.is_active = True
             row.start_timing()
+            row.pause_button.set_visible(isinstance(row.task, DownloadTask))
+            row.set_pause_presentation(False)
             row.status_label.set_text("Starting…")
             worker = threading.Thread(
                 target=self._run_download,
