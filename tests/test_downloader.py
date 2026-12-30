@@ -1442,6 +1442,30 @@ def test_slow_nonfinal_range_recovery_beats_the_straggler_baseline() -> None:
     assert recovered["requests_per_run"] > baseline["requests_per_run"]
 
 
+def test_repeated_slow_range_recovery_handles_two_sequential_stragglers() -> None:
+    from scripts.benchmark_downloads import benchmark_case
+
+    options = {
+        "size_bytes": 4 * 1024 * 1024,
+        "connections": 2,
+        "latency_ms": 0,
+        "repeats": 1,
+        "final_range_delay_ms": 3000,
+        # Both markers start in the first 2 MiB range. The first split leaves
+        # the second marker in a child range, forcing a second recovery.
+        "slow_range_offsets": (0, 1024 * 1024),
+    }
+    baseline = benchmark_case(**options, recover_slow_ranges=False)
+    recovered = benchmark_case(**options, recover_slow_ranges=True)
+
+    assert baseline["verified"] is True
+    assert recovered["verified"] is True
+    assert recovered["max_active_requests"] <= 2
+    # Each recovery replaces one request with two non-overlapping child jobs.
+    assert recovered["requests_per_run"] >= baseline["requests_per_run"] + 2
+    assert recovered["median_seconds"] < baseline["median_seconds"] - 0.25
+
+
 @pytest.mark.parametrize(
     ("status", "headers", "expected_calls", "expected_delays"),
     [
