@@ -19,6 +19,9 @@ HELP_TEXT = """MediaGrab command-line options:
   --add-url URL [TITLE [FORMAT]] Add a direct HTTP(S) download
   --add-candidate URL [TITLE [FORMAT]] Add a media candidate for review
   --review-url URL [TITLE [FORMAT]] Open download confirmation without queueing
+  --add-url-metadata JSON       Add a download with browser size metadata
+  --add-candidate-metadata JSON Add a detected candidate with browser size metadata
+  --review-url-metadata JSON    Review a download with browser size metadata
   --format FORMAT            Output format for streams: mkv, mp4, m4a or vtt
   --list                     Print queue entries as JSON
   --status                   Print queue counts as JSON
@@ -69,6 +72,31 @@ def parse_command(args: list[str]) -> tuple[str, str | None, str | None, str | N
         if title is not None:
             _clean_title(title)
         return ("review-stream" if args[0] == "--review-stream" else "add-stream"), args[1], None, None
+
+    metadata_actions = {
+        "--add-url-metadata": "add-url-metadata",
+        "--add-candidate-metadata": "add-candidate-metadata",
+        "--review-url-metadata": "review-url-metadata",
+    }
+    if len(args) == 2 and args[0] in metadata_actions:
+        try:
+            payload = json.loads(args[1])
+        except json.JSONDecodeError as exc:
+            raise ValueError("metadata handoff requires a JSON object") from exc
+        if not isinstance(payload, dict) or not is_valid_http_url(payload.get("url")):
+            raise ValueError("metadata handoff requires a valid URL")
+        title = payload.get("title")
+        if title is not None:
+            _clean_title(title)
+        size = payload.get("expected_size")
+        if size is not None and (
+            isinstance(size, bool) or not isinstance(size, int) or not 0 <= size <= 2**53 - 1
+        ):
+            raise ValueError("expected_size must be a non-negative safe integer")
+        output_format = payload.get("format")
+        if output_format is not None and output_format not in {"mkv", "mp4", "m4a", "vtt"}:
+            raise ValueError("FORMAT must be mkv, mp4, m4a or vtt")
+        return metadata_actions[args[0]], args[1], None, None
 
     if len(args) == 2 and args[0] == "--add-batch":
         try:
