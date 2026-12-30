@@ -57,7 +57,7 @@ def test_help_text_documents_every_supported_operation() -> None:
 
     for option in (
         "--help", "--add-url", "--add-candidate", "--review-url", "--list", "--status", "--progress",
-        "--pause", "--resume", "--retry", "--cancel",
+        "--review-stream", "--pause", "--resume", "--retry", "--cancel",
     ):
         assert option in HELP_TEXT
 
