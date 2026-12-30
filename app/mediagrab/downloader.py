@@ -928,7 +928,7 @@ class DownloadTask:
                         ))
                         stop_assigning.set()
                     else:
-                            original_start = int(active["start"])
+                        original_start = int(active["start"])
                         original_end = int(active["end"])
                         original_path = active["path"]
                         original_length = original_end - original_start + 1
