@@ -29,6 +29,15 @@ class ProtocolError(ValueError):
     """Invalid or unsupported native-messaging input."""
 
 
+def _validated_expected_size(message: dict[str, object]) -> int | None:
+    value = message.get("expected_size")
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 2**53 - 1:
+        raise ProtocolError("expected_size must be a non-negative safe integer")
+    return value
+
+
 def validate_message(message: object) -> str:
     """Return the URL from a supported add-url message or reject it."""
     if not isinstance(message, dict):
@@ -228,6 +237,7 @@ def handle_message(message: object, *, executable: str = "mediagrab") -> dict[st
         argument = ("--review-url-" if message_type == "review-url" else "--add-candidate-") + media_kind
     title = message.get("title") if isinstance(message, dict) else None
     output_format = message.get("format")
+    expected_size = _validated_expected_size(message) if isinstance(message, dict) else None
     if output_format is not None and output_format not in {"mkv", "mp4", "m4a", "vtt"}:
         raise ProtocolError("format must be mkv, mp4, m4a or vtt")
     audio_url = message.get("audio_url") if isinstance(message, dict) else None
@@ -246,9 +256,11 @@ def handle_message(message: object, *, executable: str = "mediagrab") -> dict[st
             payload["title"] = title.strip()
         if output_format is not None:
             payload["format"] = output_format
+        if expected_size is not None:
+            payload["expected_size"] = expected_size
         command = [executable, "--review-stream" if message_type == "review-url" else "--add-stream", json.dumps(payload, separators=(",", ":"), ensure_ascii=False)]
     else:
-        command = [executable, argument, url]
+        payload: dict[str, object] = {"url": url}
         if title is not None:
             if (
                 not isinstance(title, str) or len(title) > 200
@@ -257,11 +269,20 @@ def handle_message(message: object, *, executable: str = "mediagrab") -> dict[st
             ):
                 raise ProtocolError("title must be a safe string of at most 200 characters")
             if title.strip():
-                command.append(title.strip())
+                payload["title"] = title.strip()
         if output_format is not None:
-            if len(command) == 3:
-                command.append("")
-            command.append(output_format)
+            payload["format"] = output_format
+        if expected_size is not None:
+            payload["expected_size"] = expected_size
+        metadata_action = (
+            "review-url-metadata" if message_type == "review-url"
+            else "add-candidate-metadata" if message_type == "add-candidate"
+            else "add-url-metadata"
+        )
+        command = [
+            executable, "--" + metadata_action,
+            json.dumps(payload, separators=(",", ":"), ensure_ascii=False),
+        ]
     try:
         result = subprocess.run(
             command,
