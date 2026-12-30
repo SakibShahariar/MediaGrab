@@ -91,6 +91,21 @@ def test_adaptive_controller_ignores_small_or_invalid_samples() -> None:
     assert controller.observe(0, 512 * 1024) == 2
 
 
+def test_adaptive_controller_ignores_non_finite_throughput_samples() -> None:
+    controller = AdaptiveConcurrencyController(8, initial_connections=2)
+    assert controller.observe(float("nan"), 512 * 1024) == 2
+    assert controller.observe(float("inf"), 512 * 1024) == 2
+    assert controller.observe(float("-inf"), 512 * 1024) == 2
+    assert controller.best_bytes_per_second is None
+
+
+def test_host_tuner_ignores_non_finite_throughput_samples() -> None:
+    tuner = HostConnectionTuner()
+    for rate in (float("nan"), float("inf"), float("-inf")):
+        tuner.observe("example.test", 4, rate)
+    assert tuner.select("example.test", 4) == 4
+
+
 def test_adaptive_controller_validates_limits() -> None:
     with pytest.raises(ValueError):
         AdaptiveConcurrencyController(0)
