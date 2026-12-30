@@ -94,7 +94,7 @@ def test_popup_has_compact_layout_and_automatic_detection() -> None:
     assert "Media responses are detected as you browse." not in html
     assert "getObservedCandidates(tab.id)" in source
     assert "applyBrowserTheme()" in source
-    assert 'makeAction("add-url", "Download", "Added", "download")' in source
+    assert 'makeAction("review-url", "Download", "Added", "download")' in source
     assert '"Inspect qualities"' not in source
     assert '"View stream options"' not in source
     assert "async function expandHlsManifest(" in source
@@ -123,7 +123,7 @@ def test_popup_has_compact_layout_and_automatic_detection() -> None:
     assert "AccentColor" in css
     assert "webRequest.onHeadersReceived.addListener" not in source
     assert ".note" not in css
-    assert 'makeAction("add-url", "Download", "Added", "download")' in source
+    assert 'makeAction("review-url", "Download", "Added", "download")' in source
     assert '"Detected in MediaGrab"' not in source
     assert "Copy link" not in source
     assert "download-all" not in html
