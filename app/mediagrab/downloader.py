@@ -801,13 +801,18 @@ class DownloadTask:
             while True:
                 with worker_condition:
                     while True:
-                        while (
-                            worker_index >= allowed_workers["count"]
-                            and not stop_assigning.is_set()
-                            and not errors
-                            and not self._cancel.is_set()
-                            and not self._pause.is_set()
-                        ):
+                        while worker_index >= allowed_workers["count"]:
+                            if (
+                                stop_assigning.is_set() or errors
+                                or self._cancel.is_set() or self._pause.is_set()
+                            ):
+                                return
+                            if (
+                                next_job["index"] >= len(jobs)
+                                and not active_ranges
+                                and not recovery_pending["value"]
+                            ):
+                                return
                             worker_condition.wait(timeout=0.25)
                         if (
                             stop_assigning.is_set() or errors
