@@ -2251,3 +2251,43 @@ def test_adaptive_worker_pool_exits_when_shared_range_queue_is_exhausted(
     assert result == (len(payload), len(payload))
     assert partial.read_bytes() == payload
     assert time.monotonic() - started < 5
+
+
+
+def test_fresh_segment_layout_queues_four_chunks_per_connection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from mediagrab.downloader import _TransferRate
+
+    payload = b"q" * (10 * 1024 * 1024)
+    task = DownloadTask(
+        "https://example.test/large.bin", tmp_path, connections=4, chunk_size=64 * 1024
+    )
+    monkeypatch.setattr(
+        task, "_probe_range_info", lambda: (len(payload), '"stable-layout-v1"', None)
+    )
+    claimed: list[tuple[int, int]] = []
+
+    def write_range(
+        start: int, end: int, target: Path, _rate: float,
+        progress: dict[str, int], progress_lock: threading.Lock,
+        _errors: list[BaseException], _on_progress: object, _total: int,
+        _last_progress: dict[str, float], _speedometer: object,
+        _etag: str | None, _last_modified: str | None,
+    ) -> None:
+        claimed.append((start, end))
+        target.write_bytes(payload[start : end + 1])
+        with progress_lock:
+            progress["bytes"] += end - start + 1
+
+    monkeypatch.setattr(task, "_download_range", write_range)
+    started = time.monotonic()
+    partial = tmp_path / "large.bin.part"
+    result = task._segmented_download(
+        partial, None, started, _TransferRate(started)
+    )
+
+    assert result == (len(payload), len(payload))
+    assert len(claimed) >= 4 * task.connections
+    assert max(end - start + 1 for start, end in claimed) <= 2 * 1024 * 1024
+    assert partial.read_bytes() == payload
