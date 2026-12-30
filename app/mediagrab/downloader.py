@@ -554,6 +554,7 @@ class DownloadTask:
                                         remaining <= 0
                                         or self._cancel.is_set()
                                         or self._pause.is_set()
+                                        or (control is not None and control.cancelled)
                                     ):
                                         break
                                     time.sleep(min(remaining, 0.25))
@@ -594,6 +595,8 @@ class DownloadTask:
                         errors.append(DownloadError("Download cancelled"))
                     return
             except (OSError, urllib.error.URLError, http.client.HTTPException) as exc:
+                if control is not None and control.cancelled:
+                    return
                 if attempt == 2 or self._cancel.is_set() or self._pause.is_set():
                     if isinstance(
                         exc,
