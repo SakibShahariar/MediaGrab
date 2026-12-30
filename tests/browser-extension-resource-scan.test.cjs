@@ -468,22 +468,24 @@ for (const browserName of EXTENSIONS) {
     assert.equal(richer.size, 9000, "a later estimate cannot replace an existing size");
   });
 
-  test(browserName + ": hides child playlists already represented by an expanded HLS master", () => {
-    const start = source.indexOf("function markExpandedHlsVariantUrlsAsGrouped(");
-    const end = source.indexOf("\nasync function expandHlsVariantTree(", start);
+  test(browserName + ": hides HLS child playlists across rotating signed URLs", () => {
+    const start = source.indexOf("function candidateDedupKey(");
+    const end = source.indexOf("\nasync function fetchMediaResource(", start);
     assert.notEqual(start, -1);
-    const context = {Set};
+    const context = {URL, Set};
     vm.runInNewContext(source.slice(start, end) +
-      "\nthis.markExpandedHlsVariantUrlsAsGrouped = markExpandedHlsVariantUrlsAsGrouped;", context);
-    const hidden = new Set(["https://cdn.example.com/nested-master.m3u8"]);
+      "\nthis.markExpandedHlsVariantUrlsAsGrouped = markExpandedHlsVariantUrlsAsGrouped; this.hideHlsChildUrl = hideHlsChildUrl;", context);
+    const hidden = new Set();
+    context.hideHlsChildUrl("https://cdn.example.com/nested-master.m3u8?token=old", hidden);
     context.markExpandedHlsVariantUrlsAsGrouped([
       {url:"https://cdn.example.com/720.m3u8?token=one"},
       {url:"https://cdn.example.com/1080.m3u8?token=two"},
       {label:"invalid"}
     ], hidden);
     assert.equal(hidden.size, 3);
-    assert.ok(hidden.has("https://cdn.example.com/720.m3u8?token=one"));
-    assert.ok(hidden.has("https://cdn.example.com/1080.m3u8?token=two"));
+    assert.ok(hidden.has(context.candidateDedupKey("https://cdn.example.com/720.m3u8?token=new")));
+    assert.ok(hidden.has(context.candidateDedupKey("https://cdn.example.com/1080.m3u8?token=rotated")));
+    assert.ok(hidden.has(context.candidateDedupKey("https://cdn.example.com/nested-master.m3u8?token=refreshed")));
   });
 
   test(browserName + ": keeps HLS master identity stable and merges quality options across refreshes", () => {
