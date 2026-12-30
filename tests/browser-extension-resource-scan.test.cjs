@@ -378,8 +378,16 @@ for (const browserName of EXTENSIONS) {
     vm.runInNewContext(code, context);
     const head = await context.probeResourceSize("https://cdn.example.com/file.bin", "https://page.example.org/watch");
     assert.equal(head.bytes, 123456);
-    assert.equal(head.estimated, false, "a valid HEAD Content-Length is a usable complete-resource size");
+    assert.equal(head.estimated, false, "an identity-encoded HEAD length is a usable complete-resource size");
     assert.equal(calls.length, 1);
+    const encodedContext = {
+      URL, AbortSignal,
+      fetch: async () => response(200, {"content-length": "123456", "content-encoding": "gzip"})
+    };
+    vm.runInNewContext(code, encodedContext);
+    const encodedHead = await encodedContext.probeResourceSize("https://cdn.example.com/compressed.bin");
+    assert.equal(encodedHead.bytes, 123456);
+    assert.equal(encodedHead.estimated, true, "compressed HEAD lengths remain estimates");
     assert.equal(calls[0].credentials, "include", "probe uses the active browser cookie context");
     assert.equal(calls[0].referrer, "https://page.example.org/watch");
 
