@@ -103,4 +103,5 @@ jobs:
             --connections 1 2 4 8 16 \
             --latency-ms 0 30 \
             --per-connection-mib 0 8 \
+            --final-range-delay-ms 0 1500 \
             --runs 3
