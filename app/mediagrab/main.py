@@ -1346,7 +1346,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             and row.status_label.get_text() not in {"Completed", "Failed", "Cancelled", "Detected"}
         ]
         remaining = sum(known_remaining)
-        self.activity_speed_label.set_text(format_bytes(speed) + "/s")
+        self.activity_speed_label.set_text(format_bytes(speed))
         self.activity_stat_values["active"].set_text(str(len(active)))
         self.activity_stat_values["queued"].set_text(str(len(queued)))
         self.activity_stat_values["remaining"].set_text(
