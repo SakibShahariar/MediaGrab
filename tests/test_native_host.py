@@ -193,9 +193,12 @@ def test_title_is_forwarded_to_cli_and_unsafe_titles_rejected(tmp_path: Path) ->
          "title": "The Melody of Love - Episode 1"}, executable=str(fake)
     )
     assert response["ok"] is True
-    assert log.read_text().splitlines() == [
-        "--add-url", "https://example.test/a.m3u8", "The Melody of Love - Episode 1"
-    ]
+    args = log.read_text().splitlines()
+    assert args[0] == "--add-url-metadata"
+    assert json.loads(args[1]) == {
+        "url": "https://example.test/a.m3u8",
+        "title": "The Melody of Love - Episode 1",
+    }
     with pytest.raises(ProtocolError, match="title"):
         handle_message(
             {"version": 1, "type": "add-url", "url": "https://example.test/a", "title": "../etc/passwd"},
@@ -214,9 +217,11 @@ def test_format_is_forwarded_and_validated(tmp_path: Path, output_format: str) -
          "title": "Episode 1", "format": output_format}, executable=str(fake)
     )
     assert response["ok"] is True
-    assert log.read_text().splitlines() == [
-        "--add-url", "https://example.test/a.m3u8", "Episode 1", output_format
-    ]
+    args = log.read_text().splitlines()
+    assert args[0] == "--add-url-metadata"
+    assert json.loads(args[1]) == {
+        "url": "https://example.test/a.m3u8", "title": "Episode 1", "format": output_format,
+    }
     with pytest.raises(ProtocolError, match="format"):
         handle_message(
             {"version": 1, "type": "add-url", "url": "https://example.test/a", "format": "avi"},
@@ -270,7 +275,9 @@ def test_candidate_manifest_kind_selects_typed_cli_action(tmp_path: Path) -> Non
         executable=str(fake),
     )
     assert response["ok"] is True
-    assert log.read_text().splitlines() == ["--review-url-hls", "https://cdn.example.test/stream?id=1"]
+    args = log.read_text().splitlines()
+    assert args[0] == "--review-url-metadata"
+    assert json.loads(args[1]) == {"url": "https://cdn.example.test/stream?id=1"}
     with pytest.raises(ProtocolError, match="media_kind"):
         handle_message({"version": 1, "type": "add-candidate", "url": "https://cdn.example.test/x", "media_kind": "video"}, executable=str(fake))
 
