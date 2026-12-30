@@ -1129,6 +1129,12 @@ async function expandHlsManifest(url, sourceItem, result = null) {
   return output;
 }
 
+function markExpandedHlsVariantUrlsAsGrouped(variants, hiddenUrls) {
+  for (const variant of Array.isArray(variants) ? variants : []) {
+    if (variant && typeof variant.url === "string") hiddenUrls.add(variant.url);
+  }
+}
+
 async function expandHlsVariantTree(variants, sourceItem, state, depth = 0) {
   const flattened = [];
   for (const variant of variants) {
@@ -2092,6 +2098,9 @@ async function scanActiveTab(options = {}) {
           };
           const flattened = await expandHlsVariantTree(group.variants, item, state);
           if (flattened.length) {
+            // The group row already exposes these child playlists as quality
+            // choices. Do not render the same variants again as standalone rows.
+            markExpandedHlsVariantUrlsAsGrouped(flattened, state.hiddenChildren);
             group.variants = flattened;
             const preferred = [...flattened].sort((left, right) =>
               (Number(right.height) || 0) - (Number(left.height) || 0) ||
