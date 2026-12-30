@@ -141,7 +141,7 @@ def test_browser_size_metadata_reaches_review_and_queue_rows() -> None:
     source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
     assert "expected_size: int | None = None" in source
     assert "expected_size=expected_size" in source
-    assert 'payload["expected_size"]' in source
+    assert 'payload.get("expected_size")' in source
     assert 'action == "add-url-metadata"' in source
     assert 'action == "add-candidate-metadata"' in source
     assert 'action == "review-url-metadata"' in source
