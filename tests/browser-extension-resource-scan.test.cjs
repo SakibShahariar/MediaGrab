@@ -468,6 +468,38 @@ for (const browserName of EXTENSIONS) {
     assert.equal(richer.size, 9000, "a later estimate cannot replace an existing size");
   });
 
+  test(browserName + ": keeps HLS master identity stable and merges quality options across refreshes", () => {
+    const identityStart = source.indexOf("function candidateDedupKey(");
+    const identityEnd = source.indexOf("\nasync function fetchMediaResource(", identityStart);
+    const mergeStart = source.indexOf("function candidateCanMerge(");
+    const mergeEnd = source.indexOf("\nasync function probeVideoMetadata(", mergeStart);
+    const code = source.slice(identityStart, identityEnd) + "\n" +
+      source.slice(mergeStart, mergeEnd) +
+      "\nthis.candidateIdentityKey = candidateIdentityKey; this.candidateVariantsCompatible = candidateVariantsCompatible; this.mergeCandidateMetadata = mergeCandidateMetadata;";
+    const context = {URL};
+    vm.runInNewContext(code, context);
+    const url = "https://cdn.example.com/master.m3u8?token=rotates";
+    const first = {
+      url, kind:"Video file", mediaKind:"hls", height:1080, bandwidth:4200000,
+      variants:[
+        {url:"https://cdn.example.com/720.m3u8?token=old",height:720,bandwidth:1800000,label:"720p"},
+        {url:"https://cdn.example.com/1080.m3u8?token=old",height:1080,bandwidth:4200000,label:"1080p"}
+      ]
+    };
+    const partialRefresh = {
+      url:"https://cdn.example.com/master.m3u8?token=new", kind:"Video file", mediaKind:"hls",
+      height:720, bandwidth:1800000,
+      variants:[{url:"https://cdn.example.com/720.m3u8?token=new",height:720,bandwidth:1800000,label:"720p"}]
+    };
+    assert.equal(context.candidateIdentityKey(first), context.candidateIdentityKey(partialRefresh),
+      "the preferred quality must not become the master playlist's identity");
+    assert.equal(context.candidateVariantsCompatible(first, partialRefresh), true);
+    const merged = context.mergeCandidateMetadata(first, partialRefresh);
+    assert.equal(merged.variants.length, 2, "a partial refresh must not discard a previously discovered quality");
+    assert.equal(merged.variants[0].height, 1080, "the highest known quality remains available");
+    assert.equal(merged.height, 1080, "the group's preferred quality remains stable");
+  });
+
   test(browserName + ": merges refreshed signed URLs without losing metadata or collapsing quality variants", () => {
     const code = source.slice(source.indexOf("function candidateDedupKey("), source.indexOf("\nasync function fetchMediaResource", source.indexOf("function candidateDedupKey("))) +
       "\n" + source.slice(source.indexOf("function candidateCanMerge("), source.indexOf("\nasync function probeVideoMetadata", source.indexOf("function candidateCanMerge("))) +
