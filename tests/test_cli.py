@@ -145,6 +145,14 @@ def test_batch_command_resolves_window_before_using_it() -> None:
     assert "window.add_download_url(" in handler[batch:]
 
 
+def test_parse_review_stream_payload() -> None:
+    payload = json.dumps({"url": "https://example.test/video.m3u8", "audio_url": "https://example.test/audio.m3u8", "title": "Episode", "format": "mp4"})
+    action, argument, title, output_format = parse_command(["--review-stream", payload])
+    assert action == "review-stream"
+    assert json.loads(argument)["audio_url"].endswith("audio.m3u8")
+    assert title is None and output_format is None
+
+
 def test_parse_add_batch() -> None:
     payload = json.dumps({"batch": "b1", "items": [{"url": "https://example.test/a"}]})
     action, argument, title, output_format = parse_command(["--add-batch", payload])
