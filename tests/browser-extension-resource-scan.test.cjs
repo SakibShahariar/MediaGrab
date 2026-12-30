@@ -45,6 +45,10 @@ for (const browserName of EXTENSIONS) {
   test(browserName + ": popup and sidebar reuse one coordinated scan snapshot", () => {
     assert.match(source, /SHARED_SCAN_SNAPSHOT_KEY = "mediagrabSharedScanSnapshots"/);
     assert.match(source, /async function acquireSharedScan\(tab, force\)/);
+    assert.match(source, /attempt < 16/);
+    assert.match(source, /response && response\.error/);
+    assert.match(source, /const staleSnapshot = force \? null : await readSharedScanSnapshot/);
+    assert.match(source, /await releaseSharedScan\(activeSharedScanLease\);\s*\/\/ Close the transient browser-action popup/);
     assert.match(source, /function renderSharedScanSnapshot\(snapshot, tab\)/);
     assert.match(source, /await publishSharedScanSnapshot\(tab, snapshotCandidates, pageMeta\)/);
     assert.match(source, /recheckButton\?\.addEventListener\("click", \(\) => scanActiveTab\(\{force: true\}\)\)/);
