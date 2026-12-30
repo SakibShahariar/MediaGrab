@@ -1,5 +1,5 @@
 {
-  "manifest_version": 3,
+  "manifest_version": 2,
   "name": "MediaGrab — Send to desktop",
   "version": "0.1.0",
   "description": "Send links to MediaGrab and discover downloadable resources on webpages.",
@@ -16,6 +16,7 @@
     "scripting",
     "webRequest",
     "storage",
+    "*://*/*",
     "theme"
   ],
   "background": {
@@ -31,10 +32,7 @@
   "icons": {
     "48": "icons/mediagrab-48.png"
   },
-  "host_permissions": [
-    "*://*/*"
-  ],
-  "action": {
+  "browser_action": {
     "default_title": "Scan page resources with MediaGrab",
     "default_popup": "popup.html",
     "default_icon": {
