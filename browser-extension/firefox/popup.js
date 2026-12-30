@@ -879,7 +879,10 @@ function candidateVariantsCompatible(left, right) {
   const rightHlsGroup = right.mediaKind === "hls" && Array.isArray(right.variants);
   // A master-playlist group is one stable resource. Its quality options are
   // merged as a collection below, never compared using the selected quality.
-  if (leftHlsGroup || rightHlsGroup) return leftHlsGroup && rightHlsGroup;
+  if (leftHlsGroup || rightHlsGroup) {
+    const other = leftHlsGroup ? right : left;
+    return leftHlsGroup && rightHlsGroup || other.kind === "HLS playlist";
+  }
   const a = candidateVariantFacts(left);
   const b = candidateVariantFacts(right);
   if (a.representationId && b.representationId && a.representationId !== b.representationId) return false;
@@ -1889,8 +1892,16 @@ function retainCandidateMetadata(cache, tabId, item) {
 
 function mergeCandidateMetadata(existing, incoming) {
   const merged = {...existing};
-  // Prefer the more informative classification for a single canonical URL.
-  if (candidateKindScore(incoming && incoming.kind) > candidateKindScore(merged.kind)) {
+  const existingHlsGroup = existing && existing.mediaKind === "hls" && Array.isArray(existing.variants);
+  const incomingHlsGroup = incoming && incoming.mediaKind === "hls" && Array.isArray(incoming.variants);
+  // An expanded HLS master supersedes its unexpanded playlist placeholder.
+  // A later placeholder must never demote an already-expanded master group.
+  if (incomingHlsGroup) {
+    merged.kind = incoming.kind;
+    merged.priority = incoming.priority;
+    merged.mediaKind = incoming.mediaKind;
+  } else if (!existingHlsGroup &&
+      candidateKindScore(incoming && incoming.kind) > candidateKindScore(merged.kind)) {
     merged.kind = incoming.kind;
     merged.priority = incoming.priority;
   }
