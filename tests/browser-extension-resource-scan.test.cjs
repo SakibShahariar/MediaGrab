@@ -45,6 +45,7 @@ for (const browserName of EXTENSIONS) {
   test(browserName + ": popup and sidebar reuse one coordinated scan snapshot", () => {
     assert.match(source, /SHARED_SCAN_SNAPSHOT_KEY = "mediagrabSharedScanSnapshots"/);
     assert.match(source, /async function acquireSharedScan\(tab, force\)/);
+    assert.match(source, /function settleWithin\(task, timeoutMs, fallback\)/);
     assert.match(source, /attempt < 16/);
     assert.match(source, /response && response\.error/);
     assert.match(source, /const staleSnapshot = force \? null : await readSharedScanSnapshot/);
