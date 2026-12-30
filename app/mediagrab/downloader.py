@@ -700,9 +700,10 @@ class DownloadTask:
         # connection count. Otherwise a harmless settings change would discard
         # every completed segment and defeat resumability.
         ranges: list[tuple[int, int]] = []
+        saved_segment_names: list[str] | None = None
         if (
             isinstance(saved_manifest, dict)
-            and saved_manifest.get("version") == 2
+            and saved_manifest.get("version") in {2, 3}
             and saved_manifest.get("url_sha256") == url_hash
             and saved_manifest.get("total") == total
             and saved_manifest.get("etag") == etag
@@ -728,6 +729,22 @@ class DownloadTask:
                 expected_start = end + 1
             if not valid_layout or expected_start != total:
                 ranges.clear()
+            elif saved_manifest.get("version") == 3:
+                names = saved_manifest.get("segments")
+                if (
+                    not isinstance(names, list)
+                    or len(names) != len(ranges)
+                    or any(
+                        not isinstance(name, str)
+                        or Path(name).name != name
+                        or not name.startswith(f"{partial.name}.seg")
+                        for name in names
+                    )
+                    or len(set(names)) != len(names)
+                ):
+                    ranges.clear()
+                else:
+                    saved_segment_names = names
 
         if not ranges:
             # Keep one spare chunk per worker for load balancing, but avoid
@@ -746,18 +763,24 @@ class DownloadTask:
                 for start in range(0, total, chunk_size)
             ]
 
-        segments = [
-            partial.with_name(f"{partial.name}.seg{index:05d}")
-            for index in range(len(ranges))
-        ]
+        segments = (
+            [partial.with_name(name) for name in saved_segment_names]
+            if saved_segment_names is not None
+            else [
+                partial.with_name(f"{partial.name}.seg{index:05d}")
+                for index in range(len(ranges))
+            ]
+        )
         manifest = {
-            "version": 2,
+            "version": 3 if saved_segment_names is not None else 2,
             "url_sha256": url_hash,
             "total": total,
             "etag": etag,
             "last_modified": last_modified,
             "ranges": [[start, end] for start, end in ranges],
         }
+        if saved_segment_names is not None:
+            manifest["segments"] = [path.name for path in segments]
 
         if saved_manifest != manifest:
             # Orphaned segment files are never trusted without a matching plan.
@@ -1004,10 +1027,16 @@ class DownloadTask:
                             updated_ranges = list(ranges)
                             updated_ranges[range_index] = (original_start, split_end)
                             updated_ranges.insert(range_index + 1, (second_start, original_end))
+                            updated_segments = list(segments)
+                            updated_segments.insert(range_index + 1, second_path)
                             updated_manifest = dict(manifest)
+                            updated_manifest["version"] = 3
                             updated_manifest["ranges"] = [
                                 [range_start, range_end]
                                 for range_start, range_end in updated_ranges
+                            ]
+                            updated_manifest["segments"] = [
+                                segment.name for segment in updated_segments
                             ]
                             temporary_plan = plan.with_name(f"{plan.name}.recovery.tmp")
                             with temporary_plan.open("w", encoding="utf-8") as manifest_file:
@@ -1023,7 +1052,7 @@ class DownloadTask:
                                 finally:
                                     os.close(directory_fd)
                             ranges[:] = updated_ranges
-                            segments.insert(range_index + 1, second_path)
+                            segments[:] = updated_segments
                             manifest.clear()
                             manifest.update(updated_manifest)
                             jobs.append((original_start, split_end, original_path))
