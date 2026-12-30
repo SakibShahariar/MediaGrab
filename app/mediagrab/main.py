@@ -4317,9 +4317,6 @@ class MediaGrabApplication(Adw.Application):
             # The extension sends the selected HLS/DASH representation, not
             # the master manifest. Review that exact choice instead of asking
             # the user to select a quality a second time.
-            if action == "review-url" and classify_media(argument) in {MediaKind.HLS, MediaKind.DASH}:
-                window.inspect_media_url(argument, filename=title)
-                return "Media review opened."
             if not window._show_download_review(
                 argument, filename=title, output_format=output_format,
             ):
