@@ -108,12 +108,14 @@ def test_zen_profile_discovery_requires_choice_when_ambiguous(tmp_path) -> None:
         raise AssertionError("ambiguous profiles must not be guessed")
 
 
-def test_zen_guided_setup_installs_extension_without_second_script(
+def test_zen_guided_setup_installs_profile_xpi_without_editing_extensions_json(
     monkeypatch, capsys, tmp_path
 ) -> None:
     profile = tmp_path / "zen-profile"
     profile.mkdir()
-    (profile / "extensions.json").write_text('{"addons": []}')
+    metadata = profile / "extensions.json"
+    original_metadata = '{"addons": []}'
+    metadata.write_text(original_metadata)
     source = tmp_path / "extension"
     source.mkdir()
     (source / "manifest.json").write_text(json.dumps({
@@ -121,8 +123,9 @@ def test_zen_guided_setup_installs_extension_without_second_script(
         "name": "MediaGrab",
         "version": "0.1.0",
         "permissions": ["nativeMessaging"],
-        "browser_specific_settings": {"gecko": {"strict_min_version": "115.0"}},
+        "browser_specific_settings": {"gecko": {"id": installer.FIREFOX_ID}},
     }))
+    (source / "background.js").write_text("// background")
     calls: list[list[str]] = []
     monkeypatch.setattr(
         installer, "install_native_host_main",
@@ -136,22 +139,33 @@ def test_zen_guided_setup_installs_extension_without_second_script(
         "--extension-id", installer.CHROMIUM_EXTENSION_ID,
         "--config-root", str(Path.home() / ".zen"),
     ]]
-    addons = json.loads((profile / "extensions.json").read_text())["addons"]
-    assert len(addons) == 1
-    assert addons[0]["id"] == installer.FIREFOX_ID
-    assert addons[0]["active"] is True
-    assert addons[0]["path"] == str(source.resolve())
+    import zipfile
+    xpi = profile / "extensions" / f"{installer.FIREFOX_ID}.xpi"
+    assert xpi.is_file()
+    with zipfile.ZipFile(xpi) as archive:
+        assert "manifest.json" in archive.namelist()
+        assert "background.js" in archive.namelist()
+        manifest = json.loads(archive.read("manifest.json"))
+        assert manifest["browser_specific_settings"]["gecko"]["id"] == installer.FIREFOX_ID
+    assert metadata.read_text() == original_metadata
+    userjs = (profile / "user.js").read_text()
+    assert installer.ZEN_USERJS_BEGIN in userjs
+    assert 'user_pref("xpinstall.signatures.required", false);' in userjs
+    assert 'user_pref("extensions.autoDisableScopes", 14);' in userjs
+    assert 'user_pref("extensions.startupScanScopes", 1);' in userjs
     output = capsys.readouterr().out
-    assert "Installed MediaGrab extension in Zen profile" in output
-    assert "install_zen_extension.py" not in output
+    assert "Packaged MediaGrab into the Zen profile" in output
+    assert "does not edit extensions.json" in output
 
 
-def test_zen_uninstall_removes_extension_entry(monkeypatch, tmp_path) -> None:
+def test_zen_uninstall_removes_only_managed_xpi_and_userjs_block(monkeypatch, tmp_path) -> None:
     profile = tmp_path / "zen-profile"
     profile.mkdir()
-    (profile / "extensions.json").write_text(json.dumps({
-        "addons": [{"id": installer.FIREFOX_ID}, {"id": "another-addon"}]
-    }))
+    (profile / "extensions").mkdir()
+    xpi = profile / "extensions" / f"{installer.FIREFOX_ID}.xpi"
+    xpi.write_bytes(b"MediaGrab")
+    userjs = profile / "user.js"
+    userjs.write_text('user_pref("keep.this", true);\\n' + installer._managed_userjs_block())
     calls: list[list[str]] = []
     monkeypatch.setattr(
         installer, "install_native_host_main",
@@ -161,10 +175,9 @@ def test_zen_uninstall_removes_extension_entry(monkeypatch, tmp_path) -> None:
     assert installer.main([
         "--browser", "zen", "--profile", str(profile), "--uninstall"
     ]) == 0
-    addons = json.loads((profile / "extensions.json").read_text())["addons"]
-    assert [addon["id"] for addon in addons] == ["another-addon"]
+    assert not xpi.exists()
+    assert userjs.read_text() == 'user_pref("keep.this", true);\\n'
     assert calls[0][-1] == "--uninstall"
-
 
 
 def test_zen_profile_discovery_uses_install_default_path(tmp_path) -> None:
