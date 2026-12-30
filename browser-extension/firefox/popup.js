@@ -625,7 +625,7 @@ let activeScanInProgress = false;
 let autoRefreshQueued = false;
 
 const SHARED_SCAN_SNAPSHOT_KEY = "mediagrabSharedScanSnapshots";
-const SHARED_SCAN_MAX_AGE_MS = 20000;
+const SHARED_SCAN_MAX_AGE_MS = 120000;
 let activeSharedScanLease = null;
 
 function settleWithin(task, timeoutMs, fallback) {
