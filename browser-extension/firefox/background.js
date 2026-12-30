@@ -266,6 +266,31 @@ api.permissions.onRemoved.addListener((removed) => {
   if (Array.isArray(removed.origins) && removed.origins.includes(OPTIONAL_ORIGIN)) clearCandidates();
 });
 
+
+const activeSharedScans = new Map();
+api.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (!message || message.type !== "mediagrab:shared-scan") return false;
+  if (message.action === "acquire" && Number.isInteger(message.tabId)) {
+    const existing = activeSharedScans.get(message.tabId);
+    if (existing && Date.now() - existing.startedAt < 120000) {
+      sendResponse({acquired: false});
+      return false;
+    }
+    const owner = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+    activeSharedScans.set(message.tabId, {owner, startedAt: Date.now()});
+    sendResponse({acquired: true, owner});
+    return false;
+  }
+  if (message.action === "release" && typeof message.owner === "string") {
+    for (const [tabId, lease] of activeSharedScans) {
+      if (lease.owner === message.owner) activeSharedScans.delete(tabId);
+    }
+    sendResponse({released: true});
+    return false;
+  }
+  return false;
+});
+
 api.runtime.onInstalled.addListener(() => {
   createMenus().catch((error) => console.error("MediaGrab menu setup failed:", error.message));
 });
