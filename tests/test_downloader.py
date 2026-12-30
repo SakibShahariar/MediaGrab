@@ -2295,6 +2295,7 @@ def test_fresh_segment_layout_queues_four_chunks_per_connection(
 def test_slow_final_range_benchmark_verifies_and_reports_straggler_delay() -> None:
     from scripts.benchmark_downloads import benchmark_case
 
+    started = time.perf_counter()
     result = benchmark_case(
         size_bytes=256 * 1024,
         connections=2,
@@ -2304,6 +2305,7 @@ def test_slow_final_range_benchmark_verifies_and_reports_straggler_delay() -> No
     )
 
     assert result["verified"] is True
+    assert time.perf_counter() - started >= 0.1
     assert result["final_range_delay_ms"] == 100
     assert result["size_bytes"] == 256 * 1024
     assert result["requests_per_run"] >= 2
