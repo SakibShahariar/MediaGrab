@@ -532,3 +532,23 @@ def test_probe_attempt_timestamp_is_refreshed_and_variant_identity_ignores_query
         assert '"video", "audio", "mime", "type"' not in source
         assert "return resourceKey;" in identity
         assert "candidateUrlHasVariantParameter(item.url)" in identity
+
+def test_popup_progressively_discloses_secondary_controls_without_losing_actions() -> None:
+    required_controls = (
+        "selection-summary", "bulk-download", "type-filter", "sort-candidates",
+        "minimum-size-filter", "hide-added", "select-visible", "invert-selection",
+        "clear-selection",
+    )
+    for browser in ("firefox", "chromium"):
+        directory = EXT / browser
+        html = (directory / "popup.html").read_text(encoding="utf-8")
+        css = (directory / "popup.css").read_text(encoding="utf-8")
+        assert '<details class="filter-options">' in html
+        assert '<details class="selection-tools">' in html
+        assert 'class="filter-options"' in html and 'open>' not in html
+        assert 'class="selection-tools"' in html
+        assert all(f'id="{control}"' in html for control in required_controls)
+        assert ".selection-primary" in css
+        assert ".filter-fields" in css
+        assert ".candidate.card:hover" in css
+
