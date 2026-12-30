@@ -1302,6 +1302,27 @@ def test_segmented_rate_limit_excludes_bytes_already_resumed(
 
 
 
+def test_slow_nonfinal_range_recovery_beats_the_straggler_baseline() -> None:
+    from scripts.benchmark_downloads import benchmark_case
+
+    options = {
+        "size_bytes": 4 * 1024 * 1024,
+        "connections": 2,
+        "latency_ms": 0,
+        "repeats": 1,
+        "final_range_delay_ms": 2500,
+        "slow_range_offset": 0,
+    }
+    baseline = benchmark_case(**options, recover_slow_ranges=False)
+    recovered = benchmark_case(**options, recover_slow_ranges=True)
+
+    assert baseline["verified"] is True
+    assert recovered["verified"] is True
+    assert recovered["median_seconds"] < baseline["median_seconds"] - 0.5
+    assert recovered["max_active_requests"] <= 2
+    assert recovered["requests_per_run"] > baseline["requests_per_run"]
+
+
 @pytest.mark.parametrize(
     ("status", "headers", "expected_calls", "expected_delays"),
     [
