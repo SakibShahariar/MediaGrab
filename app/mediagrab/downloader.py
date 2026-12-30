@@ -843,8 +843,16 @@ class DownloadTask:
         host = urlparse(self.url).netloc.lower()
         selected_connections = _HOST_CONNECTION_TUNER.select(host, self.connections)
         max_workers = min(selected_connections, len(jobs))
+        has_learned_connections = _HOST_CONNECTION_TUNER.has_measurement(
+            host, self.connections
+        )
+        # New origins start conservatively and ramp up. Once an origin has a
+        # measured optimum, reuse that proven worker count immediately rather
+        # than repeating the same slow warm-up on every subsequent download.
         initial_workers = (
-            max_workers if self.max_bytes_per_second else min(2, max_workers)
+            max_workers
+            if self.max_bytes_per_second or has_learned_connections
+            else min(2, max_workers)
         )
         controller = AdaptiveConcurrencyController(
             max_workers, initial_connections=initial_workers
