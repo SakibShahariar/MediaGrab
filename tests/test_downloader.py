@@ -1053,6 +1053,79 @@ def test_segmented_download_discards_orphaned_segments(server: str, tmp_path: Pa
     assert not (tmp_path / "payload.bin.part.segments.json").exists()
 
 
+
+def test_segmented_resume_uses_explicit_v3_segment_paths(
+    tmp_path: Path,
+) -> None:
+    import hashlib
+    import json
+
+    payload = b"stable-v3-segment-path-" * 21000
+    chunk = (len(payload) + 2) // 3
+    ranges = [
+        [0, chunk - 1],
+        [chunk, chunk * 2 - 1],
+        [chunk * 2, len(payload) - 1],
+    ]
+    names = [
+        "payload.bin.part.seg00000",
+        "payload.bin.part.seg00009",
+        "payload.bin.part.seg00002",
+    ]
+    requested: list[str] = []
+
+    class V3ResumeHandler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            header = self.headers.get("Range", "")
+            requested.append(header)
+            first, _, last_text = header.removeprefix("bytes=").partition("-")
+            start = int(first)
+            end = min(int(last_text), len(payload) - 1)
+            body = payload[start : end + 1]
+            self.send_response(206)
+            self.send_header("Content-Range", f"bytes {start}-{end}/{len(payload)}")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("ETag", '"v3-resume-layout"')
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, _format: str, *_args: object) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), V3ResumeHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        url = f"http://127.0.0.1:{server.server_port}/payload.bin"
+        partial = tmp_path / "payload.bin.part"
+        (tmp_path / names[0]).write_bytes(payload[:123])
+        (tmp_path / names[1]).write_bytes(payload[ranges[1][0] : ranges[1][1] + 1])
+        (tmp_path / names[2]).write_bytes(payload[ranges[2][0] : ranges[2][0] + 77])
+        (tmp_path / "payload.bin.part.segments.json").write_text(
+            json.dumps({
+                "version": 3,
+                "url_sha256": hashlib.sha256(url.encode()).hexdigest(),
+                "total": len(payload),
+                "etag": '"v3-resume-layout"',
+                "last_modified": None,
+                "ranges": ranges,
+                "segments": names,
+            }),
+            encoding="utf-8",
+        )
+
+        result = DownloadTask(url, tmp_path, connections=2, chunk_size=8192).run()
+
+        assert result.read_bytes() == payload
+        assert f"bytes=123-{ranges[0][1]}" in requested
+        assert f"bytes={ranges[2][0] + 77}-{ranges[2][1]}" in requested
+        assert not list(tmp_path.glob("*.seg*"))
+    finally:
+        server.shutdown()
+        thread.join(timeout=2)
+        server.server_close()
+
+
 def test_segmented_download_rejects_changed_representation(tmp_path: Path) -> None:
     class ChangingRepresentationHandler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:  # noqa: N802
