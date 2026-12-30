@@ -101,7 +101,9 @@ def test_handoff_uses_argument_vector_and_does_not_leak_url(
     monkeypatch.setattr("mediagrab.native_host.subprocess.run", fake_run)
     url = "https://example.test/file.mp4?signature=secret"
     assert handle_message({"version": 1, "type": message_type, "url": url}) == {"version": 1, "ok": True}
-    assert seen["args"] == ["mediagrab", argument, url]
+    action = "review-url-metadata" if message_type == "review-url" else "add-candidate-metadata" if message_type == "add-candidate" else "add-url-metadata"
+    assert seen["args"][0:2] == ["mediagrab", "--" + action]
+    assert json.loads(seen["args"][2]) == {"url": url}
     assert "shell" not in seen["kwargs"]
     assert seen["kwargs"]["stdout"] is not None
 
@@ -156,10 +158,10 @@ with open(os.environ["MEDIAGRAB_CAPTURE"], "w", encoding="utf-8") as output:
     response_length = struct.unpack("<I", result.stdout[:4])[0]
     response = json.loads(result.stdout[4:4 + response_length])
     assert response == {"version": 1, "ok": True}
-    assert json.loads(capture_path.read_text(encoding="utf-8")) == [
-        expected_argument,
-        url,
-    ]
+    captured = json.loads(capture_path.read_text(encoding="utf-8"))
+    action = "review-url-metadata" if message_type == "review-url" else "add-candidate-metadata" if message_type == "add-candidate" else "add-url-metadata"
+    assert captured[0] == "--" + action
+    assert json.loads(captured[1]) == {"url": url}
 
 
 def test_status_message_returns_only_queue_counts(tmp_path: Path) -> None:
@@ -325,3 +327,37 @@ def test_browser_duration_metadata_is_kept_when_no_poster_exists(tmp_path: Path,
     assert not (directory / f"browser-{digest}.jpg").exists()
     metadata = json.loads((directory / f"browser-{digest}.json").read_text())
     assert metadata == {"duration_seconds": 95.0, "width": 1280, "height": 720}
+
+
+
+def test_expected_size_is_validated_and_forwarded_to_desktop(monkeypatch) -> None:
+    seen = {}
+
+    class Result:
+        returncode = 0
+
+    def fake_run(args, **kwargs):
+        seen["args"] = args
+        return Result()
+
+    monkeypatch.setattr("mediagrab.native_host.subprocess.run", fake_run)
+    message = {
+        "version": 1, "type": "add-url",
+        "url": "https://cdn.example.test/video.mp4",
+        "title": "Video.mp4", "expected_size": 123456789,
+    }
+    assert handle_message(message) == {"version": 1, "ok": True}
+    assert seen["args"][:2] == ["mediagrab", "--add-url-metadata"]
+    assert json.loads(seen["args"][2]) == {
+        "url": message["url"], "title": "Video.mp4", "expected_size": 123456789,
+    }
+
+
+@pytest.mark.parametrize("value", [True, -1, 1.5, "123", 2**53])
+def test_expected_size_rejects_invalid_values(monkeypatch, value) -> None:
+    with pytest.raises(ProtocolError, match="expected_size"):
+        handle_message({
+            "version": 1, "type": "add-url",
+            "url": "https://cdn.example.test/video.mp4",
+            "expected_size": value,
+        })
