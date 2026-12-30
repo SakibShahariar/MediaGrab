@@ -857,6 +857,10 @@ function candidateUrlHasVariantParameter(rawUrl) {
 
 function candidateIdentityKey(item) {
   const resourceKey = candidateDedupKey(item.url);
+  // HLS master rows are containers for their quality variants. Their identity
+  // is the master playlist URL, not whichever quality happened to be preferred
+  // by this scan; the preferred quality can change when a child probe fails.
+  if (item && item.mediaKind === "hls" && Array.isArray(item.variants)) return resourceKey;
   // An explicit quality/representation URL parameter is already authoritative.
   // Metadata must not split that URL or let a contradictory probe replace it.
   if (candidateUrlHasVariantParameter(item.url)) return resourceKey;
@@ -871,6 +875,11 @@ function candidateIdentityKey(item) {
 
 function candidateVariantsCompatible(left, right) {
   if (!left || !right) return false;
+  const leftHlsGroup = left.mediaKind === "hls" && Array.isArray(left.variants);
+  const rightHlsGroup = right.mediaKind === "hls" && Array.isArray(right.variants);
+  // A master-playlist group is one stable resource. Its quality options are
+  // merged as a collection below, never compared using the selected quality.
+  if (leftHlsGroup || rightHlsGroup) return leftHlsGroup && rightHlsGroup;
   const a = candidateVariantFacts(left);
   const b = candidateVariantFacts(right);
   if (a.representationId && b.representationId && a.representationId !== b.representationId) return false;
@@ -880,7 +889,29 @@ function candidateVariantsCompatible(left, right) {
   return true;
 }
 
-function candidateKindsCompatible(left, right) {
+function mergeCandidateVariants(existing, incoming) {
+  const merged = new Map();
+  for (const variant of [...(Array.isArray(existing) ? existing : []),
+    ...(Array.isArray(incoming) ? incoming : [])]) {
+    if (!variant || typeof variant.url !== "string") continue;
+    const key = candidateDedupKey(variant.url);
+    const previous = merged.get(key);
+    if (!previous) {
+      merged.set(key, {...variant});
+      continue;
+    }
+    const next = {...previous, ...variant};
+    for (const field of ["height", "bandwidth", "audioUrl", "label"]) {
+      if (variant[field] === null || variant[field] === undefined || variant[field] === "") {
+        next[field] = previous[field];
+      }
+    }
+    merged.set(key, next);
+  }
+  return [...merged.values()].sort((a, b) =>
+    (Number(b.height) || 0) - (Number(a.height) || 0) ||
+    (Number(b.bandwidth) || 0) - (Number(a.bandwidth) || 0));
+}function candidateKindsCompatible(left, right) {
   const category = (kind) => {
     const value = String(kind || "");
     if (/subtitle/i.test(value)) return "subtitle";
@@ -1895,6 +1926,16 @@ function mergeCandidateMetadata(existing, incoming) {
     merged.size = incoming.size;
     merged.estimatedSize = Boolean(incoming.estimatedSize);
     if (incoming.sizeSource) merged.sizeSource = incoming.sizeSource;
+  }
+  if (Array.isArray(existing && existing.variants) || Array.isArray(incoming && incoming.variants)) {
+    merged.variants = mergeCandidateVariants(existing && existing.variants, incoming && incoming.variants);
+    const preferred = merged.variants[0];
+    if (preferred) {
+      merged.height = preferred.height || merged.height || null;
+      merged.bandwidth = preferred.bandwidth || merged.bandwidth || 0;
+      merged.label = preferred.label || merged.label || "HLS stream";
+      merged.audioUrl = preferred.audioUrl || merged.audioUrl || null;
+    }
   }
   // Keep the latest signed URL: an earlier token may have expired after a recheck.
   if (incoming && typeof incoming.url === "string") merged.url = incoming.url;
