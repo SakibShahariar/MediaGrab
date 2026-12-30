@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Benchmark MediaGrab's HTTP downloader against a deterministic local server.
+"""Benchmark MediaGrab's adaptive HTTP downloader against a deterministic local server.
 
 This is a manual performance tool, not a CI performance gate. It measures the
-real DownloadTask implementation while varying connection count and simulated
-per-request latency. No external network or third-party package is required.
+real DownloadTask implementation (including staged concurrency ramp-up) while
+varying the configured connection ceiling and simulated per-request latency. No external network or third-party package is required.
 """
 
 from __future__ import annotations
