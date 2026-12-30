@@ -133,7 +133,10 @@ function sendNative(url, type = "add-candidate", extra = {}) {
     duration_seconds: extra.duration || undefined,
     width: extra.width || undefined,
     height: extra.height || undefined,
-    expected_size: Number.isSafeInteger(extra.size) && extra.size >= 0 && !extra.estimatedSize ? extra.size : undefined
+    expected_size: Number.isSafeInteger(extra.size) && extra.size >= 0
+      && !extra.estimatedSize && !extra.media_kind
+      && extra.kind !== "HLS playlist" && extra.kind !== "DASH manifest"
+      ? extra.size : undefined
   });
 }
 
