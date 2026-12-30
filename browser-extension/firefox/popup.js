@@ -1131,8 +1131,12 @@ async function expandHlsManifest(url, sourceItem, result = null) {
 
 function markExpandedHlsVariantUrlsAsGrouped(variants, hiddenUrls) {
   for (const variant of Array.isArray(variants) ? variants : []) {
-    if (variant && typeof variant.url === "string") hiddenUrls.add(variant.url);
+    if (variant && typeof variant.url === "string") hiddenUrls.add(candidateDedupKey(variant.url));
   }
+}
+
+function hideHlsChildUrl(url, hiddenUrls) {
+  if (typeof url === "string" && url) hiddenUrls.add(candidateDedupKey(url));
 }
 
 async function expandHlsVariantTree(variants, sourceItem, state, depth = 0) {
@@ -1172,8 +1176,8 @@ async function expandHlsVariantTree(variants, sourceItem, state, depth = 0) {
         flattened.push(variant);
         continue;
       }
-      state.hiddenChildren.add(variant.url);
-      if (result.url) state.hiddenChildren.add(result.url);
+      hideHlsChildUrl(variant.url, state.hiddenChildren);
+      hideHlsChildUrl(result.url, state.hiddenChildren);
       for (const row of nestedRows) {
         if (row.kind === "Audio file" || row.kind === "Subtitle file") {
           state.renditionRows.push(row);
@@ -1190,8 +1194,8 @@ async function expandHlsVariantTree(variants, sourceItem, state, depth = 0) {
         });
       }
     } else {
-      state.hiddenChildren.add(variant.url);
-      if (result.url) state.hiddenChildren.add(result.url);
+      hideHlsChildUrl(variant.url, state.hiddenChildren);
+      hideHlsChildUrl(result.url, state.hiddenChildren);
       flattened.push({...variant, url: result.url || variant.url});
     }
   }
@@ -2120,7 +2124,7 @@ async function scanActiveTab(options = {}) {
     }
     for (const item of hlsCandidates) {
       const result = hlsResults.get(item.url);
-      if (hiddenHlsChildren.has(item.url) || (result && hiddenHlsChildren.has(result.url))) continue;
+      if (hiddenHlsChildren.has(candidateDedupKey(item.url)) || (result && hiddenHlsChildren.has(candidateDedupKey(result.url)))) continue;
       if (masterRows.has(item.url)) {
         for (const row of masterRows.get(item.url)) upsertCandidate(expanded, row);
         continue;
@@ -2138,7 +2142,7 @@ async function scanActiveTab(options = {}) {
       }
     }
     for (const item of found.values()) {
-      if (item.kind === "HLS playlist" || hiddenHlsChildren.has(item.url)) continue;
+      if (item.kind === "HLS playlist" || hiddenHlsChildren.has(candidateDedupKey(item.url))) continue;
       if (item.kind === "DASH manifest") {
         try {
           const rows = await expandDashManifest(item.url, item);
