@@ -92,22 +92,20 @@ async function settle() {
 }
 
 for (const browserName of ["firefox", "chromium"]) {
-  test(browserName + ": grants one shared scan lease per tab and releases it", () => {
+  test(browserName + ": grants one shared scan lease per tab and releases it", async () => {
     const h = loadBackground(browserName);
-    const request = (message) => {
-      let response = null;
-      h.runtimeMessage.fire(message, {}, value => { response = value; });
-      return response;
-    };
-    const first = request({type: "mediagrab:shared-scan", action: "acquire", tabId: 9});
+    const request = (message) => new Promise(resolve => {
+      h.runtimeMessage.fire(message, {}, resolve);
+    });
+    const first = await request({type: "mediagrab:shared-scan", action: "acquire", tabId: 9});
     assert.equal(first.acquired, true);
     assert.equal(typeof first.owner, "string");
-    assert.equal(request({type: "mediagrab:shared-scan", action: "acquire", tabId: 9}).acquired, false,
+    assert.equal((await request({type: "mediagrab:shared-scan", action: "acquire", tabId: 9})).acquired, false,
       "a second view cannot start another scan for the same tab");
-    assert.equal(request({type: "mediagrab:shared-scan", action: "acquire", tabId: 10}).acquired, true,
+    assert.equal((await request({type: "mediagrab:shared-scan", action: "acquire", tabId: 10})).acquired, true,
       "different tabs can scan independently");
-    request({type: "mediagrab:shared-scan", action: "release", owner: first.owner});
-    assert.equal(request({type: "mediagrab:shared-scan", action: "acquire", tabId: 9}).acquired, true,
+    await request({type: "mediagrab:shared-scan", action: "release", owner: first.owner});
+    assert.equal((await request({type: "mediagrab:shared-scan", action: "acquire", tabId: 9})).acquired, true,
       "the next view can scan after the first releases its lease");
   });
 
