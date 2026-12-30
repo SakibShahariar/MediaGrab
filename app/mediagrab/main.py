@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import sys
 import threading
 import time
@@ -3156,6 +3157,13 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             suffix = Path(source_name).suffix
             if suffix:
                 output_name += suffix
+        try:
+            available_bytes = shutil.disk_usage(destination_path).free
+            available_text = format_size(available_bytes)
+        except OSError:
+            available_bytes = None
+            available_text = "Unavailable"
+
         group = Adw.PreferencesGroup(
             title="Download details",
             description="Check the selected media and choose where to save it.",
@@ -3182,6 +3190,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             ("Source", redact_url(url)),
             *((("Audio source", redact_url(audio_url)),) if audio_url else ()),
             ("File size", format_size(expected_size) if expected_size is not None else "Checked when the download starts"),
+            ("Available disk space", available_text),
         ):
             group.add(Adw.ActionRow(title=label, subtitle=value))
 
@@ -3320,6 +3329,22 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 self.toast_overlay.add_toast(Adw.Toast.new("Choose an existing absolute destination folder."))
                 destination_row.grab_focus()
                 return False
+            if expected_size is not None:
+                try:
+                    free_bytes = shutil.disk_usage(selected_folder).free
+                except OSError as exc:
+                    self.toast_overlay.add_toast(Adw.Toast.new(
+                        f"Could not check free space: {exc}"
+                    ))
+                    destination_row.grab_focus()
+                    return False
+                if expected_size > free_bytes:
+                    self.toast_overlay.add_toast(Adw.Toast.new(
+                        f"Not enough free space: {format_size(expected_size)} required, "
+                        f"{format_size(free_bytes)} available."
+                    ))
+                    destination_row.grab_focus()
+                    return False
             selected_checksum = checksum_entry.get_text().strip() or None
             selected_schedule = schedule_entry.get_text().strip() or None
             if selected_schedule:
