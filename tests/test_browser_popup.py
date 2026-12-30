@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -352,6 +353,8 @@ def test_persistent_sidebar_is_available_in_both_browsers() -> None:
         assert 'pinToggleButton.textContent = "Close sidebar"' in js
         assert 'Open sidebar</button>' in html
         assert "browser.sidebarAction.open()" in js
+        assert "await releaseSharedScan(activeSharedScanLease);" in js
+        assert js.index("await releaseSharedScan(activeSharedScanLease);") < js.index("window.close();")
         assert "api.sidePanel.open({windowId: api.windows.WINDOW_ID_CURRENT})" in js
         assert "api.sidePanel.close({windowId: api.windows.WINDOW_ID_CURRENT})" in js
 
