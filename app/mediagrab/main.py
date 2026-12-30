@@ -3199,7 +3199,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         mirror_entry.set_bottom_margin(8)
         set_accessible_label(mirror_entry, "Mirror URLs, one per line")
         mirror_buffer = mirror_entry.get_buffer()
-        mirror_buffer.set_text("\\n".join(mirrors or []))
+        mirror_buffer.set_text("\n".join(mirrors or []))
         mirror_scroller = Gtk.ScrolledWindow()
         mirror_scroller.set_min_content_height(76)
         mirror_scroller.set_max_content_height(104)
