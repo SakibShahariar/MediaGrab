@@ -1451,9 +1451,9 @@ def test_repeated_slow_range_recovery_handles_two_sequential_stragglers() -> Non
         "latency_ms": 0,
         "repeats": 1,
         "final_range_delay_ms": 3000,
-        # Both markers start in the first 2 MiB range. The first split leaves
-        # the second marker in a child range, forcing a second recovery.
-        "slow_range_offsets": (0, 1024 * 1024),
+        # Both markers start in the first 512 KiB range. The first split
+        # leaves the second marker in a child range, forcing another recovery.
+        "slow_range_offsets": (0, 384 * 1024),
     }
     baseline = benchmark_case(**options, recover_slow_ranges=False)
     recovered = benchmark_case(**options, recover_slow_ranges=True)
