@@ -21,7 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from mediagrab.downloader import DownloadTask
+from mediagrab.downloader import DownloadTask, _HOST_CONNECTION_TUNER
 
 _PATTERN = bytes(range(256))
 _ETAG = '"mediagrab-benchmark-v1"'
@@ -193,6 +193,9 @@ def benchmark_case(
     server, state = _make_server(
         payload, latency_ms / 1000, bytes_per_second, final_range_delay_ms / 1000
     )
+    # Keep each local benchmark independent of learned per-origin settings
+    # from other cases (or from earlier tests reusing an ephemeral port).
+    _HOST_CONNECTION_TUNER.clear()
     thread = threading.Thread(target=server.serve_forever, name="mediagrab-benchmark-server", daemon=True)
     thread.start()
     durations: list[float] = []
@@ -232,6 +235,7 @@ def benchmark_case(
         server.server_close()
 
     metrics = state.snapshot()
+    _HOST_CONNECTION_TUNER.clear()
     median_seconds = statistics.median(durations)
     return {
         "size_bytes": size_bytes,
