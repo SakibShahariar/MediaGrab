@@ -715,6 +715,7 @@ class DownloadTask:
                 with worker_condition:
                     while (
                         worker_index >= allowed_workers["count"]
+                        and next_job["index"] < len(jobs)
                         and not stop_assigning.is_set()
                         and not errors
                         and not self._cancel.is_set()
@@ -732,6 +733,8 @@ class DownloadTask:
                     if index >= len(jobs):
                         return
                     next_job["index"] += 1
+                    if next_job["index"] >= len(jobs):
+                        worker_condition.notify_all()
                 start, end, path = jobs[index]
                 self._download_range(
                     start, end, path, rate, progress, progress_lock, errors,
