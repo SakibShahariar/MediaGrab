@@ -180,3 +180,50 @@ body.sidebar-page .topbar { gap: 0; }
 .group-items[hidden] { display: none; }
 
 
+/* Focus the grabber on detected media; keep secondary controls out of the way. */
+.selection-toolbar { gap: 7px; padding: 0; border: 0; background: transparent; }
+.selection-primary { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+#selection-summary { flex: 1 1 auto; min-width: 0; color: var(--muted); font-size: 11px; }
+#bulk-download { flex: 0 0 auto; min-width: 112px; min-height: 34px; margin: 0; padding-inline: 12px; }
+.filter-options, .selection-tools { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.filter-options > summary, .selection-tools > summary {
+  display: flex; min-height: 34px; align-items: center; padding: 7px 10px;
+  color: var(--browser-popup-text, CanvasText); cursor: pointer; font-size: 11px;
+  font-weight: 650; list-style-position: inside;
+}
+.filter-options[open] > summary, .selection-tools[open] > summary {
+  border-bottom: 1px solid var(--border);
+}
+.filter-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; padding: 10px; }
+.filter-fields label { min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 4px; color: var(--muted); font-size: 10px; }
+.filter-fields select { width: 100%; min-width: 0; max-width: none !important; min-height: 32px; padding: 5px 7px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-raised); color: var(--browser-popup-text, CanvasText); font: inherit; font-size: 11px; }
+.filter-fields .hide-added-label { flex-direction: row; align-items: center; align-self: end; min-height: 32px; }
+.filter-fields .hide-added-label input { accent-color: var(--accent); }
+.selection-tools .selection-actions { padding: 8px; }
+.selection-tools .selection-actions button { flex: 1 1 0; min-height: 31px; }
+.candidate.card {
+  align-items: flex-start; gap: 10px; margin: 0 0 7px; padding: 10px;
+  border: 1px solid var(--border); border-radius: 11px; background: var(--surface-raised);
+  transition: border-color .14s ease, background-color .14s ease;
+}
+.candidate.card:hover { border-color: color-mix(in srgb, var(--accent) 42%, var(--border)); }
+.candidate .thumb { flex-basis: 68px; width: 68px; height: 58px; border-radius: 8px; }
+.candidate-body { min-width: 0; }
+.candidate .title { font-size: 12px; line-height: 1.4; }
+.candidate .meta { gap: 6px; margin-top: 5px; }
+.format-chip, .quality-chip { padding: 3px 6px; border-radius: 6px; font-size: 10px; }
+.candidate .url { margin-top: 5px; font-size: 10px; line-height: 1.35; }
+.candidate .actions { gap: 6px; margin-top: 8px; }
+.candidate button { min-height: 30px; padding: 5px 9px; font-size: 11px; }
+.candidate button.download { min-width: 88px; }
+.candidate .details-toggle { border-color: transparent; color: var(--muted); }
+.candidate.selected { outline: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: -1px; }
+.group-heading { padding: 10px 4px 7px; font-size: 10px; }
+#status, #crawl-status { font-size: 11px; line-height: 1.4; }
+@media (max-width: 350px) {
+  .filter-fields { grid-template-columns: minmax(0, 1fr); }
+  .selection-primary { align-items: stretch; }
+  #bulk-download { min-width: 100px; }
+  .candidate .thumb { flex-basis: 56px; width: 56px; height: 50px; }
+  .candidate.card { gap: 8px; padding: 8px; }
+}
