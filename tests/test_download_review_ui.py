@@ -61,4 +61,9 @@ def test_download_review_has_clear_visual_hierarchy_and_destination_card() -> No
     assert 'hero_title = Gtk.Label(label="Ready to download")' in review
     assert 'destination_card.add_css_class("card")' in review
     assert 'destination_label = Gtk.Label(label="FINAL FILE LOCATION")' in review
+    assert 'title="Advanced options"' in review
+    assert 'title="Speed limit (KB/s; blank = app default, 0 = unlimited)"' in review
+    assert "selected_mirrors = parse_mirrors(mirror_text) if mirror_text.strip() else None" in review
+    assert "selected_schedule = schedule_entry.get_text().strip() or None" in review
+    assert "expected_checksum=selected_checksum" in review
     assert "expected_size: int | None = None" in review
