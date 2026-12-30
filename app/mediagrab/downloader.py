@@ -923,6 +923,30 @@ class DownloadTask:
         except DownloadPaused:
             self._set_state("paused")
             raise
+        except DownloadSourceError as exc:
+            # A representation can change between the initial range probe and
+            # a worker request. Never assemble mixed-version chunks. Discard
+            # the segmented plan and retry as one ordinary full response.
+            safe_fallback_markers = (
+                "representation",
+                "ETag changed",
+                "Last-Modified changed",
+                "invalid Content-Range",
+                "different representation",
+                "ignored a ranged request",
+                "Content-Length does not match",
+            )
+            if not any(marker in str(exc) for marker in safe_fallback_markers):
+                self._set_state("failed")
+                raise
+            for path in partial.parent.glob(f"{partial.name}.seg*"):
+                path.unlink(missing_ok=True)
+            partial.with_name(f"{partial.name}.segments.json").unlink(missing_ok=True)
+            offset = 0
+            received = 0
+            total = None
+            speedometer.reset(time.monotonic(), 0)
+            segmented = None
         except DownloadError:
             if self.state not in {"cancelled", "paused"}:
                 self._set_state("failed")
