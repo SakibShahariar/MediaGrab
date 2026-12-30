@@ -814,7 +814,7 @@ class DownloadTask:
         downloaded_bytes = max(0, progress["bytes"] - resumed)
         elapsed = time.monotonic() - measurement_started
         if max_workers == selected_connections and downloaded_bytes >= 256 * 1024 and elapsed >= 0.05:
-            _HOST_CONNECTION_TUNER.observe(host, peak_workers["count"], downloaded_bytes / elapsed)
+            _HOST_CONNECTION_TUNER.observe(host, controller.best_connections, downloaded_bytes / elapsed)
 
         with partial.open("wb") as output:
             for path in segments:
