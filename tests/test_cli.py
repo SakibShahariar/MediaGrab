@@ -187,3 +187,17 @@ def test_parse_browser_metadata_rejects_invalid_expected_size(size) -> None:
     payload = json.dumps({"url": "https://example.test/file.mp4", "expected_size": size})
     with pytest.raises(ValueError, match="expected_size"):
         parse_command(["--add-url-metadata", payload])
+
+
+def test_parse_browser_metadata_validates_media_kind() -> None:
+    payload = json.dumps({
+        "url": "https://example.test/stream",
+        "media_kind": "hls",
+    })
+    action, argument, title, output_format = parse_command(["--add-candidate-metadata", payload])
+    assert action == "add-candidate-metadata"
+    assert json.loads(argument)["media_kind"] == "hls"
+    assert title is None and output_format is None
+    invalid = json.dumps({"url": "https://example.test/stream", "media_kind": "video"})
+    with pytest.raises(ValueError, match="media_kind"):
+        parse_command(["--add-candidate-metadata", invalid])
