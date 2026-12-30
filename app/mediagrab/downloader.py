@@ -681,7 +681,7 @@ class DownloadTask:
             for (start, end), path in zip(ranges, segments)
             if not (path.exists() and path.stat().st_size == end - start + 1)
         ]
-        host = urlparse(self.url).hostname or ""
+        host = urlparse(self.url).netloc.lower()
         selected_connections = _HOST_CONNECTION_TUNER.select(host, self.connections)
         active_workers = min(selected_connections, len(jobs))
         measurement_started = time.monotonic()
