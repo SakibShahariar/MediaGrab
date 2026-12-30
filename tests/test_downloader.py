@@ -2444,3 +2444,77 @@ def test_individual_range_request_can_be_cancelled_without_failing_transfer(
     assert progress["bytes"] == 0
     partial = tmp_path / "range.part"
     assert not partial.exists() or partial.stat().st_size == 0
+
+
+
+def test_split_segment_manifest_resumes_after_interrupted_recovery(
+    tmp_path: Path,
+) -> None:
+    import hashlib
+    import json
+
+    payload = bytes(range(256)) * 1024
+    url = "http://127.0.0.1:0/recovered.bin"
+    ranges = [[0, 128 * 1024 - 1], [128 * 1024, len(payload) - 1]]
+    requested: list[str] = []
+
+    class RecoveryResumeHandler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            header = self.headers.get("Range", "")
+            requested.append(header)
+            if not header:
+                self.send_response(200)
+                body = payload
+            else:
+                start_text, end_text = header.removeprefix("bytes=").split("-", 1)
+                start = int(start_text)
+                end = int(end_text) if end_text else len(payload) - 1
+                body = payload[start:end + 1]
+                self.send_response(206)
+                self.send_header("Content-Range", f"bytes {start}-{end}/{len(payload)}")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("ETag", '"recovery-resume-v1"')
+            self.send_header("Accept-Ranges", "bytes")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, _format: str, *_args: object) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), RecoveryResumeHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        url = f"http://127.0.0.1:{server.server_port}/recovered.bin"
+        partial = tmp_path / "recovered.bin.part"
+        first_prefix = 48 * 1024
+        second_prefix = 24 * 1024
+        partial.with_name(f"{partial.name}.seg00000").write_bytes(
+            payload[:first_prefix]
+        )
+        partial.with_name(f"{partial.name}.seg00001").write_bytes(
+            payload[128 * 1024:128 * 1024 + second_prefix]
+        )
+        partial.with_name(f"{partial.name}.segments.json").write_text(
+            json.dumps({
+                "version": 2,
+                "url_sha256": hashlib.sha256(url.encode()).hexdigest(),
+                "total": len(payload),
+                "etag": '"recovery-resume-v1"',
+                "last_modified": None,
+                "ranges": ranges,
+            }),
+            encoding="utf-8",
+        )
+
+        result = DownloadTask(url, tmp_path, connections=2).run()
+
+        assert result.read_bytes() == payload
+        assert f"bytes={first_prefix}-{ranges[0][1]}" in requested
+        assert f"bytes={128 * 1024 + second_prefix}-{ranges[1][1]}" in requested
+        assert not list(tmp_path.glob("*.seg*"))
+        assert not partial.with_name(f"{partial.name}.segments.json").exists()
+    finally:
+        server.shutdown()
+        thread.join(timeout=2)
+        server.server_close()

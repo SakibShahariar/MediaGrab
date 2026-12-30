@@ -913,7 +913,11 @@ class DownloadTask:
                         if current_size != active["last_size"]:
                             active["last_size"] = current_size
                             active["last_change"] = now
-                        elif now - float(active["last_change"]) >= 1.25:
+                        elif (
+                            now - float(active["last_change"]) >= 1.25
+                            and int(active["end"]) - int(active["start"]) + 1 - current_size
+                            >= 128 * 1024
+                        ):
                             recovery_pending["value"] = True
                             candidate = (worker_id, active)
 
