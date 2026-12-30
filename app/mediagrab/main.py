@@ -549,6 +549,7 @@ class DownloadRow(Adw.ActionRow):
             audio_url=self.audio_url,
             output_format=self.output_format,
             expected_size=self.expected_size,
+            candidate_row=self,
         )
 
     def _on_dismiss_candidate(self, _button: Gtk.Button) -> None:
@@ -3068,6 +3069,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         audio_url: str | None = None,
         output_format: str | None = None,
         expected_size: int | None = None,
+        candidate_row: DownloadRow | None = None,
     ) -> bool:
         """Show a polished review before a direct or detected media download enters the queue."""
         routing = _routing_rule(url)
@@ -3298,6 +3300,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 destination=str(selected_folder),
                 repeat=selected_repeat,
                 speed_limit_kbps=selected_speed_limit,
+                candidate_row=candidate_row,
             )
 
         self._present_form_dialog(
@@ -3601,7 +3604,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             )
         return GLib.SOURCE_REMOVE
 
-    def dismiss_candidate(self, row: DownloadRow) -> None:
+    def dismiss_candidate(self, row: DownloadRow, *, notify: bool = True) -> None:
         if row not in self._rows or row.status_label.get_text() != "Detected":
             return
         self.list_box.remove(row)
@@ -3609,7 +3612,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self._update_count()
         self._persist_queue()
         log_event(_LOG, "capture_candidate_dismissed", url=row.url)
-        self.toast_overlay.add_toast(Adw.Toast.new("Media candidate dismissed."))
+        if notify:
+            self.toast_overlay.add_toast(Adw.Toast.new("Media candidate dismissed."))
 
     def dismiss_candidate_by_url(self, url: str) -> None:
         row = next(
@@ -3630,6 +3634,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         audio_only: bool = False,
         repeat: str | None = None,
         speed_limit_kbps: int | None = None,
+        candidate_row: DownloadRow | None = None,
     ) -> bool:
         """Validate and enqueue a URL from either the UI or browser bridge."""
         if not is_valid_http_url(url):
@@ -3717,6 +3722,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     audio_only=audio_only,
                     speed_limit_kbps=speed_limit_kbps,
                 )
+                if candidate_row is not None:
+                    self.dismiss_candidate(candidate_row, notify=False)
                 return True
             self._show_completed_duplicate_dialog(
                 url, task, duplicates, file_duplicates=file_duplicates,
@@ -3730,6 +3737,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 destination=destination,
                 audio_only=audio_only,
                 speed_limit_kbps=speed_limit_kbps,
+                candidate_row=candidate_row,
             )
             return True
 
@@ -3745,6 +3753,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             audio_only=audio_only,
             speed_limit_kbps=speed_limit_kbps,
         )
+        if candidate_row is not None:
+            self.dismiss_candidate(candidate_row, notify=False)
         return True
 
     def _show_completed_duplicate_dialog(
@@ -3764,6 +3774,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         destination: str | None = None,
         audio_only: bool = False,
         speed_limit_kbps: int | None = None,
+        candidate_row: DownloadRow | None = None,
     ) -> None:
         """Ask before downloading when history or the destination shows a duplicate."""
         # Only the exact intended destination can be overwritten. Its regular
@@ -3834,6 +3845,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     audio_only=audio_only,
                     speed_limit_kbps=speed_limit_kbps,
                 )
+                if candidate_row is not None:
+                    self.dismiss_candidate(candidate_row, notify=False)
             elif response == "replace" and replacement_target and replacement_signature:
                 self._queue_new_download(
                     url, task,
@@ -3849,6 +3862,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     audio_only=audio_only,
                     speed_limit_kbps=speed_limit_kbps,
                 )
+                if candidate_row is not None:
+                    self.dismiss_candidate(candidate_row, notify=False)
             elif response == "skip":
                 if remember_choice.get_active():
                     try:
