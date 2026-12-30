@@ -895,6 +895,8 @@ class DownloadTask:
                     and not self.max_bytes_per_second
                     and not overload_seen
                     and not errors
+                    and not self._cancel.is_set()
+                    and not self._pause.is_set()
                     and max_workers >= 2
                     and next_job["index"] >= len(jobs)
                     and len(active_ranges) == 1
@@ -937,6 +939,8 @@ class DownloadTask:
                             "A stalled range request could not be stopped safely"
                         ))
                         stop_assigning.set()
+                    elif self._cancel.is_set() or self._pause.is_set():
+                        pass
                     else:
                         original_start = int(active["start"])
                         original_end = int(active["end"])
@@ -990,6 +994,12 @@ class DownloadTask:
                             with worker_condition:
                                 allowed_workers["count"] = max(2, allowed_workers["count"])
                                 worker_condition.notify_all()
+                        else:
+                            # The range may have advanced between the stall
+                            # sample and cancellation. Requeue its exact
+                            # remainder instead of leaving a cancelled hole.
+                            jobs.append((original_start, original_end, original_path))
+                            recovery_used["value"] = True
                 except OSError as exc:
                     errors.append(DownloadError(f"Unable to persist slow-range recovery: {exc}"))
                     stop_assigning.set()
