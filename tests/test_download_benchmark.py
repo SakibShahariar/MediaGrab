@@ -36,6 +36,10 @@ def test_benchmark_case_runs_real_segmented_download_and_verifies_payload() -> N
     assert result["repeats"] == 2
     assert result["median_seconds"] > 0
     assert result["median_mib_per_second"] > 0
+    assert len(result["run_seconds"]) == 2
+    assert len(result["run_mib_per_second"]) == 2
+    assert all(rate > 0 for rate in result["run_mib_per_second"])
+    assert result["throughput_spread_percent"] >= 0
     assert result["requests_per_run"] > 1
     assert result["max_active_requests"] >= 1
 
