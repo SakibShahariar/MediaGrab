@@ -408,9 +408,7 @@ class DownloadTask:
             ),
         ):
             try:
-                response_context = self._open(request)
-                response_manager = control.track(response_context) if control is not None else response_context
-                with response_manager as response:
+                with self._open(request) as response:
                     if request.get_method() == "HEAD":
                         value = response.headers.get("Content-Length", "")
                         if value.isdigit():
@@ -491,7 +489,9 @@ class DownloadTask:
                     headers["If-Range"] = last_modified
 
                 request = urllib.request.Request(self.url, headers=headers)
-                with self._open(request) as response:
+                response_context = self._open(request)
+                response_manager = control.track(response_context) if control is not None else response_context
+                with response_manager as response:
                     if getattr(response, "status", 200) != 206:
                         raise DownloadSourceError("Server ignored a ranged request")
                     match = re.fullmatch(
