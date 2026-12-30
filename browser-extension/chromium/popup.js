@@ -134,7 +134,7 @@ function sendNative(url, type = "add-candidate", extra = {}) {
     width: extra.width || undefined,
     height: extra.height || undefined,
     expected_size: Number.isSafeInteger(extra.size) && extra.size >= 0
-      && !extra.estimatedSize && !extra.media_kind && !extra.audio_url
+      && !extra.estimatedSize && !extra.audio_url
       && extra.kind !== "HLS playlist" && extra.kind !== "DASH manifest"
       ? extra.size : undefined
   });
