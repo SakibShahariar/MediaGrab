@@ -117,3 +117,14 @@ jobs:
             --size-mib 64 \
             --segment-mib 2 \
             --runs 3
+
+      - name: Benchmark slow ranges at beginning and middle
+        run: |
+          python scripts/benchmark_downloads.py \
+            --sizes-mib 16 \
+            --connections 2 \
+            --latency-ms 0 \
+            --per-connection-mib 0 \
+            --final-range-delay-ms 1500 \
+            --slow-range-offset-mib 0 8 \
+            --runs 3
