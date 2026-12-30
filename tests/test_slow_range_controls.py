@@ -49,10 +49,11 @@ def test_pause_or_cancel_during_slow_range_recovery_keeps_resume_state(
 
         assert interrupted.is_set(), "the test must interrupt an actual recovery cancellation"
         assert task.state == ("paused" if action == "pause" else "cancelled")
-        partial = tmp_path / "payload.bin.part"
-        manifest = tmp_path / "payload.bin.part.json"
-        assert partial.exists() or manifest.exists()
+        manifest = tmp_path / "payload.bin.part.segments.json"
+        # Segmented transfers persist their resumable layout and individual
+        # range files; the assembled .part file is created only after success.
         assert manifest.exists()
+        assert list(tmp_path.glob("payload.bin.part.seg*"))
         assert not (tmp_path / "payload.bin").exists()
 
         resumed = DownloadTask(url, tmp_path, connections=2, timeout=5).run()
