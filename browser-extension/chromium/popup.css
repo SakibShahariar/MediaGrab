@@ -231,17 +231,18 @@ body.sidebar-page .topbar { gap: 0; }
 
 /* MediaGrab visual system refresh — compact popup + persistent media workspace. */
 :root {
-  --mg-accent: color-mix(in srgb, var(--accent) 84%, #356df3);
+  --mg-accent: var(--accent, AccentColor);
+  --mg-accent-ink: var(--accent-text, AccentColorText);
   --mg-accent-soft: color-mix(in srgb, var(--mg-accent) 12%, Canvas);
-  --mg-line: color-mix(in srgb, CanvasText 11%, transparent);
-  --mg-muted: color-mix(in srgb, CanvasText 58%, transparent);
-  --mg-panel: color-mix(in srgb, Canvas 94%, CanvasText 6%);
-  --mg-panel-raised: color-mix(in srgb, Canvas 98%, CanvasText 2%);
+  --mg-line: color-mix(in srgb, var(--browser-popup-text, CanvasText) 18%, transparent);
+  --mg-muted: color-mix(in srgb, var(--browser-popup-text, CanvasText) 82%, var(--browser-popup, Canvas));
+  --mg-panel: color-mix(in srgb, var(--browser-popup, Canvas) 94%, var(--browser-popup-text, CanvasText) 6%);
+  --mg-panel-raised: color-mix(in srgb, var(--browser-popup, Canvas) 98%, var(--browser-popup-text, CanvasText) 2%);
   --mg-radius: 14px;
   color-scheme: light dark;
 }
 * { scrollbar-color: color-mix(in srgb, CanvasText 22%, transparent) transparent; }
-body { background: Canvas; color: CanvasText; }
+body { background: var(--browser-popup, Canvas); color: var(--browser-popup-text, CanvasText); }
 main { gap: 11px; padding: 14px; }
 .topbar {
   position: relative; align-items: center; min-height: 48px; padding: 2px 0 11px;
@@ -250,8 +251,8 @@ main { gap: 11px; padding: 14px; }
 .brand { gap: 10px; }
 .mark {
   flex-basis: 36px; width: 36px; height: 36px; border-radius: 12px;
-  background: linear-gradient(145deg, color-mix(in srgb, var(--mg-accent) 88%, white), var(--mg-accent));
-  color: white; font-size: 17px; box-shadow: 0 5px 14px color-mix(in srgb, var(--mg-accent) 24%, transparent);
+  background: var(--mg-accent);
+  color: var(--mg-accent-ink); font-size: 17px; box-shadow: 0 5px 14px color-mix(in srgb, var(--mg-accent) 24%, transparent);
 }
 .brand h1 { font-size: 15px; font-weight: 760; letter-spacing: -.45px; }
 .topbar-actions { gap: 6px; }
@@ -259,7 +260,7 @@ main { gap: 11px; padding: 14px; }
   min-height: 30px; padding: 6px 9px; border-color: var(--mg-line);
   border-radius: 9px; background: var(--mg-panel); font-size: 10px; font-weight: 680;
 }
-#recheck { border-color: transparent; background: var(--mg-accent); color: white; }
+#recheck { border-color: transparent; background: var(--mg-accent); color: var(--mg-accent-ink); }
 .desktop-status { gap: 6px; font-size: 10px; }
 .status-dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--mg-muted) 12%, transparent); }
 .status-dot.connected { box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 16%, transparent); }
@@ -272,7 +273,7 @@ main { gap: 11px; padding: 14px; }
 .crawl-controls { gap: 7px; }
 #crawl-start {
   min-height: 36px; border-color: transparent; border-radius: 10px;
-  background: var(--mg-accent-soft); color: var(--mg-accent); font-size: 11px; font-weight: 730;
+  background: var(--mg-accent-soft); color: var(--browser-popup-text, CanvasText); font-size: 11px; font-weight: 730;
 }
 #crawl-cancel { min-height: 36px; border-radius: 10px; }
 .crawl-options > summary {
@@ -286,7 +287,7 @@ main { gap: 11px; padding: 14px; }
 #selection-summary { font-size: 11px; font-weight: 600; }
 #bulk-download {
   min-height: 38px; padding-inline: 14px; border-radius: 11px;
-  background: var(--mg-accent); box-shadow: 0 4px 12px color-mix(in srgb, var(--mg-accent) 20%, transparent);
+  background: var(--mg-accent); color: var(--mg-accent-ink); box-shadow: 0 4px 12px color-mix(in srgb, var(--mg-accent) 20%, transparent);
   font-size: 11px; font-weight: 750;
 }
 .filter-options > summary, .selection-tools > summary { min-height: 36px; padding-inline: 11px; font-size: 11px; }
@@ -323,13 +324,13 @@ main { gap: 11px; padding: 14px; }
 .candidate .meta { gap: 5px; margin-top: 6px; }
 .format-chip, .quality-chip {
   padding: 3px 7px; border-radius: 6px; background: var(--mg-accent-soft);
-  color: var(--mg-accent); font-size: 9px; font-weight: 760; letter-spacing: .12px;
+  color: var(--browser-popup-text, CanvasText); font-size: 9px; font-weight: 760; letter-spacing: .12px;
 }
 .quality-chip { background: color-mix(in srgb, CanvasText 7%, Canvas); color: var(--mg-muted); }
 .candidate .url { display: -webkit-box; margin-top: 5px; font-size: 9px; line-height: 1.4; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
 .candidate .actions { gap: 6px; margin-top: 9px; }
 .candidate button { min-height: 29px; padding: 5px 9px; border-radius: 8px; font-size: 10px; }
-.candidate button.download { min-width: 82px; border-color: transparent; border-radius: 8px; background: var(--mg-accent); color: white; }
+.candidate button.download { min-width: 82px; border-color: transparent; border-radius: 8px; background: var(--mg-accent); color: var(--mg-accent-ink); }
 .candidate button.review, .candidate .details-toggle { background: transparent; }
 .candidate-select { width: 15px; height: 15px; accent-color: var(--mg-accent); }
 .candidate.selected { outline: 2px solid color-mix(in srgb, var(--mg-accent) 46%, transparent); outline-offset: -2px; background: var(--mg-accent-soft); }
