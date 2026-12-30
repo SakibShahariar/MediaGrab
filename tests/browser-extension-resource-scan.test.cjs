@@ -61,7 +61,7 @@ for (const browserName of EXTENSIONS) {
     assert.match(source, /let autoRefreshQueued = false;/);
     assert.match(source, /async function scanActiveTab\(options = \{\}\)/);
     assert.match(source, /if \(activeScanInProgress\) \{\s*if \(automatic\) autoRefreshQueued = true;\s*return;/);
-    assert.match(source, /activeScanInProgress = false;\s*if \(autoRefreshQueued\) \{\s*autoRefreshQueued = false;\s*scheduleCandidateRefresh\(\);/);
+    assert.match(source, /activeScanInProgress = false;\s*if \(sharedScanLease\) await releaseSharedScan\(sharedScanLease\);\s*if \(autoRefreshQueued\) \{\s*autoRefreshQueued = false;\s*scheduleCandidateRefresh\(\);/);
     const schedulerStart = source.indexOf("function scheduleCandidateRefresh()");
     const schedulerEnd = source.indexOf("\nif (api.storage && api.storage.onChanged)", schedulerStart);
     const scheduler = source.slice(schedulerStart, schedulerEnd);
@@ -483,12 +483,12 @@ for (const browserName of EXTENSIONS) {
   });
 
   test(browserName + ": hides HLS child playlists across rotating signed URLs", () => {
-    const start = source.indexOf("function candidateDedupKey(");
-    const end = source.indexOf("\nasync function fetchMediaResource(", start);
-    assert.notEqual(start, -1);
+    const identity = functionSource(source, "candidateDedupKey", "candidateVariantFacts");
+    const mark = functionSource(source, "markExpandedHlsVariantUrlsAsGrouped", "hideHlsChildUrl");
+    const hide = functionSource(source, "hideHlsChildUrl", "expandHlsVariantTree");
     const context = {URL, Set};
-    vm.runInNewContext(source.slice(start, end) +
-      "\nthis.markExpandedHlsVariantUrlsAsGrouped = markExpandedHlsVariantUrlsAsGrouped; this.hideHlsChildUrl = hideHlsChildUrl;", context);
+    vm.runInNewContext(identity + "\n" + mark + "\n" + hide +
+      "\nthis.candidateDedupKey = candidateDedupKey; this.markExpandedHlsVariantUrlsAsGrouped = markExpandedHlsVariantUrlsAsGrouped; this.hideHlsChildUrl = hideHlsChildUrl;", context);
     const hidden = new Set();
     context.hideHlsChildUrl("https://cdn.example.com/nested-master.m3u8?token=old", hidden);
     context.markExpandedHlsVariantUrlsAsGrouped([
@@ -751,7 +751,8 @@ for (const browserName of EXTENSIONS) {
     assert.ok(source.includes("!candidateHeight(item)"),
       "cached resolution is merged before unresolved-video probing");
     assert.match(source, /const retained = retainCandidateMetadata\(candidateMetadataCache, tab\.id, item\)/);
-    assert.match(source, /addCandidate\(retained\.url, retained, tab\.id, tab\.url\)/);
+    assert.match(source, /const snapshotCandidates = sorted\.slice\(0, MAX_CANDIDATES\)\.map\(\(\[, item\]\) => \{/);
+    assert.match(source, /for \(const item of snapshotCandidates\) addCandidate\(item\.url, item, tab\.id, tab\.url\)/);
   });
 
   test(browserName + ": carries video element dimensions into discovered resource candidates", () => {
