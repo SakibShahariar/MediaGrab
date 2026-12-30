@@ -110,7 +110,7 @@ def test_popup_has_compact_layout_and_automatic_detection() -> None:
     assert "hiddenHlsChildren.has(candidateDedupKey(item.url))" in source
     assert "for (const childUrl of state.hiddenChildren) hiddenHlsChildren.add(childUrl)" in source
     assert "row.variants.length > 0" in source
-    assert 'className = "hls-quality-select"' in source
+    assert 'className = "hls-quality-select"' not in source
     assert 'kind: item.kind' in source
     assert "scanButton" not in source
     assert "editButton" not in source
@@ -319,7 +319,7 @@ def test_popup_recheck_button_and_video_first_quality_sorting() -> None:
         js = (directory / "popup.js").read_text(encoding="utf-8")
         css = (directory / "popup.css").read_text(encoding="utf-8")
         assert 'id="recheck"' in html
-        assert 'recheckButton?.addEventListener("click", () => scanActiveTab())' in js
+        assert 'recheckButton?.addEventListener("click", () => scanActiveTab({force: true}))' in js
         assert 'recheckButton.textContent = "Checking…"' in js
         assert 'item.kind.includes("Video") || item.kind === "Preview clip" ? 0' in js
         assert '(Number(b[1].height) || 0) - (Number(a[1].height) || 0)' in js
