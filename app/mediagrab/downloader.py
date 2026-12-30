@@ -634,9 +634,13 @@ class DownloadTask:
             # Keep one spare chunk per worker for load balancing, but avoid
             # multiplying request/connection setup overhead on high-latency
             # servers. The 4 MiB ceiling still bounds individual range files.
+            # More, smaller independently resumable chunks reduce the
+            # amount of work trapped behind a single slow range at the tail.
+            # Four chunks per configured worker provide queue depth for
+            # adaptive ramp-up and load balancing without duplicating requests.
             chunk_size = max(
                 16 * 1024,
-                min(4 * 1024 * 1024, math.ceil(total / (self.connections * 2))),
+                min(2 * 1024 * 1024, math.ceil(total / (self.connections * 4))),
             )
             ranges = [
                 (start, min(start + chunk_size, total) - 1)
