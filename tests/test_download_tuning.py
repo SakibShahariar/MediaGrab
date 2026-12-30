@@ -56,29 +56,31 @@ def test_tuner_can_clear_learned_samples() -> None:
 
 
 
-def test_adaptive_controller_ramps_up_only_after_measured_gain() -> None:
+def test_adaptive_controller_probes_and_keeps_only_measured_gains() -> None:
     controller = AdaptiveConcurrencyController(8, initial_connections=2)
 
-    assert controller.active_connections == 2
-    assert controller.observe(1_000_000, 512 * 1024) == 2
-    assert controller.observe(1_020_000, 512 * 1024) == 2
-    assert controller.observe(1_200_000, 512 * 1024) == 3
-    assert controller.observe(1_400_000, 512 * 1024) == 4
+    # Establish a two-worker baseline, then actively probe with a third.
+    assert controller.observe(1_000_000, 512 * 1024) == 3
+    # A sustained gain validates three workers and starts a four-worker probe.
+    assert controller.observe(1_200_000, 512 * 1024) == 4
+    assert controller.best_connections == 3
+    # A failed probe returns to the last proven count and stops ramping.
+    assert controller.observe(1_210_000, 512 * 1024) == 3
+    assert controller.best_connections == 3
 
 
 def test_adaptive_controller_never_exceeds_user_limit() -> None:
     controller = AdaptiveConcurrencyController(3, initial_connections=2)
-    controller.observe(1_000_000, 512 * 1024)
+    assert controller.observe(1_000_000, 512 * 1024) == 3
     assert controller.observe(1_200_000, 512 * 1024) == 3
-    controller.observe(1_500_000, 512 * 1024)
     assert controller.active_connections == 3
 
 
 def test_adaptive_controller_backs_off_on_overload_or_regression() -> None:
     controller = AdaptiveConcurrencyController(8, initial_connections=4)
-    controller.observe(1_000_000, 512 * 1024)
-    assert controller.observe(700_000, 512 * 1024) == 3
-    assert controller.observe(700_000, 512 * 1024, overloaded=True) == 2
+    assert controller.observe(1_000_000, 512 * 1024) == 5
+    assert controller.observe(700_000, 512 * 1024) == 4
+    assert controller.observe(700_000, 512 * 1024, overloaded=True) == 3
 
 
 def test_adaptive_controller_ignores_small_or_invalid_samples() -> None:
