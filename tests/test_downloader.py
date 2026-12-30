@@ -2309,3 +2309,69 @@ def test_slow_final_range_benchmark_verifies_and_reports_straggler_delay() -> No
     assert result["final_range_delay_ms"] == 100
     assert result["size_bytes"] == 256 * 1024
     assert result["requests_per_run"] >= 2
+
+
+
+@pytest.mark.parametrize("status", [429, 503])
+def test_repeated_origin_overload_retries_and_cools_down_followup_transfers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, status: int
+) -> None:
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    import mediagrab.downloader as downloader_module
+    from mediagrab.downloader import _TransferRate
+
+    payload = b"overload-recovery-" * 4096
+    state = {"overloads": 0, "successful_ranges": 0}
+
+    class OverloadHandler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            if state["overloads"] < 2:
+                state["overloads"] += 1
+                self.send_response(status)
+                self.send_header("Retry-After", "0")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            range_header = self.headers.get("Range", "")
+            start_text, end_text = range_header.removeprefix("bytes=").split("-", 1)
+            start, end = int(start_text), int(end_text)
+            body = payload[start:end + 1]
+            state["successful_ranges"] += 1
+            self.send_response(206)
+            self.send_header("Content-Range", f"bytes {start}-{end}/{len(payload)}")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("ETag", '"overload-test-v1"')
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, _format: str, *_args: object) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), OverloadHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    host = f"127.0.0.1:{server.server_port}"
+    downloader_module._HOST_CONNECTION_TUNER.clear()
+    try:
+        task = DownloadTask(
+            f"http://{host}/payload.bin", tmp_path, connections=4, timeout=3
+        )
+        errors: list[BaseException] = []
+        progress = {"bytes": 0}
+        progress_lock = threading.Lock()
+        task._download_range(
+            0, len(payload) - 1, tmp_path / "range.part", 0,
+            progress, progress_lock, errors, None, len(payload),
+            {"at": 0.0}, _TransferRate(time.monotonic()), '"overload-test-v1"', None,
+        )
+        assert errors == []
+        assert (tmp_path / "range.part").read_bytes() == payload
+        assert state["overloads"] == 2
+        assert state["successful_ranges"] == 1
+        assert downloader_module._HOST_CONNECTION_TUNER.select(host, 4) == 1
+    finally:
+        downloader_module._HOST_CONNECTION_TUNER.clear()
+        server.shutdown()
+        thread.join(timeout=2)
+        server.server_close()

@@ -111,3 +111,9 @@ jobs:
             --per-connection-mib 0 8 \
             --final-range-delay-ms 0 1500 \
             --runs 3
+      - name: Benchmark segment assembly versus positioned writes
+        run: |
+          python scripts/benchmark_write_pipeline.py \
+            --size-mib 64 \
+            --segment-mib 2 \
+            --runs 3
