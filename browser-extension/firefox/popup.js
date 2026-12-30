@@ -829,21 +829,52 @@ function candidateDedupKey(url) {
   return parsed.href;
 }
 
+function candidateVariantFacts(item) {
+  const representationId = String(item && item.representationId || "").trim();
+  const width = Number(item && item.width) || 0;
+  const height = Number(item && item.height) || 0;
+  const bandwidth = Number(item && item.bandwidth) || 0;
+  return {
+    representationId,
+    width: Number.isFinite(width) && width > 0 ? Math.round(width) : 0,
+    height: Number.isFinite(height) && height > 0 ? Math.round(height) : 0,
+    bandwidth: Number.isFinite(bandwidth) && bandwidth > 0 ? Math.round(bandwidth) : 0
+  };
+}
+
 function candidateIdentityKey(item) {
-  // Like Clint Gecko's Grabber store, one normalized URL is one resource.
-  // Resolution, bandwidth and labels enrich it; they do not create rows.
-  return candidateDedupKey(item.url);
+  const resourceKey = candidateDedupKey(item.url);
+  const facts = candidateVariantFacts(item);
+  if (!facts.representationId && !facts.width && !facts.height && !facts.bandwidth) return resourceKey;
+  // Metadata-derived representation facts distinguish streams that reuse one
+  // URL. Missing facts are deliberately not part of the identity so a later
+  // enrichment can still be matched to its earlier unresolved observation.
+  return resourceKey + "|representation:" +
+    [facts.representationId, facts.width, facts.height, facts.bandwidth].join(":");
 }
 
 function candidateVariantsCompatible(left, right) {
-  return Boolean(left && right);
+  if (!left || !right) return false;
+  const a = candidateVariantFacts(left);
+  const b = candidateVariantFacts(right);
+  if (a.representationId && b.representationId && a.representationId !== b.representationId) return false;
+  if (a.width && b.width && a.width !== b.width) return false;
+  if (a.height && b.height && a.height !== b.height) return false;
+  if (a.bandwidth && b.bandwidth && a.bandwidth !== b.bandwidth) return false;
+  return true;
 }
 
 function candidateKindsCompatible(left, right) {
-  // upsertCandidate/retainCandidateMetadata have already matched canonical URLs.
-  // A resource must not split into multiple rows merely because two detectors
-  // classified the same URL differently.
-  return Boolean(left && right);
+  const category = (kind) => {
+    const value = String(kind || "");
+    if (/subtitle/i.test(value)) return "subtitle";
+    if (/audio/i.test(value)) return "audio";
+    if (/video|preview clip|hls playlist|dash manifest/i.test(value)) return "video";
+    return "generic";
+  };
+  const a = category(left);
+  const b = category(right);
+  return a === "generic" || b === "generic" || a === b;
 }
 
 function candidateKindScore(kind) {
@@ -1736,12 +1767,9 @@ if (api.storage && api.storage.onChanged) {
 }
 
 function candidateCanMerge(existing, incoming) {
-  // The caller has already matched the canonical URL. That URL is the
-  // resource identity; conflicting metadata is not a second downloadable
-  // resource. Quality variants remain distinct because meaningful URL
-  // parameters (for example quality, itag, and representation) are retained
-  // by candidateDedupKey().
-  return Boolean(existing && incoming);
+  return Boolean(existing && incoming &&
+    candidateKindsCompatible(existing.kind, incoming.kind) &&
+    candidateVariantsCompatible(existing, incoming));
 }
 
 function candidateStorageChangeRequiresScan(change, tabId) {
@@ -1759,22 +1787,22 @@ function candidateStorageChangeRequiresScan(change, tabId) {
 function upsertCandidate(map, item) {
   const resourceKey = candidateDedupKey(item.url);
   const exactKey = candidateIdentityKey(item);
-  if (map.has(exactKey)) {
+  if (map.has(exactKey) && candidateCanMerge(map.get(exactKey), item)) {
     map.set(exactKey, mergeCandidateMetadata(map.get(exactKey), item));
     return exactKey;
   }
   const compatible = [...map.entries()].filter(([, existing]) =>
-    candidateDedupKey(existing.url) === resourceKey &&
-    candidateKindsCompatible(existing.kind, item.kind) &&
-    candidateVariantsCompatible(existing, item) &&
-    candidateCanMerge(existing, item));
-  // An observation without representation details must not be merged into
-  // an arbitrary one of several known quality variants.
+    candidateDedupKey(existing.url) === resourceKey && candidateCanMerge(existing, item));
   if (compatible.length === 1) {
     const [key, existing] = compatible[0];
     map.set(key, mergeCandidateMetadata(existing, item));
     return key;
   }
+  const facts = candidateVariantFacts(item);
+  const hasVariantFacts = Boolean(facts.representationId || facts.width || facts.height || facts.bandwidth);
+  // A metadata-poor observation matching several known variants is ambiguous.
+  // Do not manufacture a third generic row or copy one variant's resolution.
+  if (!hasVariantFacts && compatible.length > 1) return null;
   map.set(exactKey, {...item});
   return exactKey;
 }
@@ -1783,17 +1811,18 @@ function retainCandidateMetadata(cache, tabId, item) {
   const tabPrefix = String(tabId) + "|";
   const resourceKey = candidateDedupKey(item.url);
   const exactKey = tabPrefix + candidateIdentityKey(item);
-  let match = cache.has(exactKey) ? [exactKey, cache.get(exactKey)] : null;
+  let match = cache.has(exactKey) && candidateCanMerge(cache.get(exactKey), item)
+    ? [exactKey, cache.get(exactKey)] : null;
   if (!match) {
     const compatible = [...cache.entries()].filter(([key, cached]) =>
       key.startsWith(tabPrefix) &&
       candidateDedupKey(cached.url) === resourceKey &&
-      candidateKindsCompatible(cached.kind, item.kind) &&
-      candidateVariantsCompatible(cached, item) &&
       candidateCanMerge(cached, item));
-    // Missing variant metadata is ambiguous when multiple representations
-    // share a resource URL. Never borrow dimensions from an arbitrary variant.
     if (compatible.length === 1) match = compatible[0];
+    else if (compatible.length > 1) {
+      const facts = candidateVariantFacts(item);
+      if (!facts.representationId && !facts.width && !facts.height && !facts.bandwidth) return null;
+    }
   }
   const key = match ? match[0] : exactKey;
   const previous = match && match[1];
@@ -2044,7 +2073,7 @@ async function scanActiveTab(options = {}) {
     // A known resolution is authoritative unless a richer value is discovered.
     for (const item of expanded.values()) {
       const retained = retainCandidateMetadata(candidateMetadataCache, tab.id, item);
-      Object.assign(item, retained);
+      if (retained) Object.assign(item, retained);
     }
     const sorted = [...expanded.entries()].sort((a, b) => {
       const rank = (item) => item.kind.includes("Video") || item.kind === "Preview clip" ? 0
@@ -2078,7 +2107,7 @@ async function scanActiveTab(options = {}) {
     if (scanSequence !== activeScanSequence) return;
     for (const [, item] of sorted.slice(0, MAX_CANDIDATES)) {
       const retained = retainCandidateMetadata(candidateMetadataCache, tab.id, item);
-      addCandidate(retained.url, retained, tab.id, tab.url);
+      if (retained) addCandidate(retained.url, retained, tab.id, tab.url);
     }
     await persistCandidateMetadataCache();
     if (scanSequence !== activeScanSequence) return;
