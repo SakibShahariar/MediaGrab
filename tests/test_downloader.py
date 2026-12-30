@@ -1163,20 +1163,29 @@ def test_range_scheduler_uses_lowest_offset_as_stable_tiebreaker(
     assert [path for _, _, path in _prioritize_range_jobs(jobs)] == [earlier, later]
 
 
-def test_segmented_download_rejects_changed_representation(tmp_path: Path) -> None:
+def test_segmented_download_falls_back_when_representation_changes(tmp_path: Path) -> None:
+    changed_payload = bytes((value + 1) % 256 for value in PAYLOAD)
+
     class ChangingRepresentationHandler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:  # noqa: N802
             header = self.headers.get("Range", "")
-            self.send_response(206)
             if header == "bytes=0-0":
                 body = PAYLOAD[:1]
+                self.send_response(206)
                 self.send_header("ETag", '"version-one"')
                 self.send_header("Content-Range", f"bytes 0-0/{len(PAYLOAD)}")
-            else:
+            elif header.startswith("bytes="):
                 first, last = map(int, header.removeprefix("bytes=").split("-", 1))
-                body = PAYLOAD[first:last + 1]
+                body = changed_payload[first:last + 1]
+                self.send_response(206)
                 self.send_header("ETag", '"version-two"')
-                self.send_header("Content-Range", f"bytes {first}-{last}/{len(PAYLOAD)}")
+                self.send_header("Content-Range", f"bytes {first}-{last}/{len(changed_payload)}")
+            else:
+                # A validator change must discard segmented chunks and restart
+                # from one complete response, never assemble mixed versions.
+                body = changed_payload
+                self.send_response(200)
+                self.send_header("ETag", '"version-two"')
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -1193,10 +1202,10 @@ def test_segmented_download_rejects_changed_representation(tmp_path: Path) -> No
             tmp_path,
             connections=2,
         )
-        with pytest.raises(DownloadError, match="ETag changed"):
-            task.run()
-        assert task.state == "failed"
-        assert (tmp_path / "payload.bin.part.segments.json").exists()
+        result = task.run()
+        assert result.read_bytes() == changed_payload
+        assert not (tmp_path / "payload.bin.part.segments.json").exists()
+        assert not list(tmp_path.glob("*.seg*"))
     finally:
         httpd.shutdown()
         thread.join(timeout=2)
@@ -1332,7 +1341,7 @@ def test_segmented_download_retries_from_last_written_byte_after_truncated_respo
         result = task.run()
 
         assert result.read_bytes() == payload
-        assert "bytes=8192-269999" in requested_ranges
+        assert "bytes=8192-134999" in requested_ranges
     finally:
         httpd.shutdown()
         thread.join(timeout=2)
