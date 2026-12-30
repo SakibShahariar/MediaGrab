@@ -993,6 +993,14 @@ class DownloadTask:
                             # This path is not referenced by the current manifest;
                             # never trust an orphan left by an interrupted older run.
                             second_path.unlink(missing_ok=True)
+                            if hasattr(os, "O_DIRECTORY"):
+                                directory_fd = os.open(
+                                    plan.parent, os.O_RDONLY | os.O_DIRECTORY
+                                )
+                                try:
+                                    os.fsync(directory_fd)
+                                finally:
+                                    os.close(directory_fd)
                             updated_ranges = list(ranges)
                             updated_ranges[-1] = (original_start, split_end)
                             updated_ranges.append((second_start, original_end))
