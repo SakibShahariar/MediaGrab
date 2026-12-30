@@ -87,6 +87,10 @@ window.mg-accent-graphite togglebutton:checked { background-color: #5a6068; colo
 window.mg-compact row { min-height: 34px; padding-top: 2px; padding-bottom: 2px; }
 window .mg-detected-media-row { min-height: 72px; }
 window .mg-detected-media-row image { -gtk-icon-size: 32px; }
+window .mg-review-hero { padding: 4px 2px 8px; }
+window .mg-review-icon { min-width: 52px; min-height: 52px; padding: 10px; border-radius: 14px; background: alpha(currentColor, 0.07); }
+window .mg-review-destination { padding: 12px; border-radius: 12px; }
+window .mg-review-destination label.monospace { font-size: 0.9em; }
 window.mg-reduced-motion * { transition: 0s; }
 """
 
@@ -531,9 +535,21 @@ class DownloadRow(Adw.ActionRow):
         self.window.retry_download(self)
 
     def _on_candidate_action(self, _button: Gtk.Button) -> None:
-        # Manifest expansion already created a concrete stream task for this row.
-        # A click downloads this exact option; it never re-opens inspection.
-        self.window.retry_download(self)
+        # Every detected candidate uses the same explicit review step as a
+        # manually added URL. Keep the already-resolved stream/format choice.
+        self.window._show_download_review(
+            self.url,
+            filename=self.filename,
+            expected_checksum=self.expected_checksum,
+            start_at=self.start_at,
+            mirrors=self.mirrors,
+            destination=self.destination_override,
+            repeat=self.repeat,
+            speed_limit_kbps=self.speed_limit_kbps,
+            audio_url=self.audio_url,
+            output_format=self.output_format,
+            expected_size=self.expected_size,
+        )
 
     def _on_dismiss_candidate(self, _button: Gtk.Button) -> None:
         self.window.dismiss_candidate(self)
@@ -3051,8 +3067,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         speed_limit_kbps: int | None = None,
         audio_url: str | None = None,
         output_format: str | None = None,
+        expected_size: int | None = None,
     ) -> bool:
-        """Show a final, compact review before a direct or paired-stream download enters the queue."""
+        """Show a polished review before a direct or detected media download enters the queue."""
         routing = _routing_rule(url)
         chosen_destination = destination or (
             str(routing["destination"]) if routing and routing.get("destination")
@@ -3072,8 +3089,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             if suffix:
                 output_name += suffix
         group = Adw.PreferencesGroup(
-            title="Review download",
-            description="Edit the output name and destination before adding this download.",
+            title="Download details",
+            description="Check the selected media and choose where to save it.",
         )
         filename_row = Adw.EntryRow(title="File name")
         set_accessible_label(filename_row, "Download file name")
@@ -3096,7 +3113,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             ("File type", output_format.upper() if output_format else file_type_label(url)),
             ("Source", redact_url(url)),
             *((("Audio source", redact_url(audio_url)),) if audio_url else ()),
-            ("File size", "Not checked yet · size is probed after queueing"),
+            ("File size", format_size(expected_size) if expected_size is not None else "Checked when the download starts"),
         ):
             group.add(Adw.ActionRow(title=label, subtitle=value))
 
@@ -3116,13 +3133,55 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         filename_row.connect("changed", update_path_preview)
         destination_row.connect("changed", update_path_preview)
 
-        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        content.set_margin_top(12)
-        content.set_margin_bottom(12)
-        content.set_margin_start(12)
-        content.set_margin_end(12)
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        content.set_margin_top(18)
+        content.set_margin_bottom(18)
+        content.set_margin_start(18)
+        content.set_margin_end(18)
+
+        # A compact visual summary gives the dialog a clear hierarchy before
+        # the editable fields, without hiding important details in a wizard.
+        hero = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        hero.add_css_class("mg-review-hero")
+        hero.set_margin_bottom(2)
+        hero_icon_name = (
+            "audio-x-generic-symbolic" if output_format in {"m4a", "mp3", "aac"}
+            else "video-x-generic-symbolic" if output_format in {"mp4", "mkv", "webm"}
+            else "folder-download-symbolic"
+        )
+        hero_icon = Gtk.Image.new_from_icon_name(hero_icon_name)
+        hero_icon.set_pixel_size(32)
+        hero_icon.add_css_class("mg-review-icon")
+        hero.append(hero_icon)
+        hero_text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+        hero_text.set_hexpand(True)
+        hero_title = Gtk.Label(label="Ready to download")
+        hero_title.set_xalign(0)
+        hero_title.add_css_class("title-3")
+        hero_subtitle = Gtk.Label(label=output_name)
+        hero_subtitle.set_xalign(0)
+        hero_subtitle.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+        hero_subtitle.add_css_class("dim-label")
+        hero_text.append(hero_title)
+        hero_text.append(hero_subtitle)
+        hero.append(hero_text)
+        content.append(hero)
         content.append(group)
-        content.append(path_preview)
+
+        destination_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        destination_card.add_css_class("card")
+        destination_card.add_css_class("mg-review-destination")
+        destination_card.set_margin_top(2)
+        destination_label = Gtk.Label(label="FINAL FILE LOCATION")
+        destination_label.set_xalign(0)
+        destination_label.add_css_class("caption")
+        destination_label.add_css_class("dim-label")
+        path_preview.set_margin_start(0)
+        path_preview.set_margin_end(0)
+        path_preview.add_css_class("monospace")
+        destination_card.append(destination_label)
+        destination_card.append(path_preview)
+        content.append(destination_card)
         update_path_preview()
 
         def confirm(response: str, _dialog: Adw.Dialog) -> bool:
