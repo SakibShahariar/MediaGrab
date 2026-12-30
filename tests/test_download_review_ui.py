@@ -34,6 +34,7 @@ def test_direct_download_uses_a_separate_confirmation_step() -> None:
     source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
     assert "def _show_download_review(" in source
     assert '"Confirm download"' in source
-    assert '("Full path", str(output_path))' in source
+    assert "path_preview.set_text(str(selected_folder / selected_name))" in source
+    assert "path_preview.set_selectable(True)" in source
     assert '("File size", "Not checked yet · size is probed after queueing")' in source
     assert "return self.add_download_url(" in source
