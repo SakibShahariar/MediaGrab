@@ -245,9 +245,17 @@ def benchmark_case(
         "final_range_delay_ms": final_range_delay_ms,
         "slow_range_recovery": recover_slow_ranges,
         "repeats": repeats,
+        "run_seconds": [round(duration, 6) for duration in durations],
+        "run_mib_per_second": [
+            round(size_bytes / duration / (1024 * 1024), 3)
+            for duration in durations
+        ],
         "median_seconds": round(median_seconds, 6),
         "min_seconds": round(min(durations), 6),
         "max_seconds": round(max(durations), 6),
+        "throughput_spread_percent": round(
+            (max(durations) - min(durations)) / median_seconds * 100, 1
+        ),
         "median_mib_per_second": round(size_bytes / median_seconds / (1024 * 1024), 3),
         "requests_per_run": round(metrics["requests"] / repeats, 2),
         "max_active_requests": metrics["max_active_requests"],
@@ -326,7 +334,7 @@ def main() -> int:
     print("\nResults (median throughput):")
     print(
         f"{'MiB':>7} {'Latency':>9} {'Cap':>7} {'Strag.':>8} {'Conn.':>6} "
-        f"{'MiB/s':>10} {'Req/run':>9} {'Max active':>11}"
+        f"{'MiB/s':>10} {'Spread':>8} {'Req/run':>9} {'Max active':>11}"
     )
     for result in results:
         print(
@@ -334,6 +342,7 @@ def main() -> int:
             f"{result['latency_ms']:8.1f}ms {result['per_connection_mib']:6.1f} "
             f"{result['final_range_delay_ms']:7.0f}ms {result['connections']:6d} "
             f"{result['median_mib_per_second']:10.2f} "
+            f"{result['throughput_spread_percent']:7.1f}% "
             f"{result['requests_per_run']:9.1f} {result['max_active_requests']:11d}"
         )
 
