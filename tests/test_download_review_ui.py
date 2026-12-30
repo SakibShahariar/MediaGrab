@@ -113,3 +113,25 @@ def test_download_review_checks_available_destination_storage() -> None:
     assert "shutil.disk_usage(selected_folder).free" in review
     assert "if expected_size > free_bytes:" in review
     assert "Not enough free space:" in review
+
+
+
+def test_active_download_rows_expose_primary_pause_resume_and_progress() -> None:
+    source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    row = source.split("class DownloadRow", 1)[1].split("class DetectedMediaRow", 1)[0]
+    assert "self.add_suffix(self.pause_button)" in row
+    assert "self.pause_button.set_visible(paused and isinstance(self.task, DownloadTask))" in row
+    assert 'self.set_pause_presentation(False)' in row
+    assert 'self.set_pause_presentation(paused)' in row
+    assert 'self.progress.set_text(f"{fraction:.0%}")' in row
+    assert "self.progress.set_size_request(144, -1)" in row
+
+
+def test_unknown_size_downloads_show_received_bytes_not_empty_metrics() -> None:
+    source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    summary = source.split("def _update_summary(", 1)[1].split("def _refresh_footer_visibility(", 1)[0]
+    assert 'self.activity_stat_captions["remaining"].set_text(_("Received"))' in summary
+    assert 'self.activity_stat_values["remaining"].set_text(format_size(received))' in summary
+    assert 'self.activity_stat_values["eta"].set_text(_("Unknown size"))' in summary
+    assert 'self.summary_label.set_text(format_bytes(speed) if active else "")' in summary
+    assert 'format_bytes(speed) + "/s"' not in summary
