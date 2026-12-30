@@ -73,30 +73,23 @@ from mediagrab.i18n import _, setup_translations
 
 
 _APPEARANCE_CSS = """
-window.mg-accent-blue button.suggested-action { background-color: #3584e4; color: #ffffff; }
-window.mg-accent-cyan button.suggested-action { background-color: #0a9a9a; color: #ffffff; }
-window.mg-accent-emerald button.suggested-action { background-color: #168a5b; color: #ffffff; }
-window.mg-accent-amber button.suggested-action { background-color: #b5761a; color: #ffffff; }
-window.mg-accent-rose button.suggested-action { background-color: #b04a72; color: #ffffff; }
-window.mg-accent-graphite button.suggested-action { background-color: #5a6068; color: #ffffff; }
-window.mg-accent-blue togglebutton:checked { background-color: #3584e4; color: #ffffff; }
-window.mg-accent-cyan togglebutton:checked { background-color: #0a9a9a; color: #ffffff; }
-window.mg-accent-emerald togglebutton:checked { background-color: #168a5b; color: #ffffff; }
-window.mg-accent-amber togglebutton:checked { background-color: #b5761a; color: #ffffff; }
-window.mg-accent-rose togglebutton:checked { background-color: #b04a72; color: #ffffff; }
-window.mg-accent-graphite togglebutton:checked { background-color: #5a6068; color: #ffffff; }
+/* Use GTK/libadwaita theme tokens for every accent and surface. */
 window.mg-compact row { min-height: 34px; padding-top: 2px; padding-bottom: 2px; }
-window .mg-detected-media-row { min-height: 72px; }
-window .mg-detected-media-row image { -gtk-icon-size: 32px; }
+window .mg-detected-media-row { min-height: 88px; }
+window .mg-detected-media-row image { -gtk-icon-size: 48px; }
 window .mg-review-hero { padding: 4px 2px 8px; }
 window .mg-review-icon { min-width: 52px; min-height: 52px; padding: 10px; border-radius: 14px; background: alpha(currentColor, 0.07); }
 window .mg-review-destination { padding: 12px; border-radius: 12px; }
 window .mg-review-destination label.monospace { font-size: 0.9em; }
-window .mg-activity-card { padding: 16px; }
+window .mg-activity-card { padding: 20px; }
 window .mg-activity-card .title-1 { font-weight: 700; }
-window .mg-compact-row { min-height: 72px; }
-window .boxed-list row { min-height: 84px; }
-window .boxed-list progressbar { min-width: 144px; }
+window .mg-compact-row { min-height: 80px; }
+window .boxed-list row { min-height: 112px; padding: 8px 10px; }
+window .boxed-list row .title { font-weight: 650; }
+window .boxed-list row .subtitle { padding-top: 3px; }
+window .boxed-list progressbar { min-width: 168px; min-height: 8px; }
+window .mg-download-thumb { min-width: 64px; min-height: 64px; }
+window .mg-download-speed { padding: 5px 9px; border-radius: 999px; background: alpha(currentColor, 0.08); font-weight: 600; }
 window.mg-reduced-motion * { transition: 0s; }
 """
 
@@ -303,7 +296,9 @@ class DownloadRow(Adw.ActionRow):
         self.set_activatable(True)
         self.connect("activated", lambda *_row: self.window.show_download_details(self))
         self.leading_icon = Gtk.Image.new_from_icon_name("folder-download-symbolic")
-        self.leading_icon.set_pixel_size(32)
+        self.leading_icon.set_pixel_size(56)
+        self.leading_icon.set_size_request(64, 64)
+        self.leading_icon.add_css_class("mg-download-thumb")
         self.add_prefix(self.leading_icon)
 
         self.type_chip = Gtk.Label(label=f"[{file_type_chip(url)}]")
@@ -315,12 +310,15 @@ class DownloadRow(Adw.ActionRow):
         self.status_label = Gtk.Label(label="Queued")
         self.status_label.set_width_chars(12)
         self.status_label.set_xalign(1)
+        self.status_label.add_css_class("mg-download-speed")
+        self.status_label.set_valign(Gtk.Align.CENTER)
         self.add_suffix(self.status_label)
 
         self.progress = Gtk.ProgressBar()
         set_accessible_label(self.progress, "Download progress")
         self.progress.set_valign(Gtk.Align.CENTER)
-        self.progress.set_size_request(144, -1)
+        self.progress.set_size_request(168, -1)
+        self.progress.add_css_class("mg-download-progress")
         self.add_suffix(self.progress)
 
         self.more_button = Gtk.Button.new_from_icon_name("view-more-symbolic")
