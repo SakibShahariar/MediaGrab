@@ -709,6 +709,7 @@ class DownloadTask:
         worker_condition = threading.Condition()
         stop_assigning = threading.Event()
         allowed_workers = {"count": initial_workers}
+        peak_workers = {"count": initial_workers}
 
         def worker(worker_index: int) -> None:
             while True:
@@ -775,6 +776,7 @@ class DownloadTask:
                 with worker_condition:
                     if new_limit != allowed_workers["count"]:
                         allowed_workers["count"] = new_limit
+                        peak_workers["count"] = max(peak_workers["count"], new_limit)
                         worker_condition.notify_all()
             previous_bytes = current_bytes
             previous_sample_at = now
@@ -812,7 +814,7 @@ class DownloadTask:
         downloaded_bytes = max(0, progress["bytes"] - resumed)
         elapsed = time.monotonic() - measurement_started
         if max_workers == selected_connections and downloaded_bytes >= 256 * 1024 and elapsed >= 0.05:
-            _HOST_CONNECTION_TUNER.observe(host, active_workers, downloaded_bytes / elapsed)
+            _HOST_CONNECTION_TUNER.observe(host, peak_workers["count"], downloaded_bytes / elapsed)
 
         with partial.open("wb") as output:
             for path in segments:
