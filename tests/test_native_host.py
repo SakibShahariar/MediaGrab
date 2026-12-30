@@ -22,7 +22,7 @@ from mediagrab.native_host import (
 )
 
 
-@pytest.mark.parametrize("message_type", ["add-url", "add-candidate"])
+@pytest.mark.parametrize("message_type", ["add-url", "add-candidate", "review-url"])
 def test_validates_supported_url_messages(message_type: str) -> None:
     assert validate_message({"version": 1, "type": message_type, "url": "https://example.test/video.mp4?sig=x"}) == "https://example.test/video.mp4?sig=x"
 
@@ -83,7 +83,7 @@ def test_rejects_truncated_body_and_invalid_json() -> None:
 
 @pytest.mark.parametrize(
     ("message_type", "argument"),
-    [("add-url", "--add-url"), ("add-candidate", "--add-candidate")],
+    [("add-url", "--add-url"), ("add-candidate", "--add-candidate"), ("review-url", "--review-url")],
 )
 def test_handoff_uses_argument_vector_and_does_not_leak_url(
     monkeypatch, message_type: str, argument: str
@@ -109,7 +109,7 @@ def test_handoff_uses_argument_vector_and_does_not_leak_url(
 
 @pytest.mark.parametrize(
     ("message_type", "expected_argument"),
-    [("add-url", "--add-url"), ("add-candidate", "--add-candidate")],
+    [("add-url", "--add-url"), ("add-candidate", "--add-candidate"), ("review-url", "--review-url")],
 )
 def test_native_host_process_frames_and_hands_off_to_desktop(
     tmp_path: Path, message_type: str, expected_argument: str
@@ -263,11 +263,11 @@ def test_candidate_manifest_kind_selects_typed_cli_action(tmp_path: Path) -> Non
     fake.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > {log}\n')
     fake.chmod(0o700)
     response = handle_message(
-        {"version": 1, "type": "add-candidate", "url": "https://cdn.example.test/stream?id=1", "media_kind": "hls"},
+        {"version": 1, "type": "review-url", "url": "https://cdn.example.test/stream?id=1", "media_kind": "hls"},
         executable=str(fake),
     )
     assert response["ok"] is True
-    assert log.read_text().splitlines() == ["--add-candidate-hls", "https://cdn.example.test/stream?id=1"]
+    assert log.read_text().splitlines() == ["--review-url-hls", "https://cdn.example.test/stream?id=1"]
     with pytest.raises(ProtocolError, match="media_kind"):
         handle_message({"version": 1, "type": "add-candidate", "url": "https://cdn.example.test/x", "media_kind": "video"}, executable=str(fake))
 
