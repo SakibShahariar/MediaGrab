@@ -622,6 +622,7 @@ const hideAddedCheckbox = document.getElementById("hide-added");
 let candidateFoundSequence = 0;
 let activeScanSequence = 0;
 let activeScanInProgress = false;
+let pendingSidebarTabSwitch = false;
 let autoRefreshQueued = false;
 
 const SHARED_SCAN_SNAPSHOT_KEY = "mediagrabSharedScanSnapshots";
@@ -2384,6 +2385,11 @@ async function scanActiveTab(options = {}) {
     }
     activeScanInProgress = false;
     if (sharedScanLease) await releaseSharedScan(sharedScanLease);
+    if (pendingSidebarTabSwitch) {
+      pendingSidebarTabSwitch = false;
+      scanActiveTab({automatic: true});
+      return;
+    }
     if (autoRefreshQueued) {
       autoRefreshQueued = false;
       scheduleCandidateRefresh();
@@ -2486,6 +2492,36 @@ crawlCancelButton?.addEventListener("click", () => crawlController?.abort());
 
 recheckButton?.addEventListener("click", () => scanActiveTab({force: true}));
 scanActiveTab();
+
+// A persistent sidebar must follow the active tab. Popups close on tab
+// activation, but sidebars stay mounted and otherwise keep the previous tab's UI.
+if (isSidebarPage && api.tabs && api.tabs.onActivated) {
+  api.tabs.onActivated.addListener((activeInfo) => {
+    api.tabs.query({active: true, windowId: activeInfo.windowId}).then(([tab]) => {
+      if (!tab || tab.id !== activeInfo.tabId) return;
+      pendingSidebarTabSwitch = true;
+      if (crawlController) crawlController.abort();
+      if (activeScanInProgress) {
+        // Invalidate the in-flight scan immediately so it cannot paint stale rows.
+        activeScanSequence++;
+        list.replaceChildren();
+        candidateGroups.clear();
+        selectedCandidates.clear();
+        updateSelectionSummary();
+        renderedCandidateUrls.clear();
+        currentTabForCrawl = null;
+        if (crawlStartButton) crawlStartButton.disabled = true;
+        if (crawlStatusNode) crawlStatusNode.textContent = "";
+        statusNode.textContent = "Switching tabs…";
+      } else {
+        pendingSidebarTabSwitch = false;
+        scanActiveTab({automatic: true});
+      }
+    }).catch((error) => {
+      console.debug("MediaGrab could not follow active tab:", error.message);
+    });
+  });
+}
 applyBrowserTheme().catch(() => {});
 refreshQueueStatus().catch(() => {});
 setInterval(() => { refreshQueueStatus().catch(() => {}); }, 5000);
