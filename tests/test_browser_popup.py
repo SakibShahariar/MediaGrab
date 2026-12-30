@@ -491,6 +491,9 @@ def test_candidate_identity_tracks_explicit_and_metadata_derived_variants() -> N
         assert 'item.mediaKind === "hls" && Array.isArray(item.variants)' in identity
         assert "function mergeCandidateVariants(existing, incoming)" in source
         assert "merged.variants = mergeCandidateVariants" in source
+        assert 'other.kind === "HLS playlist"' in source
+        assert "const incomingHlsGroup = incoming && incoming.mediaKind === \"hls\"" in source
+        assert "const existingHlsGroup = existing && existing.mediaKind === \"hls\"" in source
         assert "function candidateVariantsCompatible(left, right)" in source
         assert "candidateKindsCompatible(existing.kind, incoming.kind)" in source
         assert "candidateVariantsCompatible(existing, incoming)" in source
