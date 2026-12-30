@@ -13,10 +13,11 @@ def test_both_extensions_expose_scan_popup_with_opt_in_detection() -> None:
     for browser in ("firefox", "chromium"):
         directory = EXT / browser
         manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
+        assert manifest["manifest_version"] == 3
         assert {"activeTab", "scripting", "webRequest", "storage"} <= set(manifest["permissions"])
-        assert "*://*/*" in manifest.get("permissions", []) or "*://*/*" in manifest.get("host_permissions", [])
-        if browser == "chromium":
-            assert "*://*/*" in manifest["host_permissions"]
+        assert "*://*/*" in manifest["host_permissions"]
+        assert "action" in manifest and "default_popup" in manifest["action"]
+        assert "browser_action" not in manifest
         assert "optional_host_permissions" not in manifest
         assert "optional_permissions" not in manifest
         assert all((directory / name).is_file() for name in ("popup.html", "popup.css", "popup.js"))
