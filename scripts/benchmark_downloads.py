@@ -48,7 +48,7 @@ class _ServerState:
         self.final_range_delay_seconds = final_range_delay_seconds
         self.slow_range_offset = slow_range_offset
         self.lock = threading.Lock()
-        self.final_range_delay_applied = False
+        self.delayed_range_offsets: set[int] = set()
         self.requests = 0
         self.active = 0
         self.max_active = 0
@@ -112,15 +112,19 @@ def _make_server(
                         return
                     end = min(end, len(payload) - 1)
                     delay_final_range = False
+                    slow_marker = (
+                        -1 if state.slow_range_offset is None
+                        else state.slow_range_offset
+                    )
                     is_slow_range = (
                         end == len(payload) - 1
-                        if state.slow_range_offset is None
-                        else start <= state.slow_range_offset <= end and end > start
+                        if slow_marker == -1
+                        else start <= slow_marker <= end and end > start
                     )
                     if is_slow_range and state.final_range_delay_seconds:
                         with state.lock:
-                            if not state.final_range_delay_applied:
-                                state.final_range_delay_applied = True
+                            if slow_marker not in state.delayed_range_offsets:
+                                state.delayed_range_offsets.add(slow_marker)
                                 delay_final_range = True
                     body = memoryview(payload)[start : end + 1]
                     self.send_response(206)
@@ -218,7 +222,7 @@ def benchmark_case(
             destination = Path(temporary)
             for repeat in range(repeats):
                 with state.lock:
-                    state.final_range_delay_applied = False
+                    state.delayed_range_offsets.clear()
                 target = destination / "payload.bin"
                 target.unlink(missing_ok=True)
                 started = time.perf_counter()
