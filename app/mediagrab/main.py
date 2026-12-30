@@ -91,6 +91,8 @@ window .mg-review-hero { padding: 4px 2px 8px; }
 window .mg-review-icon { min-width: 52px; min-height: 52px; padding: 10px; border-radius: 14px; background: alpha(currentColor, 0.07); }
 window .mg-review-destination { padding: 12px; border-radius: 12px; }
 window .mg-review-destination label.monospace { font-size: 0.9em; }
+window .mg-activity-card { padding: 16px; }
+window .mg-activity-card .title-1 { font-weight: 700; }
 window.mg-reduced-motion * { transition: 0s; }
 """
 
@@ -845,6 +847,62 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         GLib.timeout_add_seconds(1, self._check_scheduled)
         self.toast_overlay.set_child(content)
 
+        # Theme-native activity dashboard: hierarchy comes from Adwaita
+        # typography and the system accent, never fixed palette values.
+        self.activity_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.activity_card.add_css_class("card")
+        self.activity_card.add_css_class("mg-activity-card")
+        self.activity_card.set_margin_bottom(4)
+
+        activity_top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
+        activity_top.set_valign(Gtk.Align.CENTER)
+        speed_column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        speed_caption = Gtk.Label(label=_("Live download speed"))
+        speed_caption.add_css_class("dim-label")
+        speed_caption.set_xalign(0)
+        self.activity_speed_label = Gtk.Label(label="0 B/s")
+        self.activity_speed_label.add_css_class("title-1")
+        self.activity_speed_label.add_css_class("numeric")
+        self.activity_speed_label.set_xalign(0)
+        set_accessible_label(self.activity_speed_label, "Combined live download speed")
+        speed_column.append(speed_caption)
+        speed_column.append(self.activity_speed_label)
+        activity_top.append(speed_column)
+
+        self.speed_graph = Gtk.DrawingArea()
+        self.speed_graph.set_content_height(54)
+        self.speed_graph.set_content_width(180)
+        self.speed_graph.set_hexpand(True)
+        set_accessible_label(self.speed_graph, "Download speed history")
+        self.speed_graph.set_draw_func(self._draw_speed_graph)
+        activity_top.append(self.speed_graph)
+        self.activity_card.append(activity_top)
+
+        activity_stats = Gtk.Grid()
+        activity_stats.set_column_spacing(18)
+        activity_stats.set_row_spacing(2)
+        activity_stats.set_column_homogeneous(True)
+        self.activity_stat_values: dict[str, Gtk.Label] = {}
+        for column, (key, caption) in enumerate((
+            ("active", _("Active")),
+            ("queued", _("Queued")),
+            ("remaining", _("Remaining")),
+            ("eta", _("Estimated time")),
+        )):
+            value = Gtk.Label(label="0")
+            value.add_css_class("title-3")
+            value.add_css_class("numeric")
+            value.set_xalign(0)
+            detail = Gtk.Label(label=caption)
+            detail.add_css_class("dim-label")
+            detail.set_xalign(0)
+            activity_stats.attach(value, column, 0, 1, 1)
+            activity_stats.attach(detail, column, 1, 1, 1)
+            self.activity_stat_values[key] = value
+        self.activity_card.append(activity_stats)
+        self.activity_card.set_visible(False)
+        content.append(self.activity_card)
+
         # Queue toolbar: a single row of contextual bulk actions. It only
         # appears when there is a queue, and each action is enabled only when
         # it can actually do something.
@@ -921,13 +979,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         footer.append(self.batch_label)
 
         self.speed_history: list[float] = []
-        self.speed_graph = Gtk.DrawingArea()
-        self.speed_graph.set_content_height(28)
-        self.speed_graph.set_content_width(120)
-        set_accessible_label(self.speed_graph, "Download speed history")
-        self.speed_graph.set_draw_func(self._draw_speed_graph)
         self.speed_graph.set_visible(False)
-        footer.append(self.speed_graph)
         # Connect after the responsive controls exist; mini-window mode is
         # applied earlier during construction.
         split.connect("notify::collapsed", self._on_split_collapsed)
@@ -997,10 +1049,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         for row in self._rows:
             row.set_narrow_layout(narrow)
         self.speed_graph.set_visible(
-            not narrow and (
-                bool(self._active_downloads)
-                or any(sample > 0 for sample in self.speed_history)
-            )
+            not narrow and self.activity_card.get_visible()
         )
         self._refresh_footer_visibility()
 
@@ -1286,26 +1335,43 @@ class MediaGrabWindow(Adw.ApplicationWindow):
     def _update_summary(self) -> None:
         active = [row for row in self._rows if row.is_active]
         speed = sum(row.speed_bps for row in active)
+        queued = [
+            row for row in self._rows
+            if row.status_label.get_text() in {"Queued", "Waiting for a network connection"}
+        ]
+        known_remaining = [
+            max(0, row.expected_size - row.transferred_bytes)
+            for row in self._rows
+            if row.expected_size is not None
+            and row.status_label.get_text() not in {"Completed", "Failed", "Cancelled", "Detected"}
+        ]
+        remaining = sum(known_remaining)
+        self.activity_speed_label.set_text(format_bytes(speed) + "/s")
+        self.activity_stat_values["active"].set_text(str(len(active)))
+        self.activity_stat_values["queued"].set_text(str(len(queued)))
+        self.activity_stat_values["remaining"].set_text(
+            format_size(remaining) if known_remaining else "—"
+        )
+        self.activity_stat_values["eta"].set_text(
+            format_eta(remaining / speed) if known_remaining and speed > 0 and remaining else "—"
+        )
+        has_activity = bool(active or queued)
+        self.activity_card.set_visible(has_activity)
         self.summary_label.set_text(format_bytes(speed) + "/s" if active else "")
-        self.summary_label.set_visible(bool(active))
+        self.summary_label.set_visible(False)
         self._refresh_queue_controls()
         self._refresh_sidebar_counts()
         self.speed_history.append(speed)
         if len(self.speed_history) > 60:
             self.speed_history.pop(0)
         self.speed_graph.set_visible(
-            not self._narrow_layout
-            and (bool(active) or any(sample > 0 for sample in self.speed_history))
+            has_activity and not self._narrow_layout
         )
         self.speed_graph.queue_draw()
         self._refresh_footer_visibility()
 
     def _refresh_footer_visibility(self) -> None:
-        self._footer_box.set_visible(
-            self.summary_label.get_visible()
-            or self.batch_label.get_visible()
-            or self.speed_graph.get_visible()
-        )
+        self._footer_box.set_visible(self.batch_label.get_visible())
 
     def _update_batch_label(self) -> None:
         for batch_id, rows in list(self.batches.items()):
