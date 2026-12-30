@@ -4314,14 +4314,15 @@ class MediaGrabApplication(Adw.Application):
         if action in {"review-url", "review-url-hls", "review-url-dash"}:
             if argument is None:
                 raise ValueError("A URL argument is required.")
-            media_kind = {
-                "review-url-hls": MediaKind.HLS,
-                "review-url-dash": MediaKind.DASH,
-            }.get(action) or classify_media(argument)
-            if media_kind in {MediaKind.HLS, MediaKind.DASH}:
+            # The extension sends the selected HLS/DASH representation, not
+            # the master manifest. Review that exact choice instead of asking
+            # the user to select a quality a second time.
+            if action == "review-url" and classify_media(argument) in {MediaKind.HLS, MediaKind.DASH}:
                 window.inspect_media_url(argument, filename=title)
                 return "Media review opened."
-            if not window._show_download_review(argument, filename=title):
+            if not window._show_download_review(
+                argument, filename=title, output_format=output_format,
+            ):
                 raise ValueError("The download could not be opened for review.")
             return "Download confirmation opened."
 
