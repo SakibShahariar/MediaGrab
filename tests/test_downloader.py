@@ -2319,7 +2319,7 @@ def test_slow_final_range_recovery_beats_the_straggler_baseline() -> None:
     assert baseline["slow_range_recovery"] is False
     assert recovered["slow_range_recovery"] is True
     assert recovered["median_seconds"] < baseline["median_seconds"] - 0.5
-    assert recovered["max_active_requests"] <= 3
+    assert recovered["max_active_requests"] <= 2
     assert recovered["requests_per_run"] > baseline["requests_per_run"]
 
 

@@ -12,6 +12,8 @@ import argparse
 import hashlib
 import json
 import statistics
+import select
+import socket
 import tempfile
 import threading
 import time
@@ -128,7 +130,18 @@ def _make_server(
                 # Delay after headers so the downloader owns a cancellable
                 # response object while the final range is stalled.
                 if range_header and delay_final_range:
-                    time.sleep(state.final_range_delay_seconds)
+                    deadline = time.monotonic() + state.final_range_delay_seconds
+                    while time.monotonic() < deadline:
+                        readable, _, _ = select.select(
+                            [self.connection], [], [],
+                            min(0.05, deadline - time.monotonic()),
+                        )
+                        if readable:
+                            try:
+                                if not self.connection.recv(1, socket.MSG_PEEK):
+                                    break
+                            except OSError:
+                                break
 
                 block_size = 256 * 1024
                 for offset in range(0, len(body), block_size):
