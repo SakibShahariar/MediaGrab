@@ -1369,12 +1369,13 @@ def test_segmented_http_errors_use_transient_retry_policy(
 
     target = tmp_path / "payload.seg00000"
     errors: list[BaseException] = []
+    progress = {"bytes": 0}
     task._download_range(
         0,
         len(payload) - 1,
         target,
         0,
-        {"bytes": 0},
+        progress,
         threading.Lock(),
         errors,
         None,
@@ -1389,6 +1390,7 @@ def test_segmented_http_errors_use_transient_retry_policy(
     assert delays == expected_delays
     if status == 503:
         assert errors == []
+        assert progress["overloaded"] == 1
         assert target.read_bytes() == b"r" * 16_384
     else:
         assert len(errors) == 1
@@ -2212,3 +2214,40 @@ def test_concurrent_tasks_reserve_distinct_partial_and_final_paths(
     assert len({path.name for path in results}) == 2
     assert {path.read_bytes() for path in results} == set(payloads)
     assert not list(tmp_path.glob("*.part"))
+
+
+
+def test_adaptive_worker_pool_exits_when_shared_range_queue_is_exhausted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from mediagrab.downloader import _TransferRate
+
+    payload = b"adaptive-range-test-" * 7000
+    task = DownloadTask(
+        "https://example.test/payload.bin", tmp_path, connections=4, chunk_size=4096
+    )
+    monkeypatch.setattr(
+        task, "_probe_range_info", lambda: (len(payload), '"stable-adaptive-v1"', None)
+    )
+
+    def write_range(
+        start: int, end: int, target: Path, _rate: float,
+        progress: dict[str, int], progress_lock: threading.Lock,
+        errors: list[BaseException], _on_progress: object, _total: int,
+        _last_progress: dict[str, float], _speedometer: object,
+        _etag: str | None, _last_modified: str | None,
+    ) -> None:
+        target.write_bytes(payload[start : end + 1])
+        with progress_lock:
+            progress["bytes"] += end - start + 1
+
+    monkeypatch.setattr(task, "_download_range", write_range)
+    partial = tmp_path / "payload.bin.part"
+    started = time.monotonic()
+    result = task._segmented_download(
+        partial, None, started, _TransferRate(started)
+    )
+
+    assert result == (len(payload), len(payload))
+    assert partial.read_bytes() == payload
+    assert time.monotonic() - started < 5
