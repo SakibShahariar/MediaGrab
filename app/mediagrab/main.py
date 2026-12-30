@@ -2481,6 +2481,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 replacement_target=entry.get("replacement_target"),
                 replacement_signature=entry.get("replacement_signature"),
                 filename=entry.get("filename"),
+                expected_size=entry.get("expected_size"),
                 category=entry.get("category"),
                 start_at=entry.get("start_at"),
                 mirrors=entry.get("mirrors"),
@@ -2728,6 +2729,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 **({"expected_checksum": row.expected_checksum} if row.expected_checksum else {}),
                 **({"output_format": row.output_format} if row.output_format else {}),
                 **({"filename": row.filename} if row.filename else {}),
+                **({"expected_size": row.expected_size} if row.expected_size is not None else {}),
                 "category": row.category,
                 **({"mirrors": row.mirrors} if row.mirrors else {}),
                 **({"destination": row.destination_override} if row.destination_override else {}),
@@ -3876,6 +3878,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 destination=destination,
                 audio_only=audio_only,
                 speed_limit_kbps=speed_limit_kbps,
+                expected_size=expected_size,
                 candidate_row=candidate_row,
             )
             return True
@@ -3891,6 +3894,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             destination=destination,
             audio_only=audio_only,
             speed_limit_kbps=speed_limit_kbps,
+            expected_size=expected_size,
         )
         if candidate_row is not None:
             self.dismiss_candidate(candidate_row, notify=False)
@@ -3913,6 +3917,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         destination: str | None = None,
         audio_only: bool = False,
         speed_limit_kbps: int | None = None,
+        expected_size: int | None = None,
         candidate_row: DownloadRow | None = None,
     ) -> None:
         """Ask before downloading when history or the destination shows a duplicate."""
@@ -3983,6 +3988,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     destination=destination,
                     audio_only=audio_only,
                     speed_limit_kbps=speed_limit_kbps,
+                    expected_size=expected_size,
                 )
                 if candidate_row is not None:
                     self.dismiss_candidate(candidate_row, notify=False)
