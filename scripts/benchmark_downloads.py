@@ -296,7 +296,12 @@ def _parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--final-range-delay-ms", nargs="+", type=float, default=[0, 1500],
-        help="extra delay applied only to the final byte range to simulate a straggler (default: 0 1500)",
+        help="extra delay applied to the selected byte range to simulate a straggler (default: 0 1500)",
+    )
+    parser.add_argument(
+        "--slow-range-offset-mib", nargs="+", type=float, default=[None],
+        help="straggler byte offset in MiB; default targets the final range; "
+        "use 0, 4, 8 to test stalls near the beginning, middle and end",
     )
     parser.add_argument("--runs", type=int, default=3, help="repetitions per configuration (default: 3)")
     parser.add_argument("--json", type=Path, help="also write the complete results as JSON")
@@ -315,27 +320,43 @@ def main() -> int:
         raise SystemExit("--per-connection-mib values cannot be negative")
     if any(delay < 0 for delay in args.final_range_delay_ms):
         raise SystemExit("--final-range-delay-ms values cannot be negative")
+    if any(offset is not None and offset < 0 for offset in args.slow_range_offset_mib):
+        raise SystemExit("--slow-range-offset-mib values cannot be negative")
+    if any(
+        offset is not None and offset >= min(args.sizes_mib)
+        for offset in args.slow_range_offset_mib
+    ):
+        raise SystemExit("every --slow-range-offset-mib value must be smaller than the smallest --sizes-mib value")
 
     results: list[dict[str, Any]] = []
     configurations = [
-        (size * 1024 * 1024, rate, latency, count, straggler_delay)
+        (
+            size * 1024 * 1024, rate, latency, count, straggler_delay,
+            None if slow_offset is None else int(slow_offset * 1024 * 1024),
+        )
         for size in args.sizes_mib
         for rate in args.per_connection_mib
         for latency in args.latency_ms
         for count in args.connections
         for straggler_delay in args.final_range_delay_ms
+        for slow_offset in args.slow_range_offset_mib
     ]
-    for index, (size_bytes, per_connection_mib, latency_ms, connections, straggler_delay_ms) in enumerate(configurations, start=1):
+    for index, (
+        size_bytes, per_connection_mib, latency_ms, connections,
+        straggler_delay_ms, slow_range_offset,
+    ) in enumerate(configurations, start=1):
         print(
             f"[{index}/{len(configurations)}] {size_bytes / (1024 * 1024):g} MiB, "
             f"{connections} connection(s), {latency_ms:g} ms response latency, "
             f"{per_connection_mib:g} MiB/s per-response cap, "
-            f"{straggler_delay_ms:g} ms final-range delay ...",
+            f"{straggler_delay_ms:g} ms straggler delay, "
+            f"{'final' if slow_range_offset is None else f'{slow_range_offset / (1024 * 1024):g} MiB'} offset ...",
             flush=True,
         )
         result = benchmark_case(
             size_bytes, connections, latency_ms, args.runs, per_connection_mib,
             straggler_delay_ms,
+            slow_range_offset=slow_range_offset,
         )
         results.append(result)
         print(
@@ -346,14 +367,16 @@ def main() -> int:
 
     print("\nResults (median throughput):")
     print(
-        f"{'MiB':>7} {'Latency':>9} {'Cap':>7} {'Strag.':>8} {'Conn.':>6} "
+        f"{'MiB':>7} {'Latency':>9} {'Cap':>7} {'Strag.':>8} {'Offset':>9} {'Conn.':>6} "
         f"{'MiB/s':>10} {'Spread':>8} {'Req/run':>9} {'Max active':>11}"
     )
     for result in results:
         print(
             f"{result['size_bytes'] / (1024 * 1024):7.0f} "
             f"{result['latency_ms']:8.1f}ms {result['per_connection_mib']:6.1f} "
-            f"{result['final_range_delay_ms']:7.0f}ms {result['connections']:6d} "
+            f"{result['final_range_delay_ms']:7.0f}ms "
+            f"{('final' if result['slow_range_offset'] is None else f'{result['slow_range_offset'] / (1024 * 1024):.1f}MiB'):>9} "
+            f"{result['connections']:6d} "
             f"{result['median_mib_per_second']:10.2f} "
             f"{result['throughput_spread_percent']:7.1f}% "
             f"{result['requests_per_run']:9.1f} {result['max_active_requests']:11d}"
