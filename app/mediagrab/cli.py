@@ -96,6 +96,9 @@ def parse_command(args: list[str]) -> tuple[str, str | None, str | None, str | N
         output_format = payload.get("format")
         if output_format is not None and output_format not in {"mkv", "mp4", "m4a", "vtt"}:
             raise ValueError("FORMAT must be mkv, mp4, m4a or vtt")
+        media_kind = payload.get("media_kind")
+        if media_kind is not None and media_kind not in {"hls", "dash"}:
+            raise ValueError("media_kind must be hls or dash")
         return metadata_actions[args[0]], args[1], None, None
 
     if len(args) == 2 and args[0] == "--add-batch":
