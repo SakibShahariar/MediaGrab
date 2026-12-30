@@ -50,8 +50,9 @@ for (const browserName of EXTENSIONS) {
     assert.match(source, /recheckButton\?\.addEventListener\("click", \(\) => scanActiveTab\(\{force: true\}\)\)/);
     const backgroundPath = path.join(ROOT, "browser-extension", browserName, "background.js");
     const background = fs.readFileSync(backgroundPath, "utf8");
-    assert.match(background, /const activeSharedScans = new Map\(\)/);
+    assert.match(background, /const SHARED_SCAN_LEASES_KEY = "mediagrabSharedScanLeases"/);
     assert.match(background, /message\.type !== "mediagrab:shared-scan"/);
+    assert.match(background, /let sharedScanLeaseQueue = Promise\.resolve\(\)/);
     assert.match(background, /message\.action === "acquire"/);
     assert.match(background, /message\.action === "release"/);
   });
