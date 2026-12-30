@@ -13,11 +13,17 @@ def test_both_extensions_expose_scan_popup_with_opt_in_detection() -> None:
     for browser in ("firefox", "chromium"):
         directory = EXT / browser
         manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
-        assert manifest["manifest_version"] == 3
+        if browser == "firefox":
+            assert manifest["manifest_version"] == 2
+            assert "*://*/*" in manifest["permissions"]
+            assert "browser_action" in manifest and "default_popup" in manifest["browser_action"]
+            assert manifest["background"].get("scripts") == ["background.js"]
+            assert manifest["browser_specific_settings"]["gecko"]["id"] == "mediagrab@github.com"
+        else:
+            assert manifest["manifest_version"] == 3
+            assert "*://*/*" in manifest["host_permissions"]
+            assert "action" in manifest and "default_popup" in manifest["action"]
         assert {"activeTab", "scripting", "webRequest", "storage"} <= set(manifest["permissions"])
-        assert "*://*/*" in manifest["host_permissions"]
-        assert "action" in manifest and "default_popup" in manifest["action"]
-        assert "browser_action" not in manifest
         assert "optional_host_permissions" not in manifest
         assert "optional_permissions" not in manifest
         assert all((directory / name).is_file() for name in ("popup.html", "popup.css", "popup.js"))
