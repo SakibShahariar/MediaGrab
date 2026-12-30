@@ -64,9 +64,11 @@ def test_adaptive_controller_probes_and_keeps_only_measured_gains() -> None:
     # A sustained gain validates three workers and starts a four-worker probe.
     assert controller.observe(1_200_000, 512 * 1024) == 4
     assert controller.best_connections == 3
+    assert controller.best_bytes_per_second == 1_200_000
     # A failed probe returns to the last proven count and stops ramping.
     assert controller.observe(1_210_000, 512 * 1024) == 3
     assert controller.best_connections == 3
+    assert controller.best_bytes_per_second == 1_200_000
 
 
 def test_adaptive_controller_never_exceeds_user_limit() -> None:
