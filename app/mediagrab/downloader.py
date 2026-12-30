@@ -1084,8 +1084,10 @@ class DownloadTask:
                             segments[:] = updated_segments
                             manifest.clear()
                             manifest.update(updated_manifest)
-                            jobs.append((original_start, split_end, original_path))
-                            jobs.append((second_start, original_end, second_path))
+                            jobs.extend(_prioritize_range_jobs([
+                                (original_start, split_end, original_path),
+                                (second_start, original_end, second_path),
+                            ]))
                             recovery_used["value"] = True
                             with worker_condition:
                                 allowed_workers["count"] = max(2, allowed_workers["count"])
