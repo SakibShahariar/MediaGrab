@@ -317,7 +317,10 @@ async function probeResourceSize(rawUrl, referer = "") {
     try {
       const head = await request("HEAD");
       const size = head.ok ? declaredLength(head) : null;
-      if (size !== null) return {bytes: size, estimated: false, source: "head"};
+      const encoding = (head.headers && head.headers.get("content-encoding") || "").trim().toLowerCase();
+      if (size !== null) {
+        return {bytes: size, estimated: Boolean(encoding && encoding !== "identity"), source: "head"};
+      }
     } catch { /* Fall back to a one-byte range request. */ }
 
     const response = await request("GET", true);
