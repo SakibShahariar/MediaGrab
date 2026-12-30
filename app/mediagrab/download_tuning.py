@@ -8,6 +8,7 @@ persisted to disk.
 
 from __future__ import annotations
 
+import math
 import threading
 
 
@@ -61,7 +62,7 @@ class HostConnectionTuner:
             raise ValueError("host must not be empty")
         if isinstance(connections, bool) or not isinstance(connections, int) or not 1 <= connections <= 16:
             raise ValueError("connections must be between 1 and 16")
-        if bytes_per_second <= 0:
+        if not math.isfinite(bytes_per_second) or bytes_per_second <= 0:
             return
         with self._lock:
             samples = self._samples.setdefault(host, {})
@@ -126,7 +127,9 @@ class AdaptiveConcurrencyController:
     ) -> int:
         """Return the worker-slot limit after a sufficiently large sample."""
         if not overloaded and (
-            sample_bytes < self.min_sample_bytes or bytes_per_second <= 0
+            sample_bytes < self.min_sample_bytes
+            or not math.isfinite(bytes_per_second)
+            or bytes_per_second <= 0
         ):
             return self.active_connections
         with self._lock:
