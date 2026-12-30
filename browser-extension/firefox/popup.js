@@ -1813,8 +1813,11 @@ function upsertCandidate(map, item) {
     candidateDedupKey(existing.url) === resourceKey && candidateCanMerge(existing, item));
   if (compatible.length === 1) {
     const [key, existing] = compatible[0];
-    map.set(key, mergeCandidateMetadata(existing, item));
-    return key;
+    const merged = mergeCandidateMetadata(existing, item);
+    const mergedKey = candidateIdentityKey(merged);
+    if (mergedKey !== key) map.delete(key);
+    map.set(mergedKey, merged);
+    return mergedKey;
   }
   const facts = candidateVariantFacts(item);
   const hasVariantFacts = Boolean(facts.representationId || facts.width || facts.height || facts.bandwidth);
@@ -1847,7 +1850,9 @@ function retainCandidateMetadata(cache, tabId, item) {
   const key = match ? match[0] : exactKey;
   const previous = match && match[1];
   const merged = previous ? mergeCandidateMetadata(previous, item) : {...item};
-  cache.set(key, merged);
+  const mergedKey = candidateIdentityKey(merged);
+  if (match && mergedKey !== key) cache.delete(key);
+  cache.set(tabPrefix + mergedKey, merged);
   return merged;
 }
 
