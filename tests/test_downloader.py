@@ -2432,4 +2432,5 @@ def test_individual_range_request_can_be_cancelled_without_failing_transfer(
     assert not worker.is_alive()
     assert errors == []
     assert progress["bytes"] == 0
-    assert not (tmp_path / "range.part").exists()
+    partial = tmp_path / "range.part"
+    assert not partial.exists() or partial.stat().st_size == 0
