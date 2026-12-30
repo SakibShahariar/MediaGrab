@@ -261,6 +261,27 @@ def unique_output_path(directory: Path, filename: str) -> Path:
     return candidate
 
 
+def _prioritize_range_jobs(
+    jobs: list[tuple[int, int, Path]],
+) -> list[tuple[int, int, Path]]:
+    """Schedule the largest remaining byte ranges first, deterministically.
+
+    IDM-style largest-range-first scheduling prevents small tail/resume chunks
+    from occupying workers while substantially more work remains queued.
+    Completed bytes already present in a segment are excluded from its priority.
+    """
+    def remaining(job: tuple[int, int, Path]) -> tuple[int, int]:
+        start, end, path = job
+        try:
+            completed = path.stat().st_size
+        except OSError:
+            completed = 0
+        length = max(0, end - start + 1)
+        return max(0, length - min(length, completed)), -start
+
+    return sorted(jobs, key=remaining, reverse=True)
+
+
 class DownloadTask:
     """Download one HTTP(S) resource to a destination directory.
 
@@ -814,11 +835,11 @@ class DownloadTask:
         last_progress: dict[str, float] = {"at": 0.0}
         progress_lock = threading.Lock()
         errors: list[BaseException] = []
-        jobs = [
+        jobs = _prioritize_range_jobs([
             (start, end, path)
             for (start, end), path in zip(ranges, segments)
             if not (path.exists() and path.stat().st_size == end - start + 1)
-        ]
+        ])
         host = urlparse(self.url).netloc.lower()
         selected_connections = _HOST_CONNECTION_TUNER.select(host, self.connections)
         max_workers = min(selected_connections, len(jobs))
