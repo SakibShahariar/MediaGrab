@@ -42,6 +42,20 @@ for (const browserName of EXTENSIONS) {
   const popupPath = path.join(ROOT, "browser-extension", browserName, "popup.js");
   const source = fs.readFileSync(popupPath, "utf8");
 
+  test(browserName + ": popup and sidebar reuse one coordinated scan snapshot", () => {
+    assert.match(source, /SHARED_SCAN_SNAPSHOT_KEY = "mediagrabSharedScanSnapshots"/);
+    assert.match(source, /async function acquireSharedScan\(tab, force\)/);
+    assert.match(source, /function renderSharedScanSnapshot\(snapshot, tab\)/);
+    assert.match(source, /await publishSharedScanSnapshot\(tab, snapshotCandidates, pageMeta\)/);
+    assert.match(source, /recheckButton\?\.addEventListener\("click", \(\) => scanActiveTab\(\{force: true\}\)\)/);
+    const backgroundPath = path.join(ROOT, "browser-extension", browserName, "background.js");
+    const background = fs.readFileSync(backgroundPath, "utf8");
+    assert.match(background, /const activeSharedScans = new Map\(\)/);
+    assert.match(background, /message\.type !== "mediagrab:shared-scan"/);
+    assert.match(background, /message\.action === "acquire"/);
+    assert.match(background, /message\.action === "release"/);
+  });
+
   test(browserName + ": serializes automatic rescans and coalesces refreshes", () => {
     assert.match(source, /let activeScanInProgress = false;/);
     assert.match(source, /let autoRefreshQueued = false;/);
