@@ -189,6 +189,8 @@ def benchmark_case(
         with tempfile.TemporaryDirectory(prefix="mediagrab-bench-") as temporary:
             destination = Path(temporary)
             for repeat in range(repeats):
+                with state.lock:
+                    state.final_range_delay_applied = False
                 target = destination / "payload.bin"
                 target.unlink(missing_ok=True)
                 started = time.perf_counter()

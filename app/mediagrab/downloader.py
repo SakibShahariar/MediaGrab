@@ -129,7 +129,7 @@ class _RangeRequestControl:
         if response is not None:
             try:
                 response.close()
-            except OSError:
+            except Exception:
                 pass
 
     @contextmanager
@@ -141,7 +141,10 @@ class _RangeRequestControl:
                 self._response = response
                 close_now = False
         if close_now:
-            response.close()
+            try:
+                response.close()
+            except Exception:
+                pass
             raise _RangeCancelled()
         try:
             with response as active_response:
@@ -567,9 +570,13 @@ class DownloadTask:
             except _RangeCancelled:
                 return
             except DownloadPaused:
+                if control is not None and control.cancelled:
+                    return
                 errors.append(DownloadPaused("Download paused"))
                 return
             except DownloadError as exc:
+                if control is not None and control.cancelled:
+                    return
                 errors.append(exc)
                 return
             except urllib.error.HTTPError as exc:
@@ -847,9 +854,9 @@ class DownloadTask:
             thread.start()
 
         # Sample actual transfer progress while workers are active. The
-        # controller only changes the number of workers allowed to claim new
-        # ranges; it never interrupts an in-flight range or changes byte
-        # ownership, keeping the existing resumable segment layout intact.
+        # controller normally changes only admission for queued ranges; the
+        # one-shot straggler recovery below is the sole path that cancels and
+        # safely re-partitions an active range.
         previous_bytes = progress["bytes"]
         previous_sample_at = time.monotonic()
         overload_seen = False
@@ -888,7 +895,7 @@ class DownloadTask:
                     and not self.max_bytes_per_second
                     and not overload_seen
                     and not errors
-                    and allowed_workers["count"] >= 2
+                    and max_workers >= 2
                     and next_job["index"] >= len(jobs)
                     and len(active_ranges) == 1
                 ):
@@ -977,6 +984,8 @@ class DownloadTask:
                             jobs.append((original_start, split_end, original_path))
                             jobs.append((second_start, original_end, second_path))
                             recovery_used["value"] = True
+                            allowed_workers["count"] = max(2, allowed_workers["count"])
+                            worker_condition.notify_all()
                 except OSError as exc:
                     errors.append(DownloadError(f"Unable to persist slow-range recovery: {exc}"))
                     stop_assigning.set()
