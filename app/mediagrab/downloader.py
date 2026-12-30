@@ -25,6 +25,7 @@ from urllib.parse import unquote, urlparse
 
 from mediagrab.checksum import ChecksumMismatchError, parse_expected_checksum, verify_file
 from mediagrab.diagnostics import get_logger, log_event
+from mediagrab.download_tuning import HostConnectionTuner
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,9 @@ ProgressCallback = Callable[[DownloadProgress], None]
 # Keep worker-to-GTK progress scheduling to roughly 6–7 updates per second.
 PROGRESS_UPDATE_INTERVAL = 0.15
 _LOG = get_logger("downloader")
+
+# Learning is process-local; user limits remain authoritative.
+_HOST_CONNECTION_TUNER = HostConnectionTuner()
 
 
 class _TransferRate:
@@ -677,7 +681,10 @@ class DownloadTask:
             for (start, end), path in zip(ranges, segments)
             if not (path.exists() and path.stat().st_size == end - start + 1)
         ]
-        active_workers = min(self.connections, len(jobs))
+        host = urlparse(self.url).hostname or ""
+        selected_connections = _HOST_CONNECTION_TUNER.select(host, self.connections)
+        active_workers = min(selected_connections, len(jobs))
+        measurement_started = time.monotonic()
         # Divide the aggregate rate limit among workers that will actually run;
         # using the configured maximum here needlessly throttles small queues.
         rate = (
@@ -745,6 +752,12 @@ class DownloadTask:
             if not path.exists() or path.stat().st_size != end - start + 1:
                 self._set_state("failed")
                 raise DownloadError("Incomplete ranged chunk; completed chunks were preserved")
+
+        # Compare only complete trials where every selected worker could run.
+        downloaded_bytes = max(0, progress["bytes"] - resumed)
+        elapsed = time.monotonic() - measurement_started
+        if active_workers == selected_connections and downloaded_bytes >= 256 * 1024 and elapsed >= 0.05:
+            _HOST_CONNECTION_TUNER.observe(host, active_workers, downloaded_bytes / elapsed)
 
         with partial.open("wb") as output:
             for path in segments:
