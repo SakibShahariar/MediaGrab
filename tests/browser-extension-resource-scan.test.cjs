@@ -498,6 +498,18 @@ for (const browserName of EXTENSIONS) {
     assert.equal(merged.variants.length, 2, "a partial refresh must not discard a previously discovered quality");
     assert.equal(merged.variants[0].height, 1080, "the highest known quality remains available");
     assert.equal(merged.height, 1080, "the group's preferred quality remains stable");
+
+    const placeholder = {url:"https://cdn.example.com/master.m3u8?token=old",kind:"HLS playlist"};
+    assert.equal(context.candidateVariantsCompatible(placeholder, first), true,
+      "an unexpanded master placeholder must be enrichable by its expanded group");
+    const upgraded = context.mergeCandidateMetadata(placeholder, first);
+    assert.equal(upgraded.kind, "Video file");
+    assert.equal(upgraded.mediaKind, "hls");
+    assert.equal(upgraded.variants.length, 2);
+    const preserved = context.mergeCandidateMetadata(first, placeholder);
+    assert.equal(preserved.kind, "Video file",
+      "a later failed manifest inspection must not demote the expanded group");
+    assert.equal(preserved.variants.length, 2);
   });
 
   test(browserName + ": merges refreshed signed URLs without losing metadata or collapsing quality variants", () => {
