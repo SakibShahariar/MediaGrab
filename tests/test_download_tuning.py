@@ -55,6 +55,36 @@ def test_tuner_can_clear_learned_samples() -> None:
     assert tuner.select("example.test", 4) == 4
 
 
+def test_origin_overload_temporarily_limits_followup_transfers() -> None:
+    import time
+
+    tuner = HostConnectionTuner()
+    host = "cdn.example.test:443"
+    tuner.observe(host, 4, 1_000_000)
+    assert tuner.select(host, 4) == 4
+
+    tuner.report_overload(host, cooldown=0.05)
+    assert tuner.select(host, 4) == 1
+    time.sleep(0.06)
+    assert tuner.select(host, 4) == 4
+
+
+def test_origin_overload_extends_existing_cooldown() -> None:
+    tuner = HostConnectionTuner()
+    host = "cdn.example.test:443"
+    tuner.report_overload(host, cooldown=1.0)
+    tuner.report_overload(host, cooldown=2.0)
+    assert tuner.select(host, 8) == 1
+
+
+def test_origin_overload_rejects_invalid_cooldown() -> None:
+    tuner = HostConnectionTuner()
+    with pytest.raises(ValueError):
+        tuner.report_overload("cdn.example.test", cooldown=0)
+    with pytest.raises(ValueError):
+        tuner.report_overload("cdn.example.test", cooldown=float("inf"))
+
+
 
 def test_adaptive_controller_probes_and_keeps_only_measured_gains() -> None:
     controller = AdaptiveConcurrencyController(8, initial_connections=2)

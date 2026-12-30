@@ -519,6 +519,9 @@ class DownloadTask:
                 if exc.code in {429, 503}:
                     with progress_lock:
                         progress["overloaded"] = 1
+                    _HOST_CONNECTION_TUNER.report_overload(
+                        urlparse(self.url).netloc.lower()
+                    )
                 if not retryable or attempt == 2 or self._cancel.is_set() or self._pause.is_set():
                     errors.append(exc)
                     return

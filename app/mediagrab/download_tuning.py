@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import math
 import threading
+import time
 
 
 class HostConnectionTuner:
@@ -21,6 +22,7 @@ class HostConnectionTuner:
         self._smoothing = smoothing
         self._lock = threading.Lock()
         self._samples: dict[str, dict[int, float]] = {}
+        self._overload_until: dict[str, float] = {}
 
     @staticmethod
     def _candidates(max_connections: int) -> list[int]:
@@ -42,6 +44,11 @@ class HostConnectionTuner:
 
         candidates = self._candidates(max_connections)
         with self._lock:
+            cooldown_until = self._overload_until.get(host, 0.0)
+            if cooldown_until > time.monotonic():
+                return 1
+            if cooldown_until:
+                self._overload_until.pop(host, None)
             samples = self._samples.get(host, {})
             # First establish a baseline at the user's configured maximum.
             if max_connections not in samples:
@@ -74,10 +81,26 @@ class HostConnectionTuner:
                     previous + self._smoothing * (bytes_per_second - previous)
                 )
 
+    def report_overload(self, host: str, *, cooldown: float = 30.0) -> None:
+        """Temporarily limit the next transfer to one request after 429/503.
+
+        The cooldown is shared by transfers to the same origin, preventing a
+        second task from immediately repeating a request pattern the server
+        has just rejected. A later successful transfer can relearn its limit.
+        """
+        if not host:
+            raise ValueError("host must not be empty")
+        if not math.isfinite(cooldown) or cooldown <= 0:
+            raise ValueError("cooldown must be a positive finite number")
+        until = time.monotonic() + cooldown
+        with self._lock:
+            self._overload_until[host] = max(self._overload_until.get(host, 0.0), until)
+
     def clear(self) -> None:
         """Clear learned data; primarily useful for isolated tests."""
         with self._lock:
             self._samples.clear()
+            self._overload_until.clear()
 
 
 
