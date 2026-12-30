@@ -325,7 +325,7 @@ def test_queue_adapts_before_the_window_becomes_too_narrow() -> None:
     assert 'Adw.BreakpointCondition.parse("max-width: 760px")' in source
     assert "def set_narrow_layout(self, narrow: bool)" in source
     assert "self.type_chip.set_visible(not narrow and not self.is_stream_task)" in source
-    assert "self.progress.set_size_request(48 if narrow else 88, -1)" in source
+    assert "self.progress.set_size_request(72 if narrow else 168, -1)" in source
     assert source.index("self.speed_graph.set_draw_func") < source.index(
         'split.connect("notify::collapsed", self._on_split_collapsed)'
     )
@@ -571,7 +571,7 @@ def test_download_rows_use_native_state_aware_context_menus() -> None:
         'menu.append("Remove from history", "download.remove")',
     ):
         assert expression in row
-    assert "self.add_suffix(self.pause_button)" not in row
+    assert "self.add_suffix(self.pause_button)" in row
     assert "self.add_suffix(self.cancel_button)" not in row
     assert "self.add_suffix(self.remove_button)" not in row
 
@@ -624,7 +624,7 @@ def test_download_rows_constrain_long_filenames_and_overflow() -> None:
     assert "self.set_title_lines(1)" in row
     assert "self.set_hexpand(True)" in row
     assert "self.set_halign(Gtk.Align.FILL)" in row
-    assert "self.progress.set_size_request(48 if narrow else 88, -1)" in row
+    assert "self.progress.set_size_request(72 if narrow else 168, -1)" in row
     assert "scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)" in source
 
 
@@ -1024,7 +1024,7 @@ def test_footer_shows_only_active_speed_and_active_batch_progress() -> None:
     assert 'self.activity_card.set_visible(has_activity)' in source
     assert 'self.activity_speed_label.set_text(format_bytes(speed))' in source
     assert 'self.summary_label.set_visible(False)' in source
-    assert 'self.summary_label.set_text(format_bytes(speed) + "/s" if active else "")' in source
+    assert 'self.summary_label.set_text(format_bytes(speed) if active else "")' in source
     assert 'self.batch_label.set_visible(True)' in source
     assert 'self.batch_label.set_visible(False)' in source
     assert "self.speed_graph.set_visible(" in source
@@ -1038,8 +1038,8 @@ def test_queue_rows_keep_subtitles_focused_on_transfer_information() -> None:
     row = source.split("class DownloadRow(", 1)[1].split("class DetectedMediaRow(", 1)[0]
     narrow = row.split("def set_narrow_layout(", 1)[1].split("def start_timing(", 1)[0]
     assert "self.type_chip.set_visible(not narrow and not self.is_stream_task)" in narrow
-    assert "self.status_label.set_width_chars(5 if narrow else 10)" in narrow
-    assert "self.progress.set_size_request(48 if narrow else 88, -1)" in narrow
+    assert "self.status_label.set_width_chars(7 if narrow else 12)" in narrow
+    assert "self.progress.set_size_request(72 if narrow else 168, -1)" in narrow
     assert 'self._progress_text = "Size unknown"' in row
     assert "self._progress_text = size_text" in row
     assert "self.file_type" not in row.split("def finish(", 1)[1].split("class DetectedMediaRow(", 1)[0]
