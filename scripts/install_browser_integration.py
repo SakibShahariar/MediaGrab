@@ -373,10 +373,16 @@ def install_zen_extension(profile: Path, source: Path) -> None:
 
 
 def remove_zen_extension(profile: Path) -> None:
-    """Remove only MediaGrab's profile XPI and its own managed preferences."""
+    """Remove MediaGrab; retain shared sideload prefs while other profile XPIs remain."""
     profile = profile.expanduser().resolve()
-    (profile / "extensions" / f"{FIREFOX_ID}.xpi").unlink(missing_ok=True)
-    _replace_managed_userjs_block(profile, install=False)
+    extension_dir = profile / "extensions"
+    (extension_dir / f"{FIREFOX_ID}.xpi").unlink(missing_ok=True)
+    other_xpis = [
+        path for path in extension_dir.glob("*.xpi")
+        if path.name != f"{FIREFOX_ID}.xpi"
+    ]
+    if not other_xpis:
+        _replace_managed_userjs_block(profile, install=False)
 
 
 def main(argv: list[str] | None = None) -> int:
