@@ -3017,6 +3017,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         if classify_media(url) in {MediaKind.HLS, MediaKind.DASH}:
             self.inspect_media_url(
                 url,
+                audio_url=audio_url,
+                output_format=output_format,
                 expected_checksum=expected_checksum,
                 start_at=start_at,
                 mirrors=mirrors,
@@ -3049,8 +3051,10 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         destination: str | None = None,
         repeat: str | None = None,
         speed_limit_kbps: int | None = None,
+        audio_url: str | None = None,
+        output_format: str | None = None,
     ) -> bool:
-        """Show a final, compact review before a direct download enters the queue."""
+        """Show a final, compact review before a direct or paired-stream download enters the queue."""
         routing = _routing_rule(url)
         chosen_destination = destination or (
             str(routing["destination"]) if routing and routing.get("destination")
@@ -3077,8 +3081,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         )
         for label, value in (
             ("File name", output_name),
-            ("File type", file_type_label(url)),
+            ("File type", (output_format.upper() if output_format else file_type_label(url))),
             ("Source", redact_url(url)),
+            *((("Audio source", redact_url(audio_url)),) if audio_url else ()),
             ("Save to", str(destination_path)),
             ("Full path", str(output_path)),
             ("File size", "Not checked yet · size is probed after queueing"),
@@ -4239,6 +4244,18 @@ class MediaGrabApplication(Adw.Application):
                     for index, row in enumerate(window._rows, start=1)
                 ]
             return json.dumps(counts, ensure_ascii=False)
+
+        if action == "review-stream":
+            if argument is None:
+                raise ValueError("A stream payload is required.")
+            payload = json.loads(argument)
+            if not window._show_download_review(
+                payload["url"], filename=payload.get("title"),
+                audio_url=payload["audio_url"],
+                output_format=payload.get("format", "mp4"),
+            ):
+                raise ValueError("The stream download could not be opened for review.")
+            return "Stream download confirmation opened."
 
         if action == "add-stream":
             if argument is None:
