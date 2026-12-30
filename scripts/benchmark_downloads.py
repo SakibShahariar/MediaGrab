@@ -372,22 +372,44 @@ def main() -> int:
             f"{'final' if slow_range_offset is None else f'{slow_range_offset / (1024 * 1024):g} MiB'} offset ...",
             flush=True,
         )
+        baseline = None
+        if straggler_delay_ms > 0:
+            baseline = benchmark_case(
+                size_bytes, connections, latency_ms, args.runs, per_connection_mib,
+                straggler_delay_ms, recover_slow_ranges=False,
+                slow_range_offset=slow_range_offset,
+            )
         result = benchmark_case(
             size_bytes, connections, latency_ms, args.runs, per_connection_mib,
             straggler_delay_ms,
             slow_range_offset=slow_range_offset,
         )
+        if baseline is not None:
+            result["baseline_median_seconds"] = baseline["median_seconds"]
+            result["baseline_median_mib_per_second"] = baseline["median_mib_per_second"]
+            result["baseline_requests_per_run"] = baseline["requests_per_run"]
+            result["recovery_speedup_percent"] = round(
+                (baseline["median_seconds"] - result["median_seconds"])
+                / baseline["median_seconds"] * 100,
+                1,
+            )
         results.append(result)
+        comparison = (
+            f"; baseline {baseline['median_mib_per_second']:.2f} MiB/s, "
+            f"{result['recovery_speedup_percent']:+.1f}% faster"
+            if baseline is not None else ""
+        )
         print(
             f"  {result['median_mib_per_second']:.2f} MiB/s median; "
-            f"{result['max_active_requests']} max concurrent requests; verified",
+            f"{result['max_active_requests']} max concurrent requests; "
+            f"verified{comparison}",
             flush=True,
         )
 
     print("\nResults (median throughput):")
     print(
         f"{'MiB':>7} {'Latency':>9} {'Cap':>7} {'Strag.':>8} {'Offset':>9} {'Conn.':>6} "
-        f"{'MiB/s':>10} {'Spread':>8} {'Req/run':>9} {'Max active':>11}"
+        f"{'MiB/s':>10} {'Base':>10} {'Delta':>8} {'Spread':>8} {'Req/run':>9} {'Max active':>11}"
     )
     for result in results:
         slow_offset = result["slow_range_offset"]
@@ -402,6 +424,8 @@ def main() -> int:
             f"{offset_label:>9} "
             f"{result['connections']:6d} "
             f"{result['median_mib_per_second']:10.2f} "
+            f"{result.get('baseline_median_mib_per_second', 0):10.2f} "
+            f"{result.get('recovery_speedup_percent', 0):7.1f}% "
             f"{result['throughput_spread_percent']:7.1f}% "
             f"{result['requests_per_run']:9.1f} {result['max_active_requests']:11d}"
         )
