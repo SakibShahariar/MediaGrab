@@ -17,7 +17,7 @@ _USAGE = (
 HELP_TEXT = """MediaGrab command-line options:
   --help, -h                 Show this help
   --add-url URL [TITLE [FORMAT]] Add a direct HTTP(S) download
-  --add-candidate URL [TITLE [FORMAT]] Add a media candidate for review
+  --add-candidate URL [TITLE [FORMAT]] Add a media candidate for review\n  --review-url URL [TITLE [FORMAT]] Open download confirmation without queueing
   --format FORMAT            Output format for streams: mkv, mp4, m4a or vtt
   --list                     Print queue entries as JSON
   --status                   Print queue counts as JSON
@@ -81,7 +81,7 @@ def parse_command(args: list[str]) -> tuple[str, str | None, str | None, str | N
         return "add-batch", args[1], None, None
 
     candidate_kinds = {"--add-candidate-hls": "add-candidate-hls", "--add-candidate-dash": "add-candidate-dash"}
-    if len(args) in {2, 3, 4} and (args[0] in {"--add-url", "--add-candidate"} or args[0] in candidate_kinds):
+    if len(args) in {2, 3, 4} and (args[0] in {"--add-url", "--add-candidate", "--review-url"} or args[0] in candidate_kinds):
         if not is_valid_http_url(args[1]):
             raise ValueError(
                 "MediaGrab accepts only valid credential-free HTTP(S) URLs."
