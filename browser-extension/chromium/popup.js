@@ -685,7 +685,7 @@ async function acquireSharedScan(tab, force) {
   // The other view may have vanished without releasing its lock. Reuse any
   // same-page snapshot, even if it is just outside the normal freshness window;
   // otherwise fail open and perform this view's scan rather than spin forever.
-  const staleSnapshot = await readSharedScanSnapshot(tab.id, tab.url, 0);
+  const staleSnapshot = force ? null : await readSharedScanSnapshot(tab.id, tab.url, 0);
   return {snapshot: staleSnapshot, owner: null};
 }
 
@@ -2348,6 +2348,7 @@ if (pinToggleButton) {
     pinToggleButton.addEventListener("click", async () => {
       pinToggleButton.disabled = true;
       try {
+        await releaseSharedScan(activeSharedScanLease);
         if (typeof browser !== "undefined" && browser.sidebarAction && browser.sidebarAction.close) {
           await browser.sidebarAction.close();
         } else if (api.sidePanel && api.sidePanel.close) {
@@ -2370,6 +2371,10 @@ if (pinToggleButton) {
         } else {
           throw new Error("Persistent sidebar is not supported by this browser.");
         }
+        // Release the scan lease while the popup is still alive. Relying only
+        // on pagehide is unreliable because the browser may tear down the
+        // transient popup before the asynchronous message reaches background.
+        await releaseSharedScan(activeSharedScanLease);
         // Close the transient browser-action popup only after the sidebar opens.
         window.close();
       } catch (error) {
