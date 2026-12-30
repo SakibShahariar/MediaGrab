@@ -41,12 +41,18 @@ class _ServerState:
         self, payload: bytes, latency_seconds: float, per_connection_bytes_per_second: float,
         final_range_delay_seconds: float,
         slow_range_offset: int | None = None,
+        slow_range_offsets: tuple[int, ...] | None = None,
     ) -> None:
         self.payload = payload
         self.latency_seconds = latency_seconds
         self.per_connection_bytes_per_second = per_connection_bytes_per_second
         self.final_range_delay_seconds = final_range_delay_seconds
         self.slow_range_offset = slow_range_offset
+        self.slow_range_offsets = (
+            tuple(slow_range_offsets)
+            if slow_range_offsets is not None
+            else ((-1,) if slow_range_offset is None else (slow_range_offset,))
+        )
         self.lock = threading.Lock()
         self.delayed_range_offsets: set[int] = set()
         self.requests = 0
@@ -78,10 +84,11 @@ def _make_server(
     payload: bytes, latency_seconds: float, per_connection_bytes_per_second: float,
     final_range_delay_seconds: float = 0,
     slow_range_offset: int | None = None,
+    slow_range_offsets: tuple[int, ...] | None = None,
 ) -> tuple[ThreadingHTTPServer, _ServerState]:
     state = _ServerState(
         payload, latency_seconds, per_connection_bytes_per_second, final_range_delay_seconds,
-        slow_range_offset,
+        slow_range_offset, slow_range_offsets,
     )
 
     class RangeHandler(BaseHTTPRequestHandler):
@@ -112,16 +119,18 @@ def _make_server(
                         return
                     end = min(end, len(payload) - 1)
                     delay_final_range = False
-                    slow_marker = (
-                        -1 if state.slow_range_offset is None
-                        else state.slow_range_offset
+                    slow_marker = next(
+                        (
+                            marker for marker in state.slow_range_offsets
+                            if (
+                                end == len(payload) - 1
+                                if marker == -1
+                                else start <= marker <= end and end > start
+                            )
+                        ),
+                        None,
                     )
-                    is_slow_range = (
-                        end == len(payload) - 1
-                        if slow_marker == -1
-                        else start <= slow_marker <= end and end > start
-                    )
-                    if is_slow_range and state.final_range_delay_seconds:
+                    if slow_marker is not None and state.final_range_delay_seconds:
                         with state.lock:
                             if slow_marker not in state.delayed_range_offsets:
                                 state.delayed_range_offsets.add(slow_marker)
@@ -189,12 +198,17 @@ def benchmark_case(
     final_range_delay_ms: float = 0,
     recover_slow_ranges: bool = True,
     slow_range_offset: int | None = None,
+    slow_range_offsets: tuple[int, ...] | None = None,
 ) -> dict[str, Any]:
     """Run repeated verified downloads and return median performance metrics."""
     if (
         size_bytes <= 0 or repeats < 1 or latency_ms < 0
         or per_connection_mib < 0 or final_range_delay_ms < 0
         or (slow_range_offset is not None and not 0 <= slow_range_offset < size_bytes)
+        or (
+            slow_range_offsets is not None
+            and any(not 0 <= offset < size_bytes for offset in slow_range_offsets)
+        )
     ):
         raise ValueError(
             "size_bytes and repeats must be positive; latency, bandwidth and straggler settings cannot be negative"
@@ -207,7 +221,7 @@ def benchmark_case(
     bytes_per_second = per_connection_mib * 1024 * 1024
     server, state = _make_server(
         payload, latency_ms / 1000, bytes_per_second, final_range_delay_ms / 1000,
-        slow_range_offset,
+        slow_range_offset, slow_range_offsets,
     )
     # Keep each local benchmark independent of learned per-origin settings
     # from other cases (or from earlier tests reusing an ephemeral port).
@@ -260,6 +274,7 @@ def benchmark_case(
         "per_connection_mib": per_connection_mib,
         "final_range_delay_ms": final_range_delay_ms,
         "slow_range_offset": slow_range_offset,
+        "slow_range_offsets": list(slow_range_offsets) if slow_range_offsets is not None else None,
         "slow_range_recovery": recover_slow_ranges,
         "repeats": repeats,
         "run_seconds": [round(duration, 6) for duration in durations],
