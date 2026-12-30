@@ -28,6 +28,18 @@ def test_tuner_reuses_best_measured_count_without_speculative_probes() -> None:
     assert tuner.select(host, 4) == 2
 
 
+
+def test_tuner_reports_reusable_measurement_within_current_limit() -> None:
+    tuner = HostConnectionTuner()
+    host = "cdn.example.test:443"
+
+    assert tuner.has_measurement(host, 8) is False
+    tuner.observe(host, 4, 100.0)
+    assert tuner.has_measurement(host, 8) is True
+    assert tuner.has_measurement(host, 4) is True
+    assert tuner.has_measurement(host, 2) is False
+
+
 def test_tuner_never_exceeds_a_reduced_user_limit() -> None:
     tuner = HostConnectionTuner()
     host = "cdn.example.test:443"
