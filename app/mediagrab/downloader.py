@@ -968,6 +968,9 @@ class DownloadTask:
                             second_path = partial.with_name(
                                 f"{partial.name}.seg{len(segments):05d}"
                             )
+                            # This path is not referenced by the current manifest;
+                            # never trust an orphan left by an interrupted older run.
+                            second_path.unlink(missing_ok=True)
                             updated_ranges = list(ranges)
                             updated_ranges[-1] = (original_start, split_end)
                             updated_ranges.append((second_start, original_end))
