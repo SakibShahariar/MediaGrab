@@ -273,28 +273,43 @@ api.permissions.onRemoved.addListener((removed) => {
 });
 
 
-const activeSharedScans = new Map();
+const SHARED_SCAN_LEASES_KEY = "mediagrabSharedScanLeases";
+let sharedScanLeaseQueue = Promise.resolve();
 api.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message || message.type !== "mediagrab:shared-scan") return false;
-  if (message.action === "acquire" && Number.isInteger(message.tabId)) {
-    const existing = activeSharedScans.get(message.tabId);
-    if (existing && Date.now() - existing.startedAt < 120000) {
-      sendResponse({acquired: false});
-      return false;
+  const operation = sharedScanLeaseQueue.then(async () => {
+    const stored = await api.storage.session.get(SHARED_SCAN_LEASES_KEY);
+    const leases = stored[SHARED_SCAN_LEASES_KEY] || {};
+    if (message.action === "acquire" && Number.isInteger(message.tabId)) {
+      const key = String(message.tabId);
+      const existing = leases[key];
+      if (existing && Number.isFinite(existing.expiresAt) && existing.expiresAt > Date.now()) {
+        sendResponse({acquired: false});
+        return;
+      }
+      const owner = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+      leases[key] = {owner, expiresAt: Date.now() + 120000};
+      await api.storage.session.set({[SHARED_SCAN_LEASES_KEY]: leases});
+      sendResponse({acquired: true, owner});
+      return;
     }
-    const owner = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
-    activeSharedScans.set(message.tabId, {owner, startedAt: Date.now()});
-    sendResponse({acquired: true, owner});
-    return false;
-  }
-  if (message.action === "release" && typeof message.owner === "string") {
-    for (const [tabId, lease] of activeSharedScans) {
-      if (lease.owner === message.owner) activeSharedScans.delete(tabId);
+    if (message.action === "release" && typeof message.owner === "string") {
+      let changed = false;
+      for (const [key, lease] of Object.entries(leases)) {
+        if (lease && lease.owner === message.owner) {
+          delete leases[key];
+          changed = true;
+        }
+      }
+      if (changed) await api.storage.session.set({[SHARED_SCAN_LEASES_KEY]: leases});
+      sendResponse({released: true});
     }
-    sendResponse({released: true});
-    return false;
-  }
-  return false;
+  });
+  sharedScanLeaseQueue = operation.catch((error) => {
+    console.error("MediaGrab shared scan coordination failed:", error.message);
+    sendResponse({error: "Shared scan coordination unavailable."});
+  });
+  return true;
 });
 
 api.runtime.onInstalled.addListener(() => {
