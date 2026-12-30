@@ -816,8 +816,15 @@ class DownloadTask:
         # Compare only complete trials where every selected worker could run.
         downloaded_bytes = max(0, progress["bytes"] - resumed)
         elapsed = time.monotonic() - measurement_started
-        if max_workers == selected_connections and downloaded_bytes >= 256 * 1024 and elapsed >= 0.05:
-            _HOST_CONNECTION_TUNER.observe(host, controller.best_connections, downloaded_bytes / elapsed)
+        if (
+            max_workers == selected_connections
+            and controller.best_bytes_per_second is not None
+            and downloaded_bytes >= 256 * 1024
+            and elapsed >= 0.05
+        ):
+            _HOST_CONNECTION_TUNER.observe(
+                host, controller.best_connections, controller.best_bytes_per_second
+            )
 
         with partial.open("wb") as output:
             for path in segments:
