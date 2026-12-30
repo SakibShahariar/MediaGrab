@@ -14,6 +14,7 @@ import json
 import math
 import os
 import re
+import socket
 import threading
 import time
 import urllib.error
@@ -127,6 +128,27 @@ class _RangeRequestControl:
             response = self._response
             self._response = None
         if response is not None:
+            # Shutdown the underlying socket first: closing a buffered
+            # response from another thread alone can wait on the read lock
+            # instead of interrupting a blocked read.
+            current = response
+            for _ in range(6):
+                candidates = (current, getattr(current, "raw", None))
+                interrupted = False
+                for candidate in candidates:
+                    sock = getattr(candidate, "_sock", None)
+                    if sock is not None and hasattr(sock, "shutdown"):
+                        try:
+                            sock.shutdown(socket.SHUT_RDWR)
+                        except OSError:
+                            pass
+                        interrupted = True
+                        break
+                if interrupted:
+                    break
+                current = getattr(current, "fp", None)
+                if current is None:
+                    break
             try:
                 response.close()
             except Exception:
