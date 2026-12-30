@@ -94,6 +94,9 @@ window .mg-review-destination { padding: 12px; border-radius: 12px; }
 window .mg-review-destination label.monospace { font-size: 0.9em; }
 window .mg-activity-card { padding: 16px; }
 window .mg-activity-card .title-1 { font-weight: 700; }
+window .mg-compact-row { min-height: 72px; }
+window .boxed-list row { min-height: 84px; }
+window .boxed-list progressbar { min-width: 144px; }
 window.mg-reduced-motion * { transition: 0s; }
 """
 
@@ -308,14 +311,14 @@ class DownloadRow(Adw.ActionRow):
         self.add_suffix(self.type_chip)
 
         self.status_label = Gtk.Label(label="Queued")
-        self.status_label.set_width_chars(14)
+        self.status_label.set_width_chars(12)
         self.status_label.set_xalign(1)
         self.add_suffix(self.status_label)
 
         self.progress = Gtk.ProgressBar()
         set_accessible_label(self.progress, "Download progress")
         self.progress.set_valign(Gtk.Align.CENTER)
-        self.progress.set_size_request(88, -1)
+        self.progress.set_size_request(144, -1)
         self.add_suffix(self.progress)
 
         self.more_button = Gtk.Button.new_from_icon_name("view-more-symbolic")
@@ -343,8 +346,12 @@ class DownloadRow(Adw.ActionRow):
         self.candidate_action_button.set_visible(False)
         self.dismiss_candidate_button.set_visible(False)
         self.pause_button = Gtk.Button.new_from_icon_name("media-playback-pause-symbolic")
+        self.pause_button.add_css_class("flat")
+        self.pause_button.set_tooltip_text("Pause download")
         set_accessible_label(self.pause_button, "Pause direct download")
         self.pause_button.connect("clicked", self._on_pause)
+        self.add_suffix(self.pause_button)
+        self.pause_button.set_visible(False)
         self.cancel_button = Gtk.Button.new_from_icon_name("process-stop-symbolic")
         set_accessible_label(self.cancel_button, "Cancel download")
         self.cancel_button.connect("clicked", self._on_cancel)
@@ -483,8 +490,8 @@ class DownloadRow(Adw.ActionRow):
     def set_narrow_layout(self, narrow: bool) -> None:
         """Reduce secondary row chrome before the queue becomes horizontally cramped."""
         self.type_chip.set_visible(not narrow and not self.is_stream_task)
-        self.status_label.set_width_chars(5 if narrow else 10)
-        self.progress.set_size_request(48 if narrow else 88, -1)
+        self.status_label.set_width_chars(7 if narrow else 12)
+        self.progress.set_size_request(72 if narrow else 144, -1)
         # Keep the subtitle focused on transfer progress; protocol details
         # belong in the download details view, not the primary queue row.
         self.set_subtitle_lines(2)
@@ -584,7 +591,19 @@ class DownloadRow(Adw.ActionRow):
         self.window.show_remove_options(self)
 
     def _on_pause(self, _button: Gtk.Button) -> None:
-        self.window.pause_download(self)
+        if self.status_label.get_text() in {"Paused", "Interrupted"}:
+            self.window.retry_download(self)
+        else:
+            self.window.pause_download(self)
+
+    def set_pause_presentation(self, paused: bool) -> None:
+        self.pause_button.set_icon_name(
+            "media-playback-start-symbolic" if paused
+            else "media-playback-pause-symbolic"
+        )
+        action = "Resume" if paused else "Pause"
+        self.pause_button.set_tooltip_text(f"{action} download")
+        set_accessible_label(self.pause_button, f"{action} download")
 
     def set_thumbnail(self) -> None:
         """Use a cached browser poster when one is available and readable."""
@@ -611,13 +630,18 @@ class DownloadRow(Adw.ActionRow):
         self.transferred_bytes = max(self.transferred_bytes, progress.received)
         total = progress.total if progress.total and progress.total > 0 else self.expected_size
         if total and total > 0:
-            self.progress.set_fraction(min(progress.received / total, 1.0))
+            self.expected_size = total
+            fraction = min(progress.received / total, 1.0)
+            self.progress.set_fraction(fraction)
+            self.progress.set_show_text(True)
+            self.progress.set_text(f"{fraction:.0%}")
             size_text = f"{format_size(progress.received)} / {format_size(total)}"
             remaining = total - progress.received
             eta = format_eta(remaining / progress.bytes_per_second) if progress.bytes_per_second > 0 and remaining > 0 else None
             if eta:
                 size_text = f"{size_text} · {eta}"
         else:
+            self.progress.set_show_text(False)
             self.progress.pulse()
             size_text = f"{format_size(progress.received)} received"
 
@@ -629,6 +653,8 @@ class DownloadRow(Adw.ActionRow):
         elif self.is_active:
             self.status_label.set_text(format_bytes(progress.bytes_per_second))
             self.speed_bps = progress.bytes_per_second
+            self.pause_button.set_visible(isinstance(self.task, DownloadTask))
+            self.set_pause_presentation(False)
         self.window._update_summary()
         self._progress_text = size_text
         self.elapsed_seconds = self._elapsed_now()
@@ -646,8 +672,10 @@ class DownloadRow(Adw.ActionRow):
         self.cancel_button.set_sensitive(False)
         self.cancel_button.set_visible(False)
         self.remove_button.set_sensitive(True)
-        self.pause_button.set_sensitive(False)
-        self.pause_button.set_visible(False)
+        self.pause_button.set_sensitive(True)
+        paused = state in {"Paused", "Interrupted"}
+        self.pause_button.set_visible(paused and isinstance(self.task, DownloadTask))
+        self.set_pause_presentation(paused)
         is_candidate = state == "Detected"
         is_scheduled = state == "Scheduled"
         self.retry_button.set_visible(False)
@@ -884,6 +912,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         activity_stats.set_row_spacing(2)
         activity_stats.set_column_homogeneous(True)
         self.activity_stat_values: dict[str, Gtk.Label] = {}
+        self.activity_stat_captions: dict[str, Gtk.Label] = {}
         for column, (key, caption) in enumerate((
             ("active", _("Active")),
             ("queued", _("Queued")),
@@ -900,6 +929,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             activity_stats.attach(value, column, 0, 1, 1)
             activity_stats.attach(detail, column, 1, 1, 1)
             self.activity_stat_values[key] = value
+            self.activity_stat_captions[key] = detail
         self.activity_card.append(activity_stats)
         self.activity_card.set_visible(False)
         content.append(self.activity_card)
@@ -1340,25 +1370,37 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             row for row in self._rows
             if row.status_label.get_text() in {"Queued", "Waiting for a network connection"}
         ]
-        known_remaining = [
-            max(0, row.expected_size - row.transferred_bytes)
-            for row in self._rows
-            if row.expected_size is not None
-            and row.status_label.get_text() not in {"Completed", "Failed", "Cancelled", "Detected"}
+        live_rows = [
+            row for row in self._rows
+            if row.is_active or row in self._pending_downloads
+            or row.status_label.get_text() in {"Queued", "Waiting for a network connection"}
         ]
-        remaining = sum(known_remaining)
+        known_rows = [row for row in live_rows if row.expected_size is not None]
+        unknown_rows = [row for row in live_rows if row.expected_size is None]
+        remaining = sum(
+            max(0, row.expected_size - row.transferred_bytes)
+            for row in known_rows if row.expected_size is not None
+        )
+        received = sum(row.transferred_bytes for row in live_rows)
         self.activity_speed_label.set_text(format_bytes(speed))
         self.activity_stat_values["active"].set_text(str(len(active)))
         self.activity_stat_values["queued"].set_text(str(len(queued)))
-        self.activity_stat_values["remaining"].set_text(
-            format_size(remaining) if known_remaining else "—"
-        )
-        self.activity_stat_values["eta"].set_text(
-            format_eta(remaining / speed) if known_remaining and speed > 0 and remaining else "—"
-        )
+        if unknown_rows:
+            self.activity_stat_captions["remaining"].set_text(_("Received"))
+            self.activity_stat_values["remaining"].set_text(format_size(received))
+            self.activity_stat_captions["eta"].set_text(_("ETA"))
+            self.activity_stat_values["eta"].set_text(_("Unknown size"))
+        else:
+            self.activity_stat_captions["remaining"].set_text(_("Remaining"))
+            self.activity_stat_values["remaining"].set_text(
+                format_size(remaining) if known_rows else "—"
+            )
+            self.activity_stat_captions["eta"].set_text(_("Estimated time"))
+            eta = format_eta(remaining / speed) if known_rows and speed > 0 and remaining else None
+            self.activity_stat_values["eta"].set_text(eta or "—")
         has_activity = bool(active or queued)
         self.activity_card.set_visible(has_activity)
-        self.summary_label.set_text(format_bytes(speed) + "/s" if active else "")
+        self.summary_label.set_text(format_bytes(speed) if active else "")
         self.summary_label.set_visible(False)
         self._refresh_queue_controls()
         self._refresh_sidebar_counts()
