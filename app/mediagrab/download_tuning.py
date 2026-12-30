@@ -125,7 +125,9 @@ class AdaptiveConcurrencyController:
         overloaded: bool = False,
     ) -> int:
         """Return the worker-slot limit after a sufficiently large sample."""
-        if sample_bytes < self.min_sample_bytes or bytes_per_second <= 0:
+        if not overloaded and (
+            sample_bytes < self.min_sample_bytes or bytes_per_second <= 0
+        ):
             return self.active_connections
         with self._lock:
             if overloaded:
