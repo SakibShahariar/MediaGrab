@@ -36,7 +36,7 @@ def validate_message(message: object) -> str:
     if message.get("version") != PROTOCOL_VERSION:
         raise ProtocolError("unsupported protocol version")
     message_type = message.get("type")
-    if not isinstance(message_type, str) or message_type not in {"add-url", "add-candidate"}:
+    if not isinstance(message_type, str) or message_type not in {"add-url", "add-candidate", "review-url"}:
         raise ProtocolError("unsupported message type")
     url = message.get("url")
     if not isinstance(url, str) or not url or len(url) > 16_384:
@@ -59,7 +59,7 @@ def _store_browser_thumbnail(url: str, message: dict[str, object]) -> None:
     """Persist a small browser-captured JPEG and its declared page metadata."""
     encoded = message.get("thumbnail_data")
     image: bytes | None = None
-    if message.get("type") not in {"add-url", "add-candidate"}:
+    if message.get("type") not in {"add-url", "add-candidate", "review-url"}:
         if encoded is not None:
             raise ProtocolError("thumbnail_data is supported only for URL handoffs")
         return
@@ -220,9 +220,9 @@ def handle_message(message: object, *, executable: str = "mediagrab") -> dict[st
     message_type = message.get("type") if isinstance(message, dict) else None
     if isinstance(message, dict):
         _store_browser_thumbnail(url, message)
-    argument = "--add-candidate" if message_type == "add-candidate" else "--add-url"
+    argument = "--review-url" if message_type == "review-url" else "--add-candidate" if message_type == "add-candidate" else "--add-url"
     media_kind = message.get("media_kind") if isinstance(message, dict) else None
-    if message_type == "add-candidate" and media_kind is not None:
+    if message_type in {"add-candidate", "review-url"} and media_kind is not None:
         if media_kind not in {"hls", "dash"}:
             raise ProtocolError("media_kind must be hls or dash")
         argument = "--add-candidate-" + media_kind
