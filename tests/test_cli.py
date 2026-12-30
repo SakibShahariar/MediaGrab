@@ -166,3 +166,24 @@ def test_parse_rejects_invalid_batch() -> None:
         parse_command(["--add-batch", "not json"])
     with pytest.raises(ValueError, match="invalid URL"):
         parse_command(["--add-batch", json.dumps({"batch": "b1", "items": [{"url": "file:///etc/passwd"}]})])
+
+
+
+def test_parse_browser_metadata_handoff_with_exact_size() -> None:
+    payload = json.dumps({
+        "url": "https://cdn.example.test/video.mp4",
+        "title": "Video.mp4",
+        "format": "mp4",
+        "expected_size": 123456789,
+    })
+    action, argument, title, output_format = parse_command(["--add-url-metadata", payload])
+    assert action == "add-url-metadata"
+    assert json.loads(argument)["expected_size"] == 123456789
+    assert title is None and output_format is None
+
+
+@pytest.mark.parametrize("size", [True, -1, 1.25, "100", 2**53])
+def test_parse_browser_metadata_rejects_invalid_expected_size(size) -> None:
+    payload = json.dumps({"url": "https://example.test/file.mp4", "expected_size": size})
+    with pytest.raises(ValueError, match="expected_size"):
+        parse_command(["--add-url-metadata", payload])
