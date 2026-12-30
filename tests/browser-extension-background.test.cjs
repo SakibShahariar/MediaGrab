@@ -28,6 +28,7 @@ function loadBackground(browserName, fetchImpl = undefined) {
   const permissionRemoved = makeEvent();
   const installed = makeEvent();
   const startup = makeEvent();
+  const runtimeMessage = makeEvent();
   const menuClicked = makeEvent();
   let webRequestRegistration = null;
 
@@ -48,6 +49,7 @@ function loadBackground(browserName, fetchImpl = undefined) {
     runtime: {
       onInstalled: installed,
       onStartup: startup,
+      onMessage: runtimeMessage,
       lastError: null,
       sendNativeMessage(host, message, callback) {
         sentMessages.push({host, message});
@@ -80,7 +82,7 @@ function loadBackground(browserName, fetchImpl = undefined) {
   vm.runInNewContext(fs.readFileSync(file, "utf8"), context, {filename: file});
   return {
     session, get storageWrites() { return storageWrites; }, menus, sentMessages, errors, webRequestRegistration,
-    tabsUpdated, tabsRemoved, permissionRemoved, installed, startup, menuClicked
+    tabsUpdated, tabsRemoved, permissionRemoved, installed, startup, runtimeMessage, menuClicked
   };
 }
 
