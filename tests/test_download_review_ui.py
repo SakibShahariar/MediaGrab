@@ -84,3 +84,21 @@ def test_detected_candidate_is_removed_only_after_successful_queue_handoff() -> 
     assert 'elif response == "replace"' in duplicate
     assert duplicate.count("self.dismiss_candidate(candidate_row, notify=False)") == 2
     assert 'elif response == "skip":' in duplicate
+
+
+
+def test_live_activity_dashboard_uses_theme_native_adwaita_styling() -> None:
+    source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    dashboard = source.split("# Theme-native activity dashboard:", 1)[1].split("# Queue toolbar:", 1)[0]
+    summary = source.split("def _update_summary(", 1)[1].split("def _refresh_footer_visibility(", 1)[0]
+    assert 'self.activity_card.add_css_class("card")' in dashboard
+    assert 'self.activity_speed_label.add_css_class("title-1")' in dashboard
+    assert 'self.speed_graph.set_draw_func(self._draw_speed_graph)' in dashboard
+    assert '("active", _("Active"))' in dashboard
+    assert '("queued", _("Queued"))' in dashboard
+    assert '("remaining", _("Remaining"))' in dashboard
+    assert '("eta", _("Estimated time"))' in dashboard
+    assert 'format_eta(remaining / speed)' in summary
+    assert "format_size(remaining)" in summary
+    assert "#3584e4" not in dashboard
+    assert "background-color:" not in dashboard
