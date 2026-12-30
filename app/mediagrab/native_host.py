@@ -232,8 +232,8 @@ def handle_message(message: object, *, executable: str = "mediagrab") -> dict[st
         raise ProtocolError("format must be mkv, mp4, m4a or vtt")
     audio_url = message.get("audio_url") if isinstance(message, dict) else None
     if audio_url is not None:
-        if message_type != "add-url":
-            raise ProtocolError("audio_url is supported only for add-url messages")
+        if message_type not in {"add-url", "review-url"}:
+            raise ProtocolError("audio_url is supported only for add-url or review-url messages")
         audio_url = validate_message({"version": PROTOCOL_VERSION, "type": "add-url", "url": audio_url})
         if title is not None and (
             not isinstance(title, str) or len(title) > 200
@@ -246,7 +246,7 @@ def handle_message(message: object, *, executable: str = "mediagrab") -> dict[st
             payload["title"] = title.strip()
         if output_format is not None:
             payload["format"] = output_format
-        command = [executable, "--add-stream", json.dumps(payload, separators=(",", ":"), ensure_ascii=False)]
+        command = [executable, "--review-stream" if message_type == "review-url" else "--add-stream", json.dumps(payload, separators=(",", ":"), ensure_ascii=False)]
     else:
         command = [executable, argument, url]
         if title is not None:
