@@ -46,6 +46,7 @@ for (const browserName of EXTENSIONS) {
     assert.match(source, /SHARED_SCAN_SNAPSHOT_KEY = "mediagrabSharedScanSnapshots"/);
     assert.match(source, /async function acquireSharedScan\(tab, force\)/);
     assert.match(source, /function settleWithin\(task, timeoutMs, fallback\)/);
+    assert.match(source, /const waitDeadline = Date\.now\(\) \+ 5000/);
     assert.match(source, /attempt < 16/);
     assert.match(source, /response && response\.error/);
     assert.match(source, /const staleSnapshot = force \? null : await readSharedScanSnapshot/);
