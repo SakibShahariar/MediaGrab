@@ -562,3 +562,13 @@ def test_video_cards_use_page_and_video_thumbnail_metadata() -> None:
         assert 'if (isVideo && !item.thumbnail && pageMeta.thumbnail) item.thumbnail = pageMeta.thumbnail;' in source
         assert 'image.src = item.thumbnail;' in source
 
+
+
+
+def test_individual_download_action_opens_native_review_without_marking_added() -> None:
+    for browser in ("chromium", "firefox"):
+        source = (EXT / browser / "popup.js").read_text(encoding="utf-8")
+        assert 'makeAction("review-url", "Download", "Added", "download")' in source
+        assert 'const reviewOnly = type === "review-url";' in source
+        assert 'node.dataset.reviewOpened = "true";' in source
+        assert 'statusNode.textContent = "Download confirmation opened in MediaGrab. Confirm or cancel there."; ' not in source
