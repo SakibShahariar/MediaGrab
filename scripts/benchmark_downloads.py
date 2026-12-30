@@ -44,6 +44,7 @@ class _ServerState:
         self.per_connection_bytes_per_second = per_connection_bytes_per_second
         self.final_range_delay_seconds = final_range_delay_seconds
         self.lock = threading.Lock()
+        self.final_range_delay_applied = False
         self.requests = 0
         self.active = 0
         self.max_active = 0
@@ -104,10 +105,12 @@ def _make_server(
                         self.end_headers()
                         return
                     end = min(end, len(payload) - 1)
-                    # Delay only the final byte range to model a single slow
-                    # straggler after the rest of the queue has drained.
+                    delay_final_range = False
                     if end == len(payload) - 1 and state.final_range_delay_seconds:
-                        time.sleep(state.final_range_delay_seconds)
+                        with state.lock:
+                            if not state.final_range_delay_applied:
+                                state.final_range_delay_applied = True
+                                delay_final_range = True
                     body = memoryview(payload)[start : end + 1]
                     self.send_response(206)
                     self.send_header("Content-Range", f"bytes {start}-{end}/{len(payload)}")
@@ -122,6 +125,10 @@ def _make_server(
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("Connection", "close")
                 self.end_headers()
+                # Delay after headers so the downloader owns a cancellable
+                # response object while the final range is stalled.
+                if range_header and delay_final_range:
+                    time.sleep(state.final_range_delay_seconds)
 
                 block_size = 256 * 1024
                 for offset in range(0, len(body), block_size):
@@ -154,6 +161,7 @@ def benchmark_case(
     repeats: int = 3,
     per_connection_mib: float = 0,
     final_range_delay_ms: float = 0,
+    recover_slow_ranges: bool = True,
 ) -> dict[str, Any]:
     """Run repeated verified downloads and return median performance metrics."""
     if (
@@ -191,7 +199,9 @@ def benchmark_case(
                     connections=connections,
                     chunk_size=128 * 1024,
                     timeout=30,
-                ).run()
+                )
+                task._recover_slow_ranges = recover_slow_ranges
+                result = task.run()
                 durations.append(time.perf_counter() - started)
                 digest = hashlib.sha256(result.read_bytes()).hexdigest()
                 if result.stat().st_size != size_bytes or digest != expected_digest:
@@ -214,6 +224,7 @@ def benchmark_case(
         "latency_ms": latency_ms,
         "per_connection_mib": per_connection_mib,
         "final_range_delay_ms": final_range_delay_ms,
+        "slow_range_recovery": recover_slow_ranges,
         "repeats": repeats,
         "median_seconds": round(median_seconds, 6),
         "min_seconds": round(min(durations), 6),

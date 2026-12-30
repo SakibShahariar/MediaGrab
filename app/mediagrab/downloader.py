@@ -573,6 +573,8 @@ class DownloadTask:
                 errors.append(exc)
                 return
             except urllib.error.HTTPError as exc:
+                if control is not None and control.cancelled:
+                    return
                 # Retry only statuses that commonly represent temporary
                 # server/load conditions. Retrying permanent 4xx responses
                 # just delays a failure that cannot recover on its own.
@@ -616,6 +618,8 @@ class DownloadTask:
                         errors.append(DownloadError("Download cancelled"))
                     return
             except BaseException as exc:
+                if control is not None and control.cancelled:
+                    return
                 errors.append(exc)
                 return
 
@@ -894,6 +898,7 @@ class DownloadTask:
                         active_path == segments[-1]
                         and active["end"] == total - 1
                         and worker_id < allowed_workers["count"]
+                        and not active["control"].cancelled
                     ):
                         try:
                             current_size = active_path.stat().st_size
@@ -915,7 +920,10 @@ class DownloadTask:
                     deadline = time.monotonic() + self.timeout
                     while worker_id in active_ranges and time.monotonic() < deadline:
                         worker_condition.wait(timeout=0.05)
+                    request_stopped = worker_id not in active_ranges
                 try:
+                    if not request_stopped:
+                        continue
                     original_start = int(active["start"])
                     original_end = int(active["end"])
                     original_path = active["path"]

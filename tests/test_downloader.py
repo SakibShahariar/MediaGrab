@@ -2294,23 +2294,33 @@ def test_fresh_segment_layout_queues_four_chunks_per_connection(
     assert max(end - start + 1 for start, end in claimed) <= 2 * 1024 * 1024
     assert partial.read_bytes() == payload
 
-def test_slow_final_range_benchmark_verifies_and_reports_straggler_delay() -> None:
+def test_slow_final_range_recovery_beats_the_straggler_baseline() -> None:
     from scripts.benchmark_downloads import benchmark_case
 
-    started = time.perf_counter()
-    result = benchmark_case(
-        size_bytes=256 * 1024,
+    baseline = benchmark_case(
+        size_bytes=4 * 1024 * 1024,
         connections=2,
         latency_ms=0,
         repeats=1,
-        final_range_delay_ms=100,
+        final_range_delay_ms=2500,
+        recover_slow_ranges=False,
+    )
+    recovered = benchmark_case(
+        size_bytes=4 * 1024 * 1024,
+        connections=2,
+        latency_ms=0,
+        repeats=1,
+        final_range_delay_ms=2500,
+        recover_slow_ranges=True,
     )
 
-    assert result["verified"] is True
-    assert time.perf_counter() - started >= 0.1
-    assert result["final_range_delay_ms"] == 100
-    assert result["size_bytes"] == 256 * 1024
-    assert result["requests_per_run"] >= 2
+    assert baseline["verified"] is True
+    assert recovered["verified"] is True
+    assert baseline["slow_range_recovery"] is False
+    assert recovered["slow_range_recovery"] is True
+    assert recovered["median_seconds"] < baseline["median_seconds"] - 0.5
+    assert recovered["max_active_requests"] <= 2
+    assert recovered["requests_per_run"] > baseline["requests_per_run"]
 
 
 
