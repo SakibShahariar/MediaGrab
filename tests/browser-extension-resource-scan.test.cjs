@@ -695,6 +695,51 @@ for (const browserName of EXTENSIONS) {
     assert.equal(context.candidateHeight({label: "Video"}), 0);
   });
 
+  test(browserName + ": keeps same-URL quality representations separate and suppresses ambiguous partial repeats", () => {
+    const identityStart = source.indexOf("function candidateDedupKey(");
+    const identityEnd = source.indexOf("\nfunction candidateKindScore(", identityStart);
+    const mergeStart = source.indexOf("function candidateCanMerge(");
+    const mergeEnd = source.indexOf("\nfunction candidateStorageChangeRequiresScan(", mergeStart);
+    const cacheStart = source.indexOf("function mergeCandidateMetadata(");
+    const cacheEnd = source.indexOf("\nasync function probeVideoMetadata(", cacheStart);
+    const code = source.slice(identityStart, identityEnd) + "\n" +
+      source.slice(mergeStart, mergeEnd) + "\n" +
+      source.slice(cacheStart, cacheEnd) +
+      "\nthis.upsertCandidate = upsertCandidate; this.retainCandidateMetadata = retainCandidateMetadata;";
+    const context = {URL};
+    vm.runInNewContext(code, context);
+    const candidates = new Map();
+    context.upsertCandidate(candidates, {
+      url: "https://cdn.example.com/shared.mp4?token=a", kind: "Video file", width: 1280, height: 720, bandwidth: 1800000
+    });
+    context.upsertCandidate(candidates, {
+      url: "https://cdn.example.com/shared.mp4?token=b", kind: "Video file", width: 1920, height: 1080, bandwidth: 4200000
+    });
+    assert.equal(candidates.size, 2, "different stream representations on one URL must remain separate");
+    const cache = new Map();
+    context.retainCandidateMetadata(cache, 7, {
+      url: "https://cdn.example.com/shared.mp4?token=a", kind: "Video file", width: 1280, height: 720, bandwidth: 1800000
+    });
+    context.retainCandidateMetadata(cache, 7, {
+      url: "https://cdn.example.com/shared.mp4?token=b", kind: "Video file", width: 1920, height: 1080, bandwidth: 4200000
+    });
+    const ambiguous = context.retainCandidateMetadata(cache, 7, {
+      url: "https://cdn.example.com/shared.mp4?token=c", kind: "Video file", width: null, height: null
+    });
+    assert.equal(ambiguous, null, "a partial repeat must not borrow an arbitrary variant or create a third row");
+    assert.equal(cache.size, 2);
+
+    const single = new Map();
+    context.retainCandidateMetadata(single, 7, {
+      url: "https://cdn.example.com/single.mp4?token=a", kind: "Video file", width: 1920, height: 1080
+    });
+    const enriched = context.retainCandidateMetadata(single, 7, {
+      url: "https://cdn.example.com/single.mp4?token=b", kind: "Video file", width: null, height: null
+    });
+    assert.equal(enriched.height, 1080, "a unique partial repeat must retain its known resolution");
+    assert.equal(single.size, 1);
+  });
+
   test(browserName + ": enriches duplicate scan and manifest candidates instead of discarding metadata", () => {
     assert.match(source, /upsertCandidate\(found, candidate\)/);
     assert.match(source, /upsertCandidate\(expanded, row\)/);
