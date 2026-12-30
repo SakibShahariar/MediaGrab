@@ -3168,6 +3168,59 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         content.append(hero)
         content.append(group)
 
+        advanced_group = Adw.PreferencesGroup()
+        advanced = Adw.ExpanderRow(
+            title="Advanced options",
+            subtitle="Checksum, scheduling, mirrors and transfer limit",
+        )
+        checksum_entry = Adw.EntryRow(title="Checksum (optional)")
+        set_accessible_label(checksum_entry, "Optional checksum")
+        checksum_entry.set_text(expected_checksum or "")
+        advanced.add_row(checksum_entry)
+
+        schedule_entry = Adw.EntryRow(title="Start at · YYYY-MM-DD HH:MM")
+        set_accessible_label(schedule_entry, "Scheduled start time")
+        schedule_entry.set_text(start_at or "")
+        advanced.add_row(schedule_entry)
+
+        repeat_row = Adw.ComboRow(
+            title="Repeat",
+            model=Gtk.StringList.new(["Once", "Daily", "Weekly"]),
+        )
+        set_accessible_label(repeat_row, "Repeat schedule")
+        repeat_row.set_selected({"daily": 1, "weekly": 2}.get(repeat or "", 0))
+        advanced.add_row(repeat_row)
+
+        mirror_entry = Gtk.TextView()
+        mirror_entry.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        mirror_entry.set_left_margin(8)
+        mirror_entry.set_right_margin(8)
+        mirror_entry.set_top_margin(8)
+        mirror_entry.set_bottom_margin(8)
+        set_accessible_label(mirror_entry, "Mirror URLs, one per line")
+        mirror_buffer = mirror_entry.get_buffer()
+        mirror_buffer.set_text("\\n".join(mirrors or []))
+        mirror_scroller = Gtk.ScrolledWindow()
+        mirror_scroller.set_min_content_height(76)
+        mirror_scroller.set_max_content_height(104)
+        mirror_scroller.set_child(mirror_entry)
+        mirror_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        mirror_label = Gtk.Label(label="Mirror URLs · optional, one HTTP(S) URL per line")
+        mirror_label.set_xalign(0)
+        mirror_label.add_css_class("dim-label")
+        mirror_box.append(mirror_label)
+        mirror_box.append(mirror_scroller)
+        advanced.add_row(mirror_box)
+
+        speed_limit_entry = Adw.EntryRow(
+            title="Speed limit (KB/s; blank = app default, 0 = unlimited)"
+        )
+        set_accessible_label(speed_limit_entry, "Per-download speed limit in kilobytes per second")
+        speed_limit_entry.set_text(str(speed_limit_kbps) if speed_limit_kbps is not None else "")
+        advanced.add_row(speed_limit_entry)
+        advanced_group.add(advanced)
+        content.append(advanced_group)
+
         destination_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         destination_card.add_css_class("card")
         destination_card.add_css_class("mg-review-destination")
@@ -3199,17 +3252,52 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 self.toast_overlay.add_toast(Adw.Toast.new("Choose an existing absolute destination folder."))
                 destination_row.grab_focus()
                 return False
+            selected_checksum = checksum_entry.get_text().strip() or None
+            selected_schedule = schedule_entry.get_text().strip() or None
+            if selected_schedule:
+                try:
+                    parse_schedule(selected_schedule)
+                except ValueError as exc:
+                    self.toast_overlay.add_toast(Adw.Toast.new(str(exc)))
+                    schedule_entry.grab_focus()
+                    return False
+            selected_repeat = (
+                {1: "daily", 2: "weekly"}.get(repeat_row.get_selected())
+                if selected_schedule else None
+            )
+            raw_limit = speed_limit_entry.get_text().strip()
+            selected_speed_limit: int | None = None
+            if raw_limit:
+                try:
+                    selected_speed_limit = int(raw_limit)
+                    if selected_speed_limit < 0:
+                        raise ValueError
+                except ValueError:
+                    self.toast_overlay.add_toast(Adw.Toast.new(
+                        "Speed limit must be zero or a positive whole number of KB/s."
+                    ))
+                    speed_limit_entry.grab_focus()
+                    return False
+            mirror_start, mirror_end = mirror_buffer.get_bounds()
+            mirror_text = mirror_buffer.get_text(mirror_start, mirror_end, True)
+            selected_mirrors = parse_mirrors(mirror_text) if mirror_text.strip() else None
+            if mirror_text.strip() and not selected_mirrors:
+                self.toast_overlay.add_toast(Adw.Toast.new(
+                    "Enter at least one valid HTTP(S) mirror URL."
+                ))
+                mirror_entry.grab_focus()
+                return False
             return self.add_download_url(
                 url,
                 audio_url=audio_url,
                 output_format=output_format,
-                expected_checksum=expected_checksum,
+                expected_checksum=selected_checksum,
                 filename=selected_name,
-                start_at=start_at,
-                mirrors=mirrors,
+                start_at=selected_schedule,
+                mirrors=selected_mirrors,
                 destination=str(selected_folder),
-                repeat=repeat,
-                speed_limit_kbps=speed_limit_kbps,
+                repeat=selected_repeat,
+                speed_limit_kbps=selected_speed_limit,
             )
 
         self._present_form_dialog(
