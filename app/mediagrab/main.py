@@ -3017,8 +3017,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         if classify_media(url) in {MediaKind.HLS, MediaKind.DASH}:
             self.inspect_media_url(
                 url,
-                audio_url=audio_url,
-                output_format=output_format,
                 expected_checksum=expected_checksum,
                 start_at=start_at,
                 mirrors=mirrors,
@@ -3077,18 +3075,48 @@ class MediaGrabWindow(Adw.ApplicationWindow):
 
         group = Adw.PreferencesGroup(
             title="Review download",
-            description="Check the file name and save location before adding it to the queue.",
+            description="Edit the output name and destination before adding this download.",
         )
+        filename_row = Adw.EntryRow(title="File name")
+        set_accessible_label(filename_row, "Download file name")
+        filename_row.set_text(output_name)
+        group.add(filename_row)
+
+        destination_row = Adw.EntryRow(title="Save to folder")
+        set_accessible_label(destination_row, "Download destination folder")
+        destination_row.set_text(str(destination_path))
+        browse_button = Gtk.Button.new_from_icon_name("folder-open-symbolic")
+        browse_button.set_tooltip_text("Browse for a destination folder")
+        set_accessible_label(browse_button, "Browse for a destination folder")
+        browse_button.add_css_class("flat")
+        browse_button.set_valign(Gtk.Align.CENTER)
+        browse_button.connect("clicked", self._on_add_destination_browse, destination_row)
+        destination_row.add_suffix(browse_button)
+        group.add(destination_row)
+
         for label, value in (
-            ("File name", output_name),
-            ("File type", (output_format.upper() if output_format else file_type_label(url))),
+            ("File type", output_format.upper() if output_format else file_type_label(url)),
             ("Source", redact_url(url)),
             *((("Audio source", redact_url(audio_url)),) if audio_url else ()),
-            ("Save to", str(destination_path)),
-            ("Full path", str(output_path)),
             ("File size", "Not checked yet · size is probed after queueing"),
         ):
             group.add(Adw.ActionRow(title=label, subtitle=value))
+
+        path_preview = Gtk.Label()
+        path_preview.set_xalign(0)
+        path_preview.set_wrap(True)
+        path_preview.set_selectable(True)
+        path_preview.add_css_class("dim-label")
+        path_preview.set_margin_start(12)
+        path_preview.set_margin_end(12)
+
+        def update_path_preview(*_args: object) -> None:
+            selected_name = safe_output_filename(filename_row.get_text().strip())
+            selected_folder = Path(destination_row.get_text().strip()).expanduser()
+            path_preview.set_text(str(selected_folder / selected_name))
+
+        filename_row.connect("changed", update_path_preview)
+        destination_row.connect("changed", update_path_preview)
 
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         content.set_margin_top(12)
@@ -3096,17 +3124,33 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         content.set_margin_start(12)
         content.set_margin_end(12)
         content.append(group)
+        content.append(path_preview)
+        update_path_preview()
 
         def confirm(response: str, _dialog: Adw.Dialog) -> bool:
             if response != "download":
                 return True
+            selected_name = safe_output_filename(filename_row.get_text().strip())
+            if not selected_name:
+                self.toast_overlay.add_toast(Adw.Toast.new("Enter a valid output filename."))
+                filename_row.grab_focus()
+                return False
+            if not Path(selected_name).suffix and Path(source_name).suffix:
+                selected_name += Path(source_name).suffix
+            selected_folder = Path(destination_row.get_text().strip()).expanduser()
+            if not selected_folder.is_absolute() or not selected_folder.is_dir():
+                self.toast_overlay.add_toast(Adw.Toast.new("Choose an existing absolute destination folder."))
+                destination_row.grab_focus()
+                return False
             return self.add_download_url(
                 url,
+                audio_url=audio_url,
+                output_format=output_format,
                 expected_checksum=expected_checksum,
-                filename=filename,
+                filename=selected_name,
                 start_at=start_at,
                 mirrors=mirrors,
-                destination=str(destination_path),
+                destination=str(selected_folder),
                 repeat=repeat,
                 speed_limit_kbps=speed_limit_kbps,
             )
