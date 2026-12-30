@@ -697,7 +697,7 @@ for (const browserName of EXTENSIONS) {
 
   test(browserName + ": keeps same-URL quality representations separate and suppresses ambiguous partial repeats", () => {
     const identityStart = source.indexOf("function candidateDedupKey(");
-    const identityEnd = source.indexOf("\nfunction candidateKindScore(", identityStart);
+    const identityEnd = source.indexOf("\nasync function fetchMediaResource(", identityStart);
     const mergeStart = source.indexOf("function candidateCanMerge(");
     const mergeEnd = source.indexOf("\nfunction mergeCandidateMetadata(", mergeStart);
     const cacheStart = source.indexOf("function mergeCandidateMetadata(");
