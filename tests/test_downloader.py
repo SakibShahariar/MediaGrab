@@ -1147,7 +1147,7 @@ def test_range_scheduler_prioritizes_largest_remaining_bytes(
 
     ordered = _prioritize_range_jobs(jobs)
 
-    assert [path for _, _, path in ordered] == [small, large, resumed]
+    assert [path for _, _, path in ordered] == [large, small, resumed]
     assert _prioritize_range_jobs(ordered) == ordered
 
 
