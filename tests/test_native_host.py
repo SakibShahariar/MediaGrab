@@ -277,7 +277,9 @@ def test_candidate_manifest_kind_selects_typed_cli_action(tmp_path: Path) -> Non
     assert response["ok"] is True
     args = log.read_text().splitlines()
     assert args[0] == "--review-url-metadata"
-    assert json.loads(args[1]) == {"url": "https://cdn.example.test/stream?id=1"}
+    assert json.loads(args[1]) == {
+        "url": "https://cdn.example.test/stream?id=1", "media_kind": "hls",
+    }
     with pytest.raises(ProtocolError, match="media_kind"):
         handle_message({"version": 1, "type": "add-candidate", "url": "https://cdn.example.test/x", "media_kind": "video"}, executable=str(fake))
 
