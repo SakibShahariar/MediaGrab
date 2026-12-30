@@ -348,7 +348,7 @@ def test_persistent_sidebar_is_available_in_both_browsers() -> None:
                            "hide-added", "selection-summary", "select-visible",
                            "invert-selection", "clear-selection", "bulk-download"):
             assert f'id="{control_id}"' in sidebar
-        sidebar_ids = re.findall(r'\\bid="([^"]+)"', sidebar)
+        sidebar_ids = re.findall(r'\bid="([^"]+)"', sidebar)
         assert len(sidebar_ids) == len(set(sidebar_ids)), "sidebar control IDs must be unique"
         assert 'pinToggleButton.textContent = "Close sidebar"' in js
         assert 'Open sidebar</button>' in html
