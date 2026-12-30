@@ -9,8 +9,7 @@ import os
 import shlex
 import shutil
 import tempfile
-import time
-import uuid
+import zipfile
 from pathlib import Path
 
 try:
@@ -282,113 +281,102 @@ def wait_for_browser_to_close(browser: str) -> bool:
     return True
 
 
-def build_zen_addon_entry(source: Path, manifest: dict[str, object]) -> dict[str, object]:
-    gecko = manifest.get("browser_specific_settings", {}).get("gecko", {})
-    now = int(time.time() * 1000)
-    return {
-        "id": FIREFOX_ID,
-        "syncGUID": str(uuid.uuid4()),
-        "version": manifest["version"],
-        "type": "extension",
-        "loader": None,
-        "updateURL": None,
-        "installOrigins": None,
-        "manifestVersion": manifest.get("manifest_version", 2),
-        "optionsURL": None,
-        "optionsType": None,
-        "optionsBrowserStyle": True,
-        "aboutURL": None,
-        "defaultLocale": {
-            "name": manifest.get("name", "MediaGrab"),
-            "description": manifest.get("description", ""),
-            "creator": None,
-            "developers": None,
-            "translators": None,
-            "contributors": None,
-        },
-        "visible": True,
-        "active": True,
-        "userDisabled": False,
-        "appDisabled": False,
-        "embedderDisabled": False,
-        "installDate": now,
-        "updateDate": now,
-        "applyBackgroundUpdates": 0,
-        "path": str(source),
-        "skinnable": False,
-        "sourceURI": None,
-        "releaseNotesURI": None,
-        "softDisabled": False,
-        "foreignInstall": True,
-        "strictCompatibility": True,
-        "locales": [],
-        "targetApplications": [{
-            "id": "toolkit@mozilla.org",
-            "minVersion": gecko.get("strict_min_version", "115.0"),
-            "maxVersion": None,
-        }],
-        "targetPlatforms": [],
-        "signedState": -1,
-        "signedDate": None,
-        "seen": True,
-        "dependencies": [],
-        "incognito": "spanning",
-        "userPermissions": {
-            "permissions": manifest.get("permissions", []),
-            "origins": [],
-            "data_collection": [],
-        },
-        "optionalPermissions": {
-            "permissions": [],
-            "origins": manifest.get("optional_permissions", []),
-            "data_collection": [],
-        },
-        "requestedPermissions": {"permissions": [], "origins": [], "data_collection": []},
-        "icons": {},
-        "iconURL": None,
-        "blocklistAttentionDismissed": False,
-        "blocklistState": 0,
-        "blocklistURL": None,
-        "startupData": None,
-        "hidden": False,
-        "installTelemetryInfo": {"source": "file"},
-        "recommendationState": None,
-        "rootURI": source.as_uri() + "/",
-        "location": "app-profile",
-    }
+ZEN_USERJS_BEGIN = "// >>> MediaGrab Zen extension settings >>>"
+ZEN_USERJS_END = "// <<< MediaGrab Zen extension settings <<<"
+ZEN_EXTENSION_PREFS = {
+    "xpinstall.signatures.required": False,
+    "extensions.autoDisableScopes": 14,
+    "extensions.startupScanScopes": 1,
+}
 
 
-def write_json_atomically(path: Path, data: dict[str, object]) -> None:
-    fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent, text=True)
+def _managed_userjs_block() -> str:
+    lines = [ZEN_USERJS_BEGIN]
+    lines.extend(
+        f'user_pref("{name}", {json.dumps(value)});'
+        for name, value in ZEN_EXTENSION_PREFS.items()
+    )
+    lines.append(ZEN_USERJS_END)
+    return "\n".join(lines) + "\n"
+
+
+def _replace_managed_userjs_block(profile: Path, install: bool) -> None:
+    """Update only MediaGrab's marked user.js block; preserve all user settings."""
+    path = profile / "user.js"
+    original = path.read_text(encoding="utf-8") if path.exists() else ""
+    import re
+    pattern = re.escape(ZEN_USERJS_BEGIN) + r".*?" + re.escape(ZEN_USERJS_END) + r"\n?"
+    remaining = re.sub(pattern, "", original, flags=re.S)
+    if install:
+        if remaining and not remaining.endswith("\n"):
+            remaining += "\n"
+        updated = remaining + _managed_userjs_block()
+    else:
+        updated = remaining
+    if updated == original:
+        return
+    if updated.strip():
+        fd, temporary = tempfile.mkstemp(prefix=".mediagrab-userjs-", dir=profile, text=True)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                stream.write(updated)
+                stream.flush()
+                os.fsync(stream.fileno())
+            if path.exists():
+                shutil.copystat(path, temporary)
+            Path(temporary).replace(path)
+        except BaseException:
+            Path(temporary).unlink(missing_ok=True)
+            raise
+    else:
+        path.unlink(missing_ok=True)
+
+
+def _pack_zen_extension(source: Path, destination: Path) -> None:
+    """Create a profile-sideloadable XPI without changing the source tree."""
+    manifest_path = source / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    gecko = (manifest.get("browser_specific_settings") or {}).get("gecko") or {}
+    ext_id = gecko.get("id") or ((manifest.get("applications") or {}).get("gecko") or {}).get("id")
+    if ext_id != FIREFOX_ID:
+        raise ValueError(
+            f"Zen extension manifest must declare Gecko ID {FIREFOX_ID!r}; got {ext_id!r}"
+        )
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(
+        prefix=f".{destination.name}.", suffix=".xpi", dir=destination.parent
+    )
+    os.close(fd)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as stream:
-            json.dump(data, stream, indent=2)
-            stream.write("\n")
-            stream.flush()
-        shutil.copystat(path, temporary)
-        Path(temporary).replace(path)
+        with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for path in sorted(source.rglob("*")):
+                relative = path.relative_to(source)
+                if not path.is_file() or any(
+                    part in {".git", "__pycache__"} for part in relative.parts
+                ):
+                    continue
+                archive.write(path, relative.as_posix())
+        Path(temporary).replace(destination)
     except BaseException:
         Path(temporary).unlink(missing_ok=True)
         raise
 
 
 def install_zen_extension(profile: Path, source: Path) -> None:
-    manifest = json.loads((source / "manifest.json").read_text(encoding="utf-8"))
-    metadata_path = profile / "extensions.json"
-    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-    addons = metadata.setdefault("addons", [])
-    metadata["addons"] = [addon for addon in addons if addon.get("id") != FIREFOX_ID]
-    metadata["addons"].append(build_zen_addon_entry(source.resolve(), manifest))
-    write_json_atomically(metadata_path, metadata)
+    """Install through Zen's profile XPI scan; never edit extensions.json."""
+    profile = profile.expanduser().resolve()
+    if not (profile / "extensions.json").is_file():
+        raise FileNotFoundError(f"Not a Zen profile (extensions.json missing): {profile}")
+    destination = profile / "extensions" / f"{FIREFOX_ID}.xpi"
+    _pack_zen_extension(source, destination)
+    _replace_managed_userjs_block(profile, install=True)
 
 
 def remove_zen_extension(profile: Path) -> None:
-    metadata_path = profile / "extensions.json"
-    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-    metadata["addons"] = [
-        addon for addon in metadata.get("addons", []) if addon.get("id") != FIREFOX_ID
-    ]
-    write_json_atomically(metadata_path, metadata)
+    """Remove only MediaGrab's profile XPI and its own managed preferences."""
+    profile = profile.expanduser().resolve()
+    (profile / "extensions" / f"{FIREFOX_ID}.xpi").unlink(missing_ok=True)
+    _replace_managed_userjs_block(profile, install=False)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -464,14 +452,14 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 if args.uninstall:
                     remove_zen_extension(zen_profile)
-                    ui.success("Removed the extension from the selected Zen profile.")
+                    ui.success("Removed MediaGrab XPI and its managed user.js settings from the selected Zen profile.")
                     ui.detail("Profile", str(zen_profile))
                 else:
                     assert staged_zen_extension is not None
                     install_zen_extension(zen_profile, staged_zen_extension)
-                    ui.success(f"Installed MediaGrab extension in Zen profile: {zen_profile}")
-                    ui.detail("Extension files", str(staged_zen_extension))
-                    ui.note("Restart Zen to finish loading the extension.")
+                    ui.success(f"Packaged MediaGrab into the Zen profile: {zen_profile / 'extensions' / (FIREFOX_ID + '.xpi')}")
+                    ui.note("Restart Zen to load the profile-installed extension. This does not edit extensions.json.")
+                    ui.note("Three marked user.js preferences enable profile sideloading; all other preferences are preserved.")
             except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
                 print(f"Zen extension setup failed: {exc}")
                 return 1
