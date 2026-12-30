@@ -628,8 +628,28 @@ const SHARED_SCAN_SNAPSHOT_KEY = "mediagrabSharedScanSnapshots";
 const SHARED_SCAN_MAX_AGE_MS = 20000;
 let activeSharedScanLease = null;
 
+function settleWithin(task, timeoutMs, fallback) {
+  return new Promise(resolve => {
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(value);
+    };
+    const timer = setTimeout(() => finish(fallback), timeoutMs);
+    Promise.resolve().then(() => typeof task === "function" ? task() : task)
+      .then(finish, () => finish(fallback));
+  });
+}
+
 function readSharedScanSnapshot(tabId, pageUrl, minScannedAt = Date.now() - SHARED_SCAN_MAX_AGE_MS) {
-  return api.storage.session.get(SHARED_SCAN_SNAPSHOT_KEY).then((stored) => {
+  return settleWithin(
+    () => api.storage.session.get(SHARED_SCAN_SNAPSHOT_KEY),
+    1200,
+    null
+  ).then((stored) => {
+    if (!stored) return null;
     const snapshots = stored[SHARED_SCAN_SNAPSHOT_KEY] || {};
     const snapshot = snapshots[String(tabId)];
     return snapshot && snapshot.pageUrl === pageUrl &&
@@ -652,11 +672,19 @@ async function acquireSharedScan(tab, force) {
   for (let attempt = 0; attempt < 16; attempt += 1) {
     let response;
     try {
-      response = await api.runtime.sendMessage({
-        type: "mediagrab:shared-scan",
-        action: "acquire",
-        tabId: tab.id
-      });
+      response = await settleWithin(
+        () => api.runtime.sendMessage({
+          type: "mediagrab:shared-scan",
+          action: "acquire",
+          tabId: tab.id
+        }),
+        1500,
+        null
+      );
+      if (!response) {
+        console.debug("MediaGrab shared scan lock did not respond; scanning independently.");
+        return {snapshot: null, owner: null};
+      }
     } catch (error) {
       console.debug("MediaGrab shared scan lock unavailable; scanning independently:", error.message);
       return {snapshot: null, owner: null};
@@ -692,7 +720,11 @@ async function acquireSharedScan(tab, force) {
 async function releaseSharedScan(owner) {
   if (!owner) return;
   try {
-    await api.runtime.sendMessage({type: "mediagrab:shared-scan", action: "release", owner});
+    await settleWithin(
+      () => api.runtime.sendMessage({type: "mediagrab:shared-scan", action: "release", owner}),
+      500,
+      null
+    );
   } catch {}
   if (activeSharedScanLease === owner) activeSharedScanLease = null;
 }
@@ -703,14 +735,23 @@ async function invalidateSharedScanSnapshot(tabId) {
     const snapshots = stored[SHARED_SCAN_SNAPSHOT_KEY] || {};
     if (!Object.prototype.hasOwnProperty.call(snapshots, String(tabId))) return;
     delete snapshots[String(tabId)];
-    await api.storage.session.set({[SHARED_SCAN_SNAPSHOT_KEY]: snapshots});
+    await settleWithin(
+    () => api.storage.session.set({[SHARED_SCAN_SNAPSHOT_KEY]: snapshots}),
+    1200,
+    null
+  );
   } catch (error) {
     console.debug("MediaGrab shared scan cache invalidation unavailable:", error.message);
   }
 }
 
 async function publishSharedScanSnapshot(tab, candidates, metadata) {
-  const stored = await api.storage.session.get(SHARED_SCAN_SNAPSHOT_KEY);
+  const stored = await settleWithin(
+    () => api.storage.session.get(SHARED_SCAN_SNAPSHOT_KEY),
+    1200,
+    null
+  );
+  if (!stored) return;
   const snapshots = stored[SHARED_SCAN_SNAPSHOT_KEY] || {};
   snapshots[String(tab.id)] = {
     pageUrl: tab.url,
