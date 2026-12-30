@@ -571,4 +571,4 @@ def test_individual_download_action_opens_native_review_without_marking_added() 
         assert 'makeAction("review-url", "Download", "Added", "download")' in source
         assert 'const reviewOnly = type === "review-url";' in source
         assert 'node.dataset.reviewOpened = "true";' in source
-        assert 'statusNode.textContent = "Download confirmation opened in MediaGrab. Confirm or cancel there."; ' .strip() in source
+        assert 'statusNode.textContent = "Download confirmation opened in MediaGrab. Confirm or cancel there."; ' in source
