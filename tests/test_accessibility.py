@@ -1021,7 +1021,9 @@ def test_add_dialog_uses_one_submission_action_and_inspects_manifests_automatica
 def test_footer_shows_only_active_speed_and_active_batch_progress() -> None:
     source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
     assert "self.footer_label" not in source
-    assert 'self.summary_label.set_visible(bool(active))' in source
+    assert 'self.activity_card.set_visible(has_activity)' in source
+    assert 'self.activity_speed_label.set_text(format_bytes(speed))' in source
+    assert 'self.summary_label.set_visible(False)' in source
     assert 'self.summary_label.set_text(format_bytes(speed) + "/s" if active else "")' in source
     assert 'self.batch_label.set_visible(True)' in source
     assert 'self.batch_label.set_visible(False)' in source
