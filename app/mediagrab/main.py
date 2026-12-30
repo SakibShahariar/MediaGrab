@@ -4006,6 +4006,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     destination=destination,
                     audio_only=audio_only,
                     speed_limit_kbps=speed_limit_kbps,
+                    expected_size=expected_size,
                 )
                 if candidate_row is not None:
                     self.dismiss_candidate(candidate_row, notify=False)
