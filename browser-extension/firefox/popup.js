@@ -212,16 +212,47 @@ function readPageMeta(tabId) {
   return api.scripting.executeScript({
     target: {tabId},
     func: () => {
-      const video = document.querySelector("video");
-      const rawThumbnail = (video && video.poster) ||
-        (document.querySelector("video[poster]") || {}).poster || "";
+      const videos = [...document.querySelectorAll("video")];
+      const video = videos.find((entry) => entry.currentSrc || entry.src || entry.poster) || videos[0] || null;
+      const metaThumbnail = document.querySelector(
+        'meta[property="og:image"], meta[property="og:image:url"], meta[name="twitter:image"], meta[property="twitter:image"], meta[itemprop="thumbnailUrl"]'
+      )?.content || document.querySelector('link[rel="image_src"]')?.href || "";
+      const rawThumbnail = videos.map((entry) => entry.poster).find(Boolean) || metaThumbnail;
       let thumbnail = "";
       let videoUrl = "";
       try {
-        thumbnail = rawThumbnail ? new URL(rawThumbnail, document.baseURI).href : "";
+        const candidate = rawThumbnail ? new URL(rawThumbnail, document.baseURI) : null;
+        if (candidate && /^https?:$/.test(candidate.protocol)) thumbnail = candidate.href;
         const rawVideoUrl = video && (video.currentSrc || video.src);
         videoUrl = rawVideoUrl ? new URL(rawVideoUrl, document.baseURI).href : "";
       } catch {}
+      // JSON-LD video objects often carry a poster even when the player does not.
+      if (!thumbnail) {
+        for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
+          try {
+            const parsed = JSON.parse(script.textContent || "null");
+            const queue = Array.isArray(parsed) ? [...parsed] : [parsed];
+            while (queue.length && !thumbnail) {
+              const entry = queue.shift();
+              if (!entry || typeof entry !== "object") continue;
+              if (Array.isArray(entry)) { queue.push(...entry); continue; }
+              const image = entry.thumbnailUrl || entry.thumbnailURL ||
+                (typeof entry.thumbnail === "string" ? entry.thumbnail : "") ||
+                (entry.thumbnail && (entry.thumbnail.url || entry.thumbnail.contentUrl)) || "";
+              if (image) {
+                try {
+                  const candidate = new URL(Array.isArray(image) ? image[0] : image, document.baseURI);
+                  if (/^https?:$/.test(candidate.protocol)) thumbnail = candidate.href;
+                } catch {}
+              }
+              for (const value of Object.values(entry)) {
+                if (value && typeof value === "object") queue.push(value);
+              }
+            }
+          } catch {}
+          if (thumbnail) break;
+        }
+      }
       return {
         title: document.title || "",
         thumbnail,
@@ -2318,9 +2349,12 @@ async function scanActiveTab(options = {}) {
       } else upsertCandidate(expanded, item);
     }
     for (const item of expanded.values()) {
-      if (pageMeta.videoUrl && candidateDedupKey(pageMeta.videoUrl) === candidateDedupKey(item.url)) {
+      const isVideo = /Video/.test(String(item.kind || "")) || item.kind === "Preview clip";
+      const matchesLiveVideo = pageMeta.videoUrl &&
+        candidateDedupKey(pageMeta.videoUrl) === candidateDedupKey(item.url);
+      if (isVideo && !item.thumbnail && pageMeta.thumbnail) item.thumbnail = pageMeta.thumbnail;
+      if (matchesLiveVideo) {
         item.duration = item.duration || pageMeta.duration || null;
-        item.thumbnail = item.thumbnail || pageMeta.thumbnail || "";
         item.width = item.width || pageMeta.width || null;
         item.height = item.height || pageMeta.height || null;
       }
