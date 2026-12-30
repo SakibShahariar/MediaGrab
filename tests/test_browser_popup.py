@@ -579,3 +579,15 @@ def test_individual_download_action_opens_native_review_without_marking_added() 
         assert 'const reviewOnly = type === "review-url";' in source
         assert 'node.dataset.reviewOpened = "true";' in source
         assert 'statusNode.textContent = "Download confirmation opened in MediaGrab. Confirm or cancel there."' in source
+
+
+def test_both_browser_popups_forward_only_exact_direct_file_sizes() -> None:
+    for browser in ("firefox", "chromium"):
+        source = (EXT / browser / "popup.js").read_text(encoding="utf-8")
+        handoff = source.split("function sendNative(", 1)[1].split("\n}", 1)[0]
+        assert "expected_size:" in handoff
+        assert "Number.isSafeInteger(extra.size)" in handoff
+        assert "!extra.estimatedSize" in handoff
+        assert 'extra.kind !== "HLS playlist"' in handoff
+        assert 'extra.kind !== "DASH manifest"' in handoff
+        assert "size: item.size, estimatedSize: item.estimatedSize" in source
