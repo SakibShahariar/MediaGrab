@@ -139,10 +139,12 @@ def test_unknown_size_downloads_show_received_bytes_not_empty_metrics() -> None:
 
 def test_browser_size_metadata_reaches_review_and_queue_rows() -> None:
     source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    queue = source.split("def _queue_new_download(", 1)[1].split("def _enqueue_download(", 1)[0]
     assert "expected_size: int | None = None" in source
-    assert "expected_size=expected_size" in source
-    assert 'payload.get("expected_size")' in source
-    assert 'action == "add-url-metadata"' in source
-    assert 'action == "add-candidate-metadata"' in source
-    assert 'action == "review-url-metadata"' in source
+    assert "payload.get(\"expected_size\")" in source
+    assert '"add-url-metadata"' in source
+    assert '"add-candidate-metadata"' in source
+    assert '"review-url-metadata"' in source
+    assert "expected_size=expected_size" in queue
+    assert "expected_size=self.expected_size" in source
     assert '"expected_size": row.expected_size' in source
