@@ -833,51 +833,40 @@ for (const browserName of EXTENSIONS) {
     assert.ok(source.includes('"metadataProbeAttemptedAt"'), "probe cooldown survives candidate merges");
   });
 
-  test(browserName + ": groups HLS master variants into one selectable video and preserves its audio rendition", async () => {
+  test(browserName + ": splits HLS master qualities into independent downloadable candidates", async () => {
     const start = source.indexOf("async function expandHlsManifest(");
     const end = source.indexOf("\nasync function expandDashManifest(", start);
-    assert.notEqual(start, -1, "HLS expansion exists");
-    assert.ok(end > start, "HLS expansion has a clear boundary");
+    const helperStart = source.indexOf("function splitHlsVariantRows(");
+    const helperEnd = source.indexOf("\nfunction markExpandedHlsVariantUrlsAsGrouped(", helperStart);
     const parserStart = source.indexOf("function parseHlsAttributes(");
     const parserEnd = source.indexOf("\nasync function estimateHlsPlaylist(", parserStart);
-    const code = source.slice(parserStart, parserEnd) + "\n" +
-      source.slice(start, end) + "\nthis.expandHlsManifest = expandHlsManifest;";
+    const code = source.slice(parserStart, parserEnd) + "\n" + source.slice(start, end) +
+      "\n" + source.slice(helperStart, helperEnd) +
+      "\nthis.expandHlsManifest = expandHlsManifest; this.splitHlsVariantRows = splitHlsVariantRows;";
     const masterUrl = "https://media.example.org/movie/master.m3u8";
-    const playlist = [
-      "#EXTM3U",
+    const playlist = ["#EXTM3U",
       '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="English",LANGUAGE="en",DEFAULT=YES,URI="../audio/en.m3u8"',
-      '#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360,AUDIO="aud"',
-      "hls-360p.m3u8",
-      '#EXT-X-STREAM-INF:BANDWIDTH=2400000,RESOLUTION=1280x720,AUDIO="aud"',
-      "hls-720p.m3u8",
-      ""
-    ].join("\n");
-    const context = {
-      URL,
-      pageMeta: {videoUrl: "", duration: 0, thumbnail: ""},
-      candidateDedupKey: value => value,
-      fetchHlsManifestText: async () => ({url: masterUrl, text: playlist})
-    };
+      '#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360,AUDIO="aud"', "hls-360p.m3u8",
+      '#EXT-X-STREAM-INF:BANDWIDTH=2400000,RESOLUTION=1280x720,AUDIO="aud"', "hls-720p.m3u8", ""].join("\n");
+    const context = {URL, pageMeta:{videoUrl:"",duration:0,thumbnail:""},candidateDedupKey:value=>value};
     vm.runInNewContext(code, context);
-    const rows = await context.expandHlsManifest(masterUrl, {kind: "HLS playlist", observed: false},
-      {url: masterUrl, text: playlist});
-    const videos = rows.filter(item => item.kind === "Video file");
-    const audio = rows.filter(item => item.kind === "Audio file");
-    assert.equal(videos.length, 1, "all master variants belong to one popup video row");
-    assert.deepEqual(Array.from(videos[0].variants, variant => variant.height), [360, 720]);
-    assert.equal(videos[0].variants[0].url, "https://media.example.org/movie/hls-360p.m3u8");
-    assert.equal(videos[0].variants[1].url, "https://media.example.org/movie/hls-720p.m3u8");
-    assert.equal(videos[0].variants[1].audioUrl, "https://media.example.org/audio/en.m3u8");
-    assert.equal(audio.length, 1, "the separate audio rendition remains available");
-    const single = await context.expandHlsManifest(masterUrl, {kind: "HLS playlist", observed: false},
-      {url: masterUrl, text: [
-        "#EXTM3U", '#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360',
-        "hls-360p.m3u8", ""
-      ].join("\n")});
-    assert.equal(single.filter(item => item.kind === "Video file")[0].variants.length, 1,
-      "a one-quality master is still represented as one grouped stream");
+    const rows = await context.expandHlsManifest(masterUrl,{kind:"HLS playlist",observed:false},{url:masterUrl,text:playlist});
+    const split = context.splitHlsVariantRows(rows);
+    const videos = split.filter(item=>item.kind==="Video file");
+    const audio = split.filter(item=>item.kind==="Audio file");
+    assert.equal(videos.length,2);
+    assert.deepEqual(Array.from(videos,item=>item.height),[360,720]);
+    assert.deepEqual(Array.from(videos,item=>item.label),["360p","720p"]);
+    assert.deepEqual(Array.from(videos,item=>item.url),[
+      "https://media.example.org/movie/hls-360p.m3u8","https://media.example.org/movie/hls-720p.m3u8"]);
+    assert.ok(videos.every(item=>!Array.isArray(item.variants)));
+    assert.ok(videos.every(item=>item.observedUrl===masterUrl));
+    assert.ok(videos.every(item=>item.audioUrl==="https://media.example.org/audio/en.m3u8"));
+    assert.equal(audio.length,1);
+    const single = await context.expandHlsManifest(masterUrl,{observed:false},
+      {url:masterUrl,text:["#EXTM3U",'#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360',"hls-360p.m3u8",""].join("\n")});
+    assert.equal(context.splitHlsVariantRows(single).filter(item=>item.kind==="Video file").length,1);
   });
-
 
   test(browserName + ": recursively expands nested HLS masters instead of hiding their quality variants", async () => {
     const start = source.indexOf("async function expandHlsManifest(");

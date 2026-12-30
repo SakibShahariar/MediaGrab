@@ -179,14 +179,4 @@ body.sidebar-page .topbar { gap: 0; }
 .group-name { flex: 1 1 auto; }
 .group-items[hidden] { display: none; }
 
-.candidate .hls-quality-select {
-  max-width: 112px;
-  min-height: 26px;
-  padding: 3px 6px;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: var(--surface-raised);
-  color: var(--browser-popup-text, CanvasText);
-  font: inherit;
-  font-size: 10px;
-}
+

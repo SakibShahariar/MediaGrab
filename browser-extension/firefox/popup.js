@@ -1129,6 +1129,28 @@ async function expandHlsManifest(url, sourceItem, result = null) {
   return output;
 }
 
+function splitHlsVariantRows(rows) {
+  const output = [];
+  for (const row of Array.isArray(rows) ? rows : []) {
+    if (!row || row.mediaKind !== "hls" || !Array.isArray(row.variants) || !row.variants.length) {
+      output.push(row);
+      continue;
+    }
+    for (const variant of row.variants) {
+      if (!variant || typeof variant.url !== "string" || !variant.url) continue;
+      output.push({
+        ...row, url: variant.url, observedUrl: row.observedUrl || row.url,
+        variants: undefined, width: Number(variant.width) || row.width || null,
+        height: Number(variant.height) || row.height || null,
+        bandwidth: Number(variant.bandwidth) || 0, audioUrl: variant.audioUrl || null,
+        label: variant.label || (variant.height ? String(variant.height) + "p" : "HLS stream"),
+        representationId: variant.representationId || row.representationId || null
+      });
+    }
+  }
+  return output;
+}
+
 function markExpandedHlsVariantUrlsAsGrouped(variants, hiddenUrls) {
   for (const variant of Array.isArray(variants) ? variants : []) {
     if (variant && typeof variant.url === "string") hiddenUrls.add(candidateDedupKey(variant.url));
@@ -1585,44 +1607,7 @@ function addCandidate(url, item, tabId, pageUrl = "") {
 
   const actions = document.createElement("div");
   actions.className = "actions";
-  if (variants.length > 1) {
-    const qualitySelect = document.createElement("select");
-    qualitySelect.className = "hls-quality-select";
-    qualitySelect.setAttribute("aria-label", "Video quality");
-    for (const variant of [...variants].sort((left, right) =>
-      (Number(right.height) || 0) - (Number(left.height) || 0) ||
-      (Number(right.bandwidth) || 0) - (Number(left.bandwidth) || 0))) {
-      const option = document.createElement("option");
-      option.value = variant.url;
-      option.textContent = variant.label || (variant.height ? variant.height + "p" : "Variant");
-      option.selected = variant === selectedVariant;
-      qualitySelect.append(option);
-    }
-    qualitySelect.addEventListener("change", () => {
-      const previousUrl = activeUrl;
-      selectedVariant = variants.find(variant => variant.url === qualitySelect.value) || selectedVariant;
-      activeUrl = selectedVariant.url;
-      activeAudioUrl = selectedVariant.audioUrl || null;
-      item.url = activeUrl;
-      item.audioUrl = activeAudioUrl;
-      item.height = selectedVariant.height || null;
-      item.bandwidth = selectedVariant.bandwidth || 0;
-      item.label = selectedVariant.label || "HLS stream";
-      node.dataset.url = activeUrl;
-      const activeParsed = new URL(activeUrl);
-      node.dataset.search = (title.textContent + " " + item.kind + " " + activeParsed.host +
-        " " + activeParsed.pathname + " " + item.label).toLowerCase();
-      if (selectedCandidates.has(previousUrl)) {
-        selectedCandidates.delete(previousUrl);
-        selectedCandidates.set(activeUrl, item);
-      }
-      const qualityChip = meta.querySelector(".quality-chip");
-      if (qualityChip) qualityChip.textContent = item.label;
-      if (!detailsPanel.hidden) updateDetailsPanel();
-      updateSelectionSummary();
-    });
-    actions.append(qualitySelect);
-  }
+
   const downloadGroup = document.createElement("div");
   downloadGroup.className = "download-split";
   if (!isManifest) {
@@ -2126,7 +2111,7 @@ async function scanActiveTab(options = {}) {
       const result = hlsResults.get(item.url);
       if (hiddenHlsChildren.has(candidateDedupKey(item.url)) || (result && hiddenHlsChildren.has(candidateDedupKey(result.url)))) continue;
       if (masterRows.has(item.url)) {
-        for (const row of masterRows.get(item.url)) upsertCandidate(expanded, row);
+        for (const row of splitHlsVariantRows(masterRows.get(item.url))) upsertCandidate(expanded, row);
         continue;
       }
       if (!result) {
@@ -2135,7 +2120,7 @@ async function scanActiveTab(options = {}) {
       }
       try {
         const rows = await expandHlsManifest(item.url, item, result);
-        if (rows.length) for (const row of rows) upsertCandidate(expanded, row);
+        if (rows.length) for (const row of splitHlsVariantRows(rows)) upsertCandidate(expanded, row);
         else upsertCandidate(expanded, item);
       } catch {
         upsertCandidate(expanded, item);
