@@ -225,7 +225,7 @@ def handle_message(message: object, *, executable: str = "mediagrab") -> dict[st
     if message_type in {"add-candidate", "review-url"} and media_kind is not None:
         if media_kind not in {"hls", "dash"}:
             raise ProtocolError("media_kind must be hls or dash")
-        argument = "--add-candidate-" + media_kind
+        argument = ("--review-url-" if message_type == "review-url" else "--add-candidate-") + media_kind
     title = message.get("title") if isinstance(message, dict) else None
     output_format = message.get("format")
     if output_format is not None and output_format not in {"mkv", "mp4", "m4a", "vtt"}:
