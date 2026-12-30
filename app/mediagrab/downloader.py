@@ -25,7 +25,7 @@ from urllib.parse import unquote, urlparse
 
 from mediagrab.checksum import ChecksumMismatchError, parse_expected_checksum, verify_file
 from mediagrab.diagnostics import get_logger, log_event
-from mediagrab.download_tuning import HostConnectionTuner
+from mediagrab.download_tuning import AdaptiveConcurrencyController, HostConnectionTuner
 
 
 @dataclass(frozen=True)
@@ -692,27 +692,41 @@ class DownloadTask:
         ]
         host = urlparse(self.url).netloc.lower()
         selected_connections = _HOST_CONNECTION_TUNER.select(host, self.connections)
-        active_workers = min(selected_connections, len(jobs))
+        max_workers = min(selected_connections, len(jobs))
+        initial_workers = (
+            max_workers if self.max_bytes_per_second else min(2, max_workers)
+        )
+        controller = AdaptiveConcurrencyController(
+            max_workers, initial_connections=initial_workers
+        )
         measurement_started = time.monotonic()
-        # Divide the aggregate rate limit among workers that will actually run;
-        # using the configured maximum here needlessly throttles small queues.
         rate = (
-            self.max_bytes_per_second / active_workers
-            if self.max_bytes_per_second and active_workers
+            self.max_bytes_per_second / max_workers
+            if self.max_bytes_per_second and max_workers
             else 0
         )
         next_job = {"index": 0}
-        job_lock = threading.Lock()
-
+        worker_condition = threading.Condition()
         stop_assigning = threading.Event()
+        allowed_workers = {"count": initial_workers}
 
-        def worker() -> None:
+        def worker(worker_index: int) -> None:
             while True:
-                with job_lock:
-                    # A failed range must stop the shared work queue. Other
-                    # workers may finish their current request, but must not
-                    # start another chunk after the failure is observed.
-                    if stop_assigning.is_set() or errors or self._cancel.is_set() or self._pause.is_set():
+                with worker_condition:
+                    while (
+                        worker_index >= allowed_workers["count"]
+                        and not stop_assigning.is_set()
+                        and not errors
+                        and not self._cancel.is_set()
+                        and not self._pause.is_set()
+                    ):
+                        worker_condition.wait(timeout=0.25)
+                    # A failed range stops new claims. Active requests are
+                    # allowed to finish so their partial chunks remain valid.
+                    if (
+                        stop_assigning.is_set() or errors
+                        or self._cancel.is_set() or self._pause.is_set()
+                    ):
                         return
                     index = next_job["index"]
                     if index >= len(jobs):
@@ -725,13 +739,45 @@ class DownloadTask:
                 )
                 if errors:
                     stop_assigning.set()
+                    with worker_condition:
+                        worker_condition.notify_all()
 
         workers = [
-            threading.Thread(target=worker, daemon=True)
-            for _ in range(active_workers)
+            threading.Thread(target=worker, args=(index,), daemon=True)
+            for index in range(max_workers)
         ]
         for thread in workers:
             thread.start()
+
+        # Sample actual transfer progress while workers are active. The
+        # controller only changes the number of workers allowed to claim new
+        # ranges; it never interrupts an in-flight range or changes byte
+        # ownership, keeping the existing resumable segment layout intact.
+        previous_bytes = progress["bytes"]
+        previous_sample_at = time.monotonic()
+        while any(thread.is_alive() for thread in workers):
+            time.sleep(1.0)
+            now = time.monotonic()
+            with progress_lock:
+                current_bytes = progress["bytes"]
+            sample_bytes = max(0, current_bytes - previous_bytes)
+            elapsed_sample = max(0.001, now - previous_sample_at)
+            if not self.max_bytes_per_second and not errors:
+                new_limit = controller.observe(
+                    sample_bytes / elapsed_sample,
+                    sample_bytes,
+                    overloaded=any(
+                        isinstance(error, urllib.error.HTTPError)
+                        and error.code in {429, 503}
+                        for error in errors
+                    ),
+                )
+                with worker_condition:
+                    if new_limit != allowed_workers["count"]:
+                        allowed_workers["count"] = new_limit
+                        worker_condition.notify_all()
+            previous_bytes = current_bytes
+            previous_sample_at = now
         for thread in workers:
             thread.join()
 
@@ -765,7 +811,7 @@ class DownloadTask:
         # Compare only complete trials where every selected worker could run.
         downloaded_bytes = max(0, progress["bytes"] - resumed)
         elapsed = time.monotonic() - measurement_started
-        if active_workers == selected_connections and downloaded_bytes >= 256 * 1024 and elapsed >= 0.05:
+        if max_workers == selected_connections and downloaded_bytes >= 256 * 1024 and elapsed >= 0.05:
             _HOST_CONNECTION_TUNER.observe(host, active_workers, downloaded_bytes / elapsed)
 
         with partial.open("wb") as output:
