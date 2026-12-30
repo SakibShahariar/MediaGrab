@@ -67,3 +67,20 @@ def test_download_review_has_clear_visual_hierarchy_and_destination_card() -> No
     assert "selected_schedule = schedule_entry.get_text().strip() or None" in review
     assert "expected_checksum=selected_checksum" in review
     assert "expected_size: int | None = None" in review
+
+
+
+def test_detected_candidate_is_removed_only_after_successful_queue_handoff() -> None:
+    source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    review = source.split("def _show_download_review(", 1)[1].split("def inspect_media_url(", 1)[0]
+    enqueue = source.split("def add_download_url(", 1)[1].split("def _show_completed_duplicate_dialog(", 1)[0]
+    duplicate = source.split("def _show_completed_duplicate_dialog(", 1)[1].split("def _queue_new_download(", 1)[0]
+    assert "candidate_row: DownloadRow | None = None" in review
+    assert "candidate_row=candidate_row" in review
+    assert "candidate_row: DownloadRow | None = None" in enqueue
+    assert "self.dismiss_candidate(candidate_row, notify=False)" in enqueue
+    assert "candidate_row=candidate_row" in enqueue
+    assert 'if response == "download":' in duplicate
+    assert 'elif response == "replace"' in duplicate
+    assert duplicate.count("self.dismiss_candidate(candidate_row, notify=False)") == 2
+    assert 'elif response == "skip":' in duplicate
