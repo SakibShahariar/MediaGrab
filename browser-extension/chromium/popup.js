@@ -1781,7 +1781,7 @@ function addCandidate(url, item, tabId, pageUrl = "") {
           width: item.width, height: item.height
         });
         if (!response || response.ok !== true) throw new Error((response && response.error) || "MediaGrab rejected the URL");
-        if (item.observed) removeObservedCandidate(tabId, observedUrl).catch((error) => {
+        const reviewOnly = type === "review-url";\n        if (!reviewOnly && item.observed) removeObservedCandidate(tabId, observedUrl).catch((error) => {
           console.error("MediaGrab candidate cleanup failed:", error.message);
         });
         // A successful individual handoff must also leave the bulk-selection
@@ -1813,7 +1813,7 @@ function addCandidate(url, item, tabId, pageUrl = "") {
   const downloadGroup = document.createElement("div");
   downloadGroup.className = "download-split";
   if (!isManifest) {
-    downloadGroup.append(makeAction("add-url", "Download", "Added", "download"));
+    downloadGroup.append(makeAction("review-url", "Download", "Added", "download"));
   }
   actions.append(downloadGroup);
   const detailsToggle = document.createElement("button");
