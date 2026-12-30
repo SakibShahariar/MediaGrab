@@ -285,6 +285,7 @@ class DownloadTask:
         self.max_bytes_per_second = max_bytes_per_second
         self.filename = safe_output_filename(filename) if filename else None
         self.connections = connections
+        self._recover_slow_ranges = True
         self.proxy_url = proxy_url or None
         # A validated partial may be reused across mirror URLs: the server must
         # still confirm the offset with If-Range/Content-Range before any append.
@@ -781,37 +782,54 @@ class DownloadTask:
         worker_condition = threading.Condition()
         stop_assigning = threading.Event()
         allowed_workers = {"count": initial_workers}
+        active_ranges: dict[int, dict[str, object]] = {}
+        recovery_pending = {"value": False}
+        recovery_used = {"value": False}
 
         def worker(worker_index: int) -> None:
             while True:
                 with worker_condition:
-                    while (
-                        worker_index >= allowed_workers["count"]
-                        and next_job["index"] < len(jobs)
-                        and not stop_assigning.is_set()
-                        and not errors
-                        and not self._cancel.is_set()
-                        and not self._pause.is_set()
-                    ):
+                    while True:
+                        while (
+                            worker_index >= allowed_workers["count"]
+                            and not stop_assigning.is_set()
+                            and not errors
+                            and not self._cancel.is_set()
+                            and not self._pause.is_set()
+                        ):
+                            worker_condition.wait(timeout=0.25)
+                        if (
+                            stop_assigning.is_set() or errors
+                            or self._cancel.is_set() or self._pause.is_set()
+                        ):
+                            return
+                        index = next_job["index"]
+                        if index < len(jobs):
+                            next_job["index"] += 1
+                            start, end, path = jobs[index]
+                            control = _RangeRequestControl()
+                            try:
+                                initial_size = path.stat().st_size
+                            except OSError:
+                                initial_size = 0
+                            active_ranges[worker_index] = {
+                                "start": start, "end": end, "path": path,
+                                "control": control, "last_size": initial_size,
+                                "last_change": time.monotonic(),
+                            }
+                            break
+                        if not active_ranges and not recovery_pending["value"]:
+                            return
                         worker_condition.wait(timeout=0.25)
-                    # A failed range stops new claims. Active requests are
-                    # allowed to finish so their partial chunks remain valid.
-                    if (
-                        stop_assigning.is_set() or errors
-                        or self._cancel.is_set() or self._pause.is_set()
-                    ):
-                        return
-                    index = next_job["index"]
-                    if index >= len(jobs):
-                        return
-                    next_job["index"] += 1
-                    if next_job["index"] >= len(jobs):
-                        worker_condition.notify_all()
-                start, end, path = jobs[index]
+
                 self._download_range(
                     start, end, path, rate, progress, progress_lock, errors,
                     on_progress, total, last_progress, speedometer, etag, last_modified,
+                    control,
                 )
+                with worker_condition:
+                    active_ranges.pop(worker_index, None)
+                    worker_condition.notify_all()
                 if errors:
                     stop_assigning.set()
                     with worker_condition:
@@ -830,28 +848,125 @@ class DownloadTask:
         # ownership, keeping the existing resumable segment layout intact.
         previous_bytes = progress["bytes"]
         previous_sample_at = time.monotonic()
+        overload_seen = False
         while any(thread.is_alive() for thread in workers):
-            time.sleep(1.0)
+            time.sleep(0.25)
             now = time.monotonic()
             with progress_lock:
                 current_bytes = progress["bytes"]
+                overloaded = bool(progress.pop("overloaded", 0))
+            overload_seen = overload_seen or overloaded
             sample_bytes = max(0, current_bytes - previous_bytes)
             elapsed_sample = max(0.001, now - previous_sample_at)
-            overloaded = False
-            with progress_lock:
-                overloaded = bool(progress.pop("overloaded", 0))
-            if not self.max_bytes_per_second and (not errors or overloaded):
-                new_limit = controller.observe(
-                    sample_bytes / elapsed_sample,
-                    sample_bytes,
-                    overloaded=overloaded,
-                )
+            if now - previous_sample_at >= 1.0:
+                if not self.max_bytes_per_second and (not errors or overloaded):
+                    new_limit = controller.observe(
+                        sample_bytes / elapsed_sample,
+                        sample_bytes,
+                        overloaded=overloaded,
+                    )
+                    with worker_condition:
+                        if new_limit != allowed_workers["count"]:
+                            allowed_workers["count"] = new_limit
+                            worker_condition.notify_all()
+                previous_bytes = current_bytes
+                previous_sample_at = now
+
+            # Split one stalled final range only after all queued work drains.
+            # Stop its request first, preserve its durable prefix, then publish
+            # a new manifest before scheduling non-overlapping child ranges.
+            candidate = None
+            with worker_condition:
+                if (
+                    self._recover_slow_ranges
+                    and not recovery_used["value"]
+                    and not recovery_pending["value"]
+                    and not self.max_bytes_per_second
+                    and not overload_seen
+                    and not errors
+                    and allowed_workers["count"] >= 2
+                    and next_job["index"] >= len(jobs)
+                    and len(active_ranges) == 1
+                ):
+                    worker_id, active = next(iter(active_ranges.items()))
+                    active_path = active["path"]
+                    if (
+                        active_path == segments[-1]
+                        and active["end"] == total - 1
+                        and worker_id < allowed_workers["count"]
+                    ):
+                        try:
+                            current_size = active_path.stat().st_size
+                        except OSError:
+                            current_size = 0
+                        if current_size != active["last_size"]:
+                            active["last_size"] = current_size
+                            active["last_change"] = now
+                        elif now - float(active["last_change"]) >= 1.25:
+                            recovery_pending["value"] = True
+                            candidate = (worker_id, active)
+
+            if candidate is not None:
+                worker_id, active = candidate
+                control = active["control"]
+                assert isinstance(control, _RangeRequestControl)
+                control.cancel()
                 with worker_condition:
-                    if new_limit != allowed_workers["count"]:
-                        allowed_workers["count"] = new_limit
+                    deadline = time.monotonic() + self.timeout
+                    while worker_id in active_ranges and time.monotonic() < deadline:
+                        worker_condition.wait(timeout=0.05)
+                try:
+                    original_start = int(active["start"])
+                    original_end = int(active["end"])
+                    original_path = active["path"]
+                    original_length = original_end - original_start + 1
+                    try:
+                        prefix_size = original_path.stat().st_size
+                    except OSError:
+                        prefix_size = 0
+                    remaining = original_length - prefix_size
+                    minimum_child = 64 * 1024
+                    if remaining >= minimum_child * 2 and prefix_size <= original_length:
+                        if original_path.exists():
+                            with original_path.open("rb") as prefix_file:
+                                os.fsync(prefix_file.fileno())
+                        first_length = max(prefix_size, original_length // 2)
+                        first_length = min(first_length, original_length - minimum_child)
+                        split_end = original_start + first_length - 1
+                        second_start = split_end + 1
+                        second_path = partial.with_name(
+                            f"{partial.name}.seg{len(segments):05d}"
+                        )
+                        updated_ranges = list(ranges)
+                        updated_ranges[-1] = (original_start, split_end)
+                        updated_ranges.append((second_start, original_end))
+                        updated_manifest = dict(manifest)
+                        updated_manifest["ranges"] = [
+                            [range_start, range_end]
+                            for range_start, range_end in updated_ranges
+                        ]
+                        temporary_plan = plan.with_name(f"{plan.name}.recovery.tmp")
+                        with temporary_plan.open("w", encoding="utf-8") as manifest_file:
+                            json.dump(updated_manifest, manifest_file, sort_keys=True)
+                            manifest_file.write("\\n")
+                            manifest_file.flush()
+                            os.fsync(manifest_file.fileno())
+                        os.replace(temporary_plan, plan)
+                        ranges[:] = updated_ranges
+                        segments.append(second_path)
+                        manifest.clear()
+                        manifest.update(updated_manifest)
+                        jobs.append((original_start, split_end, original_path))
+                        jobs.append((second_start, original_end, second_path))
+                        recovery_used["value"] = True
+                except OSError as exc:
+                    errors.append(DownloadError(f"Unable to persist slow-range recovery: {exc}"))
+                    stop_assigning.set()
+                finally:
+                    with worker_condition:
+                        recovery_pending["value"] = False
                         worker_condition.notify_all()
-            previous_bytes = current_bytes
-            previous_sample_at = now
+
         for thread in workers:
             thread.join()
 

@@ -2057,7 +2057,7 @@ def test_segmented_download_stops_assigning_chunks_after_first_failure(
         _progress: dict[str, int], _progress_lock: threading.Lock,
         errors: list[BaseException], _on_progress: object, _total: int,
         _last_progress: dict[str, float], _speedometer: object,
-        _etag: str | None, _last_modified: str | None,
+        _etag: str | None, _last_modified: str | None, control: object = None,
     ) -> None:
         started.append((start, end))
         errors.append(DownloadSourceError("permanent range failure"))
@@ -2237,7 +2237,7 @@ def test_adaptive_worker_pool_exits_when_shared_range_queue_is_exhausted(
         progress: dict[str, int], progress_lock: threading.Lock,
         errors: list[BaseException], _on_progress: object, _total: int,
         _last_progress: dict[str, float], _speedometer: object,
-        _etag: str | None, _last_modified: str | None,
+        _etag: str | None, _last_modified: str | None, control: object = None,
     ) -> None:
         target.write_bytes(payload[start : end + 1])
         with progress_lock:
@@ -2275,7 +2275,7 @@ def test_fresh_segment_layout_queues_four_chunks_per_connection(
         progress: dict[str, int], progress_lock: threading.Lock,
         _errors: list[BaseException], _on_progress: object, _total: int,
         _last_progress: dict[str, float], _speedometer: object,
-        _etag: str | None, _last_modified: str | None,
+        _etag: str | None, _last_modified: str | None, control: object = None,
     ) -> None:
         claimed.append((start, end))
         target.write_bytes(payload[start : end + 1])
