@@ -378,7 +378,7 @@ for (const browserName of EXTENSIONS) {
     vm.runInNewContext(code, context);
     const head = await context.probeResourceSize("https://cdn.example.com/file.bin", "https://page.example.org/watch");
     assert.equal(head.bytes, 123456);
-    assert.equal(head.estimated, true, "HEAD length is displayed as an estimate");
+    assert.equal(head.estimated, false, "a valid HEAD Content-Length is a usable complete-resource size");
     assert.equal(calls.length, 1);
     assert.equal(calls[0].credentials, "include", "probe uses the active browser cookie context");
     assert.equal(calls[0].referrer, "https://page.example.org/watch");
