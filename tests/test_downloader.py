@@ -17,6 +17,8 @@ from mediagrab.downloader import (
     DownloadSourceError,
     DownloadTask,
     filename_from_url,
+    _RangeRequestControl,
+    _TransferRate,
 )
 
 
@@ -2375,3 +2377,59 @@ def test_repeated_origin_overload_retries_and_cools_down_followup_transfers(
         server.shutdown()
         thread.join(timeout=2)
         server.server_close()
+
+
+
+def test_individual_range_request_can_be_cancelled_without_failing_transfer(
+    tmp_path: Path,
+) -> None:
+    task = DownloadTask("https://example.test/payload.bin", tmp_path, timeout=2)
+    control = _RangeRequestControl()
+    read_started = threading.Event()
+    closed = threading.Event()
+    errors: list[BaseException] = []
+
+    class BlockingResponse:
+        status = 206
+        headers = {
+            "Content-Range": "bytes 0-3/4",
+            "Content-Length": "4",
+            "ETag": '"range-cancel-v1"',
+        }
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def read(self, _size: int) -> bytes:
+            read_started.set()
+            assert closed.wait(timeout=2)
+            raise OSError("response closed")
+
+        def close(self) -> None:
+            closed.set()
+
+    response = BlockingResponse()
+    task._open = lambda _request: response  # type: ignore[method-assign]
+    progress = {"bytes": 0}
+    progress_lock = threading.Lock()
+    worker = threading.Thread(
+        target=task._download_range,
+        args=(
+            0, 3, tmp_path / "range.part", 0, progress, progress_lock,
+            errors, None, 4, {"at": 0.0}, _TransferRate(time.monotonic()),
+            '"range-cancel-v1"', None, control,
+        ),
+    )
+    worker.start()
+    assert read_started.wait(timeout=1)
+
+    control.cancel()
+    worker.join(timeout=2)
+
+    assert not worker.is_alive()
+    assert errors == []
+    assert progress["bytes"] == 0
+    assert not (tmp_path / "range.part").exists()

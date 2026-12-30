@@ -18,6 +18,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -102,6 +103,53 @@ class DownloadSourceError(DownloadError):
 
 class DownloadPaused(DownloadError):
     """Raised when a direct download is paused without discarding its partial data."""
+
+
+class _RangeCancelled(Exception):
+    """An individual range lost ownership and should stop without failing the task."""
+
+
+class _RangeRequestControl:
+    """Own one HTTP response so a scheduler can cancel only that range request."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._cancelled = threading.Event()
+        self._response = None
+
+    @property
+    def cancelled(self) -> bool:
+        return self._cancelled.is_set()
+
+    def cancel(self) -> None:
+        self._cancelled.set()
+        with self._lock:
+            response = self._response
+            self._response = None
+        if response is not None:
+            try:
+                response.close()
+            except OSError:
+                pass
+
+    @contextmanager
+    def track(self, response):
+        with self._lock:
+            if self._cancelled.is_set():
+                close_now = True
+            else:
+                self._response = response
+                close_now = False
+        if close_now:
+            response.close()
+            raise _RangeCancelled()
+        try:
+            with response as active_response:
+                yield active_response
+        finally:
+            with self._lock:
+                if self._response is response:
+                    self._response = None
 
 
 def safe_output_filename(value: str) -> str:
@@ -360,7 +408,9 @@ class DownloadTask:
             ),
         ):
             try:
-                with self._open(request) as response:
+                response_context = self._open(request)
+                response_manager = control.track(response_context) if control is not None else response_context
+                with response_manager as response:
                     if request.get_method() == "HEAD":
                         value = response.headers.get("Content-Length", "")
                         if value.isdigit():
@@ -407,9 +457,12 @@ class DownloadTask:
         errors: list[BaseException], on_progress: ProgressCallback | None,
         total: int, last_progress: dict[str, float],
         speedometer: _TransferRate, etag: str | None, last_modified: str | None,
+        control: _RangeRequestControl | None = None,
     ) -> None:
         """Download one independently resumable chunk, retrying transient failures."""
         for attempt in range(3):
+            if control is not None and control.cancelled:
+                return
             if self._cancel.is_set():
                 errors.append(DownloadError("Download cancelled"))
                 return
@@ -469,11 +522,15 @@ class DownloadTask:
                     throttle_start = time.monotonic()
                     with target.open("ab" if existing else "wb") as output:
                         while True:
+                            if control is not None and control.cancelled:
+                                raise _RangeCancelled()
                             if self._cancel.is_set():
                                 raise DownloadError("Download cancelled")
                             if self._pause.is_set():
                                 raise DownloadPaused("Download paused")
                             chunk = response.read(self.chunk_size)
+                            if control is not None and control.cancelled:
+                                raise _RangeCancelled()
                             if not chunk:
                                 break
                             output.write(chunk)
@@ -504,6 +561,8 @@ class DownloadTask:
                         os.fsync(output.fileno())
                     if received != end - start + 1:
                         raise ConnectionError("Incomplete ranged chunk")
+                return
+            except _RangeCancelled:
                 return
             except DownloadPaused:
                 errors.append(DownloadPaused("Download paused"))
