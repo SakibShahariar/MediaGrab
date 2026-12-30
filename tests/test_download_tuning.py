@@ -82,7 +82,7 @@ def test_adaptive_controller_backs_off_on_overload_or_regression() -> None:
     controller = AdaptiveConcurrencyController(8, initial_connections=4)
     assert controller.observe(1_000_000, 512 * 1024) == 5
     assert controller.observe(700_000, 512 * 1024) == 4
-    assert controller.observe(700_000, 512 * 1024, overloaded=True) == 3
+    assert controller.observe(0, 0, overloaded=True) == 3
 
 
 def test_adaptive_controller_ignores_small_or_invalid_samples() -> None:
