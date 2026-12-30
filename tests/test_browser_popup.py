@@ -261,7 +261,7 @@ def test_popup_hands_off_server_or_generated_download_filename() -> None:
         assert 'duration_seconds: extra.duration || undefined' in js
         assert 'posterUrl.protocol !== "https:"' in js
         assert 'posterHost.endsWith(".local")' in js
-        assert 'new URL(rawThumbnail, document.baseURI).href' in js
+        assert 'const candidate = rawThumbnail ? new URL(rawThumbnail, document.baseURI) : null;' in js
         assert 'canvas.convertToBlob({type: "image/jpeg", quality: 0.68})' in js
         assert 'title: safeFilenamePart(extra.filename || extra.title || pageMeta.title)' in js
         assert 'const leaf = serverName.replace(/\\\\/g, "/").split("/").pop();' in js
