@@ -923,8 +923,12 @@ class DownloadTask:
                     request_stopped = worker_id not in active_ranges
                 try:
                     if not request_stopped:
-                        continue
-                    original_start = int(active["start"])
+                        errors.append(DownloadError(
+                            "A stalled range request could not be stopped safely"
+                        ))
+                        stop_assigning.set()
+                    if request_stopped:
+                        original_start = int(active["start"])
                     original_end = int(active["end"])
                     original_path = active["path"]
                     original_length = original_end - original_start + 1
@@ -956,10 +960,16 @@ class DownloadTask:
                         temporary_plan = plan.with_name(f"{plan.name}.recovery.tmp")
                         with temporary_plan.open("w", encoding="utf-8") as manifest_file:
                             json.dump(updated_manifest, manifest_file, sort_keys=True)
-                            manifest_file.write("\\n")
+                            manifest_file.write("\n")
                             manifest_file.flush()
                             os.fsync(manifest_file.fileno())
                         os.replace(temporary_plan, plan)
+                        if hasattr(os, "O_DIRECTORY"):
+                            directory_fd = os.open(plan.parent, os.O_RDONLY | os.O_DIRECTORY)
+                            try:
+                                os.fsync(directory_fd)
+                            finally:
+                                os.close(directory_fd)
                         ranges[:] = updated_ranges
                         segments.append(second_path)
                         manifest.clear()

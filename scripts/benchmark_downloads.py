@@ -192,7 +192,7 @@ def benchmark_case(
                 target = destination / "payload.bin"
                 target.unlink(missing_ok=True)
                 started = time.perf_counter()
-                result = DownloadTask(
+                task = DownloadTask(
                     url,
                     destination,
                     filename="payload.bin",
