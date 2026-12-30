@@ -3,7 +3,9 @@
 
 This is a manual performance tool, not a CI performance gate. It measures the
 real DownloadTask implementation (including staged concurrency ramp-up) while
-varying the configured connection ceiling and simulated per-request latency. No external network or third-party package is required.
+varying the configured connection ceiling and simulated per-request latency.
+When a straggler is configured, it also compares recovery against a non-recovering
+baseline. No external network or third-party package is required.
 """
 
 from __future__ import annotations
