@@ -77,3 +77,67 @@ class HostConnectionTuner:
         """Clear learned data; primarily useful for isolated tests."""
         with self._lock:
             self._samples.clear()
+
+
+
+class AdaptiveConcurrencyController:
+    """Bounded staged worker controller driven by sustained throughput samples.
+
+    The configured maximum is always a hard ceiling. A controller starts with
+    a small baseline and only opens another worker slot after a meaningful
+    throughput gain; overload or a sustained regression closes one slot.
+    """
+
+    def __init__(
+        self,
+        max_connections: int,
+        *,
+        initial_connections: int = 2,
+        improvement: float = 0.08,
+        regression: float = 0.15,
+        min_sample_bytes: int = 256 * 1024,
+    ) -> None:
+        if isinstance(max_connections, bool) or not isinstance(max_connections, int) or not 1 <= max_connections <= 16:
+            raise ValueError("max_connections must be between 1 and 16")
+        if isinstance(initial_connections, bool) or not isinstance(initial_connections, int) or not 1 <= initial_connections <= max_connections:
+            raise ValueError("initial_connections must be between 1 and max_connections")
+        if not 0 < improvement < 1 or not 0 < regression < 1:
+            raise ValueError("improvement and regression must be in (0, 1)")
+        if isinstance(min_sample_bytes, bool) or not isinstance(min_sample_bytes, int) or min_sample_bytes < 1:
+            raise ValueError("min_sample_bytes must be a positive integer")
+        self.max_connections = max_connections
+        self.active_connections = initial_connections
+        self.improvement = improvement
+        self.regression = regression
+        self.min_sample_bytes = min_sample_bytes
+        self._baseline: float | None = None
+        self._lock = threading.Lock()
+
+    def observe(
+        self,
+        bytes_per_second: float,
+        sample_bytes: int,
+        *,
+        overloaded: bool = False,
+    ) -> int:
+        """Return the new worker-slot limit after a sufficiently large sample."""
+        if sample_bytes < self.min_sample_bytes or bytes_per_second <= 0:
+            return self.active_connections
+        with self._lock:
+            if overloaded:
+                self.active_connections = max(1, self.active_connections - 1)
+                self._baseline = None
+                return self.active_connections
+            if self._baseline is None:
+                self._baseline = float(bytes_per_second)
+                return self.active_connections
+            if bytes_per_second >= self._baseline * (1.0 + self.improvement):
+                self._baseline = float(bytes_per_second)
+                self.active_connections = min(self.max_connections, self.active_connections + 1)
+            elif bytes_per_second <= self._baseline * (1.0 - self.regression):
+                self.active_connections = max(1, self.active_connections - 1)
+                self._baseline = float(bytes_per_second)
+            else:
+                # Keep the best stable reference; noise must not cause ramp-up.
+                self._baseline = max(self._baseline, float(bytes_per_second))
+            return self.active_connections
