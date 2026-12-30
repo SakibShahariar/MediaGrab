@@ -50,15 +50,13 @@ class HostConnectionTuner:
             if cooldown_until:
                 self._overload_until.pop(host, None)
             samples = self._samples.get(host, {})
-            # First establish a baseline at the user's configured maximum.
-            if max_connections not in samples:
-                return max_connections
-            # Probe lower counts one at a time. This detects servers where
-            # parallel requests add overhead instead of increasing throughput.
-            for candidate in reversed(candidates[:-1]):
-                if candidate not in samples:
-                    return candidate
-            eligible = {count: rate for count, rate in samples.items() if count in candidates}
+            # Do not spend a later download probing unmeasured lower counts.
+            # The in-transfer adaptive controller already probes worker counts
+            # against live throughput; reuse its best measured result instead.
+            eligible = {
+                count: rate for count, rate in samples.items()
+                if count in candidates
+            }
             if not eligible:
                 return max_connections
             return max(eligible, key=eligible.get)
