@@ -709,7 +709,6 @@ class DownloadTask:
         worker_condition = threading.Condition()
         stop_assigning = threading.Event()
         allowed_workers = {"count": initial_workers}
-        peak_workers = {"count": initial_workers}
 
         def worker(worker_index: int) -> None:
             while True:
@@ -776,7 +775,6 @@ class DownloadTask:
                 with worker_condition:
                     if new_limit != allowed_workers["count"]:
                         allowed_workers["count"] = new_limit
-                        peak_workers["count"] = max(peak_workers["count"], new_limit)
                         worker_condition.notify_all()
             previous_bytes = current_bytes
             previous_sample_at = now
