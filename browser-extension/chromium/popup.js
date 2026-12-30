@@ -646,7 +646,7 @@ function settleWithin(task, timeoutMs, fallback) {
 function readSharedScanSnapshot(tabId, pageUrl, minScannedAt = Date.now() - SHARED_SCAN_MAX_AGE_MS) {
   return settleWithin(
     () => api.storage.session.get(SHARED_SCAN_SNAPSHOT_KEY),
-    1200,
+    500,
     null
   ).then((stored) => {
     if (!stored) return null;
@@ -669,7 +669,8 @@ async function acquireSharedScan(tab, force) {
   // A popup can be destroyed immediately after opening the sidebar, before
   // its asynchronous release message reaches the background worker. Never
   // leave the persistent sidebar waiting on that abandoned lease indefinitely.
-  for (let attempt = 0; attempt < 16; attempt += 1) {
+  const waitDeadline = Date.now() + 5000;
+  for (let attempt = 0; attempt < 16 && Date.now() < waitDeadline; attempt += 1) {
     let response;
     try {
       response = await settleWithin(
@@ -678,7 +679,7 @@ async function acquireSharedScan(tab, force) {
           action: "acquire",
           tabId: tab.id
         }),
-        1500,
+        750,
         null
       );
       if (!response) {
@@ -707,7 +708,7 @@ async function acquireSharedScan(tab, force) {
 
     const cached = await readSharedScanSnapshot(tab.id, tab.url, minScannedAt);
     if (cached) return {snapshot: cached, owner: null};
-    await new Promise(resolve => setTimeout(resolve, 250));
+    await new Promise(resolve => setTimeout(resolve, 150));
   }
 
   // The other view may have vanished without releasing its lock. Reuse any
@@ -722,7 +723,7 @@ async function releaseSharedScan(owner) {
   try {
     await settleWithin(
       () => api.runtime.sendMessage({type: "mediagrab:shared-scan", action: "release", owner}),
-      500,
+      300,
       null
     );
   } catch {}
@@ -753,7 +754,7 @@ async function invalidateSharedScanSnapshot(tabId) {
 async function publishSharedScanSnapshot(tab, candidates, metadata) {
   const stored = await settleWithin(
     () => api.storage.session.get(SHARED_SCAN_SNAPSHOT_KEY),
-    1200,
+    500,
     null
   );
   if (!stored) return;
@@ -766,7 +767,7 @@ async function publishSharedScanSnapshot(tab, candidates, metadata) {
   };
   await settleWithin(
     () => api.storage.session.set({[SHARED_SCAN_SNAPSHOT_KEY]: snapshots}),
-    1200,
+    500,
     null
   );
 }
