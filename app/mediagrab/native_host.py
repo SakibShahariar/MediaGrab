@@ -274,6 +274,8 @@ def handle_message(message: object, *, executable: str = "mediagrab") -> dict[st
             payload["format"] = output_format
         if expected_size is not None:
             payload["expected_size"] = expected_size
+        if media_kind is not None:
+            payload["media_kind"] = media_kind
         metadata_action = (
             "review-url-metadata" if message_type == "review-url"
             else "add-candidate-metadata" if message_type == "add-candidate"
