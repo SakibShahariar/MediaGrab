@@ -371,11 +371,16 @@ def main() -> int:
         f"{'MiB/s':>10} {'Spread':>8} {'Req/run':>9} {'Max active':>11}"
     )
     for result in results:
+        slow_offset = result["slow_range_offset"]
+        offset_label = (
+            "final" if slow_offset is None
+            else f"{slow_offset / (1024 * 1024):.1f}MiB"
+        )
         print(
             f"{result['size_bytes'] / (1024 * 1024):7.0f} "
             f"{result['latency_ms']:8.1f}ms {result['per_connection_mib']:6.1f} "
             f"{result['final_range_delay_ms']:7.0f}ms "
-            f"{('final' if result['slow_range_offset'] is None else f'{result['slow_range_offset'] / (1024 * 1024):.1f}MiB'):>9} "
+            f"{offset_label:>9} "
             f"{result['connections']:6d} "
             f"{result['median_mib_per_second']:10.2f} "
             f"{result['throughput_spread_percent']:7.1f}% "
