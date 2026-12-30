@@ -80,7 +80,7 @@ def parse_command(args: list[str]) -> tuple[str, str | None, str | None, str | N
                 raise ValueError("batch contains an invalid URL")
         return "add-batch", args[1], None, None
 
-    candidate_kinds = {"--add-candidate-hls": "add-candidate-hls", "--add-candidate-dash": "add-candidate-dash"}
+    candidate_kinds = {"--add-candidate-hls": "add-candidate-hls", "--add-candidate-dash": "add-candidate-dash", "--review-url-hls": "review-url-hls", "--review-url-dash": "review-url-dash"}
     if len(args) in {2, 3, 4} and (args[0] in {"--add-url", "--add-candidate", "--review-url"} or args[0] in candidate_kinds):
         if not is_valid_http_url(args[1]):
             raise ValueError(
