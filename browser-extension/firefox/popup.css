@@ -227,3 +227,146 @@ body.sidebar-page .topbar { gap: 0; }
   .candidate .thumb { flex-basis: 56px; width: 56px; height: 50px; }
   .candidate.card { gap: 8px; padding: 8px; }
 }
+
+
+/* MediaGrab visual system refresh — compact popup + persistent media workspace. */
+:root {
+  --mg-accent: color-mix(in srgb, var(--accent) 84%, #356df3);
+  --mg-accent-soft: color-mix(in srgb, var(--mg-accent) 12%, Canvas);
+  --mg-line: color-mix(in srgb, CanvasText 11%, transparent);
+  --mg-muted: color-mix(in srgb, CanvasText 58%, transparent);
+  --mg-panel: color-mix(in srgb, Canvas 94%, CanvasText 6%);
+  --mg-panel-raised: color-mix(in srgb, Canvas 98%, CanvasText 2%);
+  --mg-radius: 14px;
+  color-scheme: light dark;
+}
+* { scrollbar-color: color-mix(in srgb, CanvasText 22%, transparent) transparent; }
+body { background: Canvas; color: CanvasText; }
+main { gap: 11px; padding: 14px; }
+.topbar {
+  position: relative; align-items: center; min-height: 48px; padding: 2px 0 11px;
+  border-bottom: 1px solid var(--mg-line);
+}
+.brand { gap: 10px; }
+.mark {
+  flex-basis: 36px; width: 36px; height: 36px; border-radius: 12px;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--mg-accent) 88%, white), var(--mg-accent));
+  color: white; font-size: 17px; box-shadow: 0 5px 14px color-mix(in srgb, var(--mg-accent) 24%, transparent);
+}
+.brand h1 { font-size: 15px; font-weight: 760; letter-spacing: -.45px; }
+.topbar-actions { gap: 6px; }
+.topbar-actions button {
+  min-height: 30px; padding: 6px 9px; border-color: var(--mg-line);
+  border-radius: 9px; background: var(--mg-panel); font-size: 10px; font-weight: 680;
+}
+#recheck { border-color: transparent; background: var(--mg-accent); color: white; }
+.desktop-status { gap: 6px; font-size: 10px; }
+.status-dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--mg-muted) 12%, transparent); }
+.status-dot.connected { box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 16%, transparent); }
+.search-wrap {
+  min-height: 40px; gap: 9px; padding: 0 12px; border: 1px solid var(--mg-line);
+  border-radius: 12px; background: var(--mg-panel); font-size: 18px;
+}
+.search-wrap:focus-within { border-color: color-mix(in srgb, var(--mg-accent) 62%, var(--mg-line)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--mg-accent) 12%, transparent); }
+.search-wrap input { font-size: 12px; }
+.crawl-controls { gap: 7px; }
+#crawl-start {
+  min-height: 36px; border-color: transparent; border-radius: 10px;
+  background: var(--mg-accent-soft); color: var(--mg-accent); font-size: 11px; font-weight: 730;
+}
+#crawl-cancel { min-height: 36px; border-radius: 10px; }
+.crawl-options > summary {
+  min-height: 36px; border-color: var(--mg-line); border-radius: 10px;
+  background: var(--mg-panel); font-size: 11px;
+}
+.crawl-option-fields, .filter-options, .selection-tools {
+  border-color: var(--mg-line); border-radius: 12px; background: var(--mg-panel);
+}
+.selection-primary { min-height: 42px; }
+#selection-summary { font-size: 11px; font-weight: 600; }
+#bulk-download {
+  min-height: 38px; padding-inline: 14px; border-radius: 11px;
+  background: var(--mg-accent); box-shadow: 0 4px 12px color-mix(in srgb, var(--mg-accent) 20%, transparent);
+  font-size: 11px; font-weight: 750;
+}
+.filter-options > summary, .selection-tools > summary { min-height: 36px; padding-inline: 11px; font-size: 11px; }
+.filter-fields { gap: 10px; padding: 11px; }
+.filter-fields label { font-size: 10px; font-weight: 620; }
+.filter-fields select, .crawl-controls select {
+  min-height: 34px; border-color: var(--mg-line); border-radius: 9px; background: var(--mg-panel-raised); font-size: 11px;
+}
+.selection-tools .selection-actions { padding: 9px; }
+.selection-actions button { min-height: 32px; border-radius: 9px; }
+#status, #crawl-status { color: var(--mg-muted); font-size: 10px; }
+#candidates { gap: 8px; margin-top: 0; padding: 1px 1px 10px; }
+#candidates:empty::before {
+  padding: 26px 18px; border: 1px dashed color-mix(in srgb, CanvasText 20%, transparent);
+  border-radius: 14px; background: var(--mg-panel); font-size: 11px;
+}
+.candidate.card {
+  position: relative; gap: 11px; margin: 0; padding: 11px;
+  border: 1px solid var(--mg-line); border-radius: var(--mg-radius);
+  background: var(--mg-panel-raised); box-shadow: 0 2px 7px color-mix(in srgb, CanvasText 3%, transparent);
+}
+.candidate.card:hover {
+  border-color: color-mix(in srgb, var(--mg-accent) 42%, var(--mg-line));
+  background: color-mix(in srgb, var(--mg-accent) 3%, var(--mg-panel-raised));
+  box-shadow: 0 5px 16px color-mix(in srgb, CanvasText 6%, transparent);
+}
+.candidate .thumb {
+  flex: 0 0 104px; width: 104px; height: 68px; border: 1px solid var(--mg-line);
+  border-radius: 10px; background: color-mix(in srgb, CanvasText 7%, Canvas);
+  color: var(--mg-muted); font-size: 19px;
+}
+.candidate .thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.candidate .title { font-size: 12px; font-weight: 720; letter-spacing: -.12px; line-height: 1.42; }
+.candidate .meta { gap: 5px; margin-top: 6px; }
+.format-chip, .quality-chip {
+  padding: 3px 7px; border-radius: 6px; background: var(--mg-accent-soft);
+  color: var(--mg-accent); font-size: 9px; font-weight: 760; letter-spacing: .12px;
+}
+.quality-chip { background: color-mix(in srgb, CanvasText 7%, Canvas); color: var(--mg-muted); }
+.candidate .url { display: -webkit-box; margin-top: 5px; font-size: 9px; line-height: 1.4; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+.candidate .actions { gap: 6px; margin-top: 9px; }
+.candidate button { min-height: 29px; padding: 5px 9px; border-radius: 8px; font-size: 10px; }
+.candidate button.download { min-width: 82px; border-color: transparent; border-radius: 8px; background: var(--mg-accent); color: white; }
+.candidate button.review, .candidate .details-toggle { background: transparent; }
+.candidate-select { width: 15px; height: 15px; accent-color: var(--mg-accent); }
+.candidate.selected { outline: 2px solid color-mix(in srgb, var(--mg-accent) 46%, transparent); outline-offset: -2px; background: var(--mg-accent-soft); }
+.group-heading { padding: 8px 5px 3px; color: var(--mg-muted); font-size: 9px; letter-spacing: .8px; }
+.group-count { border-radius: 7px; background: var(--mg-panel); }
+.candidate-details { gap: 8px; padding: 11px; border-color: var(--mg-line); border-radius: 11px; background: var(--mg-panel); }
+.detail-row { font-size: 10px; }
+#rules-panel { border-color: var(--mg-line); }
+button { border-color: var(--mg-line); border-radius: 9px; }
+button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--mg-accent); outline-offset: 2px;
+}
+@media (max-width: 350px) {
+  main { padding: 11px; gap: 9px; }
+  .candidate .thumb { flex-basis: 76px; width: 76px; height: 58px; }
+  .candidate.card { gap: 8px; padding: 9px; }
+  .topbar-actions { gap: 4px; }
+  .topbar-actions button { padding-inline: 7px; }
+}
+/* Sidebar gets a proper product header and a more spacious media workspace. */
+body.sidebar-page main { gap: 13px; padding: 16px 14px; }
+body.sidebar-page .topbar { align-items: center; flex-direction: row; gap: 8px; padding-bottom: 12px; }
+body.sidebar-page .brand { display: flex; width: auto; flex: 0 0 auto; }
+body.sidebar-page .brand h1 { font-size: 14px; }
+body.sidebar-page .mark { flex-basis: 32px; width: 32px; height: 32px; border-radius: 10px; font-size: 15px; }
+body.sidebar-page .topbar-actions { width: auto; flex: 1 1 auto; justify-content: flex-end; flex-wrap: wrap; gap: 5px; }
+body.sidebar-page .topbar-actions button { min-width: 0; }
+body.sidebar-page .desktop-status { flex: 0 1 auto; margin-left: 2px; }
+body.sidebar-page #candidates { flex: 1 1 auto; max-height: none; }
+body.sidebar-page .candidate .thumb { flex-basis: 112px; width: 112px; height: 72px; }
+body.sidebar-page .candidate .title { font-size: 13px; }
+body.sidebar-page .candidate.card { padding: 12px; }
+@media (max-width: 360px) {
+  body.sidebar-page .topbar { align-items: flex-start; flex-direction: column; }
+  body.sidebar-page .topbar-actions { width: 100%; justify-content: flex-start; }
+  body.sidebar-page .desktop-status { margin-left: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
