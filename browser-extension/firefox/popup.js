@@ -842,8 +842,24 @@ function candidateVariantFacts(item) {
   };
 }
 
+function candidateUrlHasVariantParameter(rawUrl) {
+  const variantParameters = new Set([
+    "quality", "resolution", "height", "width", "bitrate", "bandwidth",
+    "itag", "format", "representation", "representation_id", "variant"
+  ]);
+  try {
+    const parsed = new URL(rawUrl);
+    return [...parsed.searchParams.keys()].some((key) => variantParameters.has(key.toLowerCase()));
+  } catch {
+    return false;
+  }
+}
+
 function candidateIdentityKey(item) {
   const resourceKey = candidateDedupKey(item.url);
+  // An explicit quality/representation URL parameter is already authoritative.
+  // Metadata must not split that URL or let a contradictory probe replace it.
+  if (candidateUrlHasVariantParameter(item.url)) return resourceKey;
   const facts = candidateVariantFacts(item);
   if (!facts.representationId && !facts.width && !facts.height && !facts.bandwidth) return resourceKey;
   // Metadata-derived representation facts distinguish streams that reuse one
@@ -1787,8 +1803,10 @@ function candidateStorageChangeRequiresScan(change, tabId) {
 function upsertCandidate(map, item) {
   const resourceKey = candidateDedupKey(item.url);
   const exactKey = candidateIdentityKey(item);
-  if (map.has(exactKey) && candidateCanMerge(map.get(exactKey), item)) {
-    map.set(exactKey, mergeCandidateMetadata(map.get(exactKey), item));
+  if (map.has(exactKey)) {
+    if (candidateCanMerge(map.get(exactKey), item)) {
+      map.set(exactKey, mergeCandidateMetadata(map.get(exactKey), item));
+    }
     return exactKey;
   }
   const compatible = [...map.entries()].filter(([, existing]) =>
@@ -1811,8 +1829,10 @@ function retainCandidateMetadata(cache, tabId, item) {
   const tabPrefix = String(tabId) + "|";
   const resourceKey = candidateDedupKey(item.url);
   const exactKey = tabPrefix + candidateIdentityKey(item);
-  let match = cache.has(exactKey) && candidateCanMerge(cache.get(exactKey), item)
-    ? [exactKey, cache.get(exactKey)] : null;
+  if (cache.has(exactKey) && !candidateCanMerge(cache.get(exactKey), item)) {
+    return cache.get(exactKey);
+  }
+  let match = cache.has(exactKey) ? [exactKey, cache.get(exactKey)] : null;
   if (!match) {
     const compatible = [...cache.entries()].filter(([key, cached]) =>
       key.startsWith(tabPrefix) &&
