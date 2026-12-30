@@ -250,7 +250,7 @@ def format_size(value: int) -> str:
 class DownloadRow(Adw.ActionRow):
     """One queue item, including progress, cancellation, and retry controls."""
 
-    def __init__(self, window: "MediaGrabWindow", url: str, task: DownloadTask, *, audio_url: str | None = None, subtitle_url: str | None = None, expected_checksum: str | None = None, replacement_target: str | None = None, replacement_signature: dict[str, int] | None = None, filename: str | None = None, category: str | None = None, start_at: str | None = None, mirrors: list[str] | None = None, destination: str | None = None, speed_limit_kbps: int | None = None) -> None:
+    def __init__(self, window: "MediaGrabWindow", url: str, task: DownloadTask, *, audio_url: str | None = None, subtitle_url: str | None = None, expected_checksum: str | None = None, replacement_target: str | None = None, replacement_signature: dict[str, int] | None = None, filename: str | None = None, expected_size: int | None = None, category: str | None = None, start_at: str | None = None, mirrors: list[str] | None = None, destination: str | None = None, speed_limit_kbps: int | None = None) -> None:
         parsed = urlparse(url)
         self.filename = safe_output_filename(filename or media_title_from_url(url))
         title = self.filename
@@ -269,7 +269,7 @@ class DownloadRow(Adw.ActionRow):
         self._elapsed_source_id = 0
         self.elapsed_seconds = 0.0
         self.transferred_bytes = 0
-        self.expected_size: int | None = None
+        self.expected_size: int | None = expected_size
         self.category = category or categorize_url(url, is_stream_task=not isinstance(task, DownloadTask))
         self.file_type = file_type_label(url)
         self.is_stream_task = isinstance(task, MediaStreamTask)
@@ -278,7 +278,9 @@ class DownloadRow(Adw.ActionRow):
         self.set_subtitle_lines(2)
         self.set_hexpand(True)
         self.set_halign(Gtk.Align.FILL)
-        self._progress_text = "Size unknown"
+        self._progress_text = format_size(expected_size) if expected_size is not None else "Size unknown"
+        if expected_size is not None:
+            self.set_subtitle(self._progress_text)
         self.window = window
         self.url = url
         self.audio_url = audio_url
@@ -3434,6 +3436,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 destination=str(selected_folder),
                 repeat=selected_repeat,
                 speed_limit_kbps=selected_speed_limit,
+                expected_size=expected_size,
                 candidate_row=candidate_row,
             )
 
@@ -3660,7 +3663,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             label += " · group " + group_id
         return label
 
-    def add_candidate_url(self, url: str, *, filename: str | None = None, media_kind: MediaKind | None = None) -> bool:
+    def add_candidate_url(self, url: str, *, filename: str | None = None, media_kind: MediaKind | None = None, expected_size: int | None = None) -> bool:
         """Route browser-detected streams to quality selection and files to the queue."""
         if not is_valid_http_url(url):
             self.toast_overlay.add_toast(Adw.Toast.new("Enter a valid credential-free HTTP(S) URL."))
@@ -3677,7 +3680,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         except ValueError as exc:
             self.toast_overlay.add_toast(Adw.Toast.new(str(exc)))
             return False
-        row = DetectedMediaRow(self, url, task, filename=filename)
+        row = DetectedMediaRow(self, url, task, filename=filename, expected_size=expected_size)
         row.metadata.update(_browser_candidate_metadata(url))
         row.finish("Detected")
         row.set_detected_presentation("video" if row.metadata.get("thumbnail_path") else "file")
@@ -3768,6 +3771,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         audio_only: bool = False,
         repeat: str | None = None,
         speed_limit_kbps: int | None = None,
+        expected_size: int | None = None,
         candidate_row: DownloadRow | None = None,
     ) -> bool:
         """Validate and enqueue a URL from either the UI or browser bridge."""
@@ -3855,6 +3859,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     destination=destination,
                     audio_only=audio_only,
                     speed_limit_kbps=speed_limit_kbps,
+                    expected_size=expected_size,
                 )
                 if candidate_row is not None:
                     self.dismiss_candidate(candidate_row, notify=False)
@@ -4028,6 +4033,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         destination: str | None = None,
         audio_only: bool = False,
         speed_limit_kbps: int | None = None,
+        expected_size: int | None = None,
     ) -> None:
         row = DownloadRow(
             self, url, task,
@@ -4037,6 +4043,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             replacement_target=replacement_target,
             replacement_signature=replacement_signature,
             filename=filename,
+            expected_size=expected_size,
             category=category,
             start_at=start_at,
             mirrors=mirrors,
@@ -4584,6 +4591,29 @@ class MediaGrabApplication(Adw.Application):
                     for index, row in enumerate(window._rows, start=1)
                 ]
             return json.dumps(counts, ensure_ascii=False)
+
+        if action in {"add-url-metadata", "add-candidate-metadata", "review-url-metadata"}:
+            if argument is None:
+                raise ValueError("A metadata handoff payload is required.")
+            payload = json.loads(argument)
+            expected_size = payload.get("expected_size")
+            if action == "review-url-metadata":
+                accepted = window._show_download_review(
+                    payload["url"], filename=payload.get("title"),
+                    output_format=payload.get("format"), expected_size=expected_size,
+                )
+            elif action == "add-candidate-metadata":
+                accepted = window.add_candidate_url(
+                    payload["url"], filename=payload.get("title"), expected_size=expected_size,
+                )
+            else:
+                accepted = window.add_download_url(
+                    payload["url"], filename=payload.get("title"),
+                    output_format=payload.get("format") or "mp4", expected_size=expected_size,
+                )
+            if not accepted:
+                raise ValueError("The browser download handoff was rejected.")
+            return "Browser download metadata accepted."
 
         if action == "review-stream":
             if argument is None:
