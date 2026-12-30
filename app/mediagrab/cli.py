@@ -10,7 +10,7 @@ import json
 from mediagrab.url_utils import is_valid_http_url
 
 _USAGE = (
-    "Usage: mediagrab [--help] | [--add-url|--add-candidate HTTP(S)_URL [TITLE [FORMAT]]] | "
+    "Usage: mediagrab [--help] | [--add-url|--add-candidate|--review-url HTTP(S)_URL [TITLE [FORMAT]]] | "
     "[--list|--status|--progress] | [--add-batch JSON] | [--pause|--resume|--retry|--cancel QUEUE_ID]"
 )
 
