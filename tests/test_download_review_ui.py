@@ -36,5 +36,29 @@ def test_direct_download_uses_a_separate_confirmation_step() -> None:
     assert '"Confirm download"' in source
     assert "path_preview.set_text(str(selected_folder / selected_name))" in source
     assert "path_preview.set_selectable(True)" in source
-    assert '("File size", "Not checked yet · size is probed after queueing")' in source
+    assert '("File size", format_size(expected_size) if expected_size is not None else "Checked when the download starts")' in source
     assert "return self.add_download_url(" in source
+
+
+def test_detected_media_selection_opens_the_shared_review_dialog() -> None:
+    source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    action = source.split("def _on_candidate_action", 1)[1].split("def _on_dismiss_candidate", 1)[0]
+    assert "self.window._show_download_review(" in action
+    for option in (
+        "filename=self.filename",
+        "expected_checksum=self.expected_checksum",
+        "destination=self.destination_override",
+        "audio_url=self.audio_url",
+        "output_format=self.output_format",
+        "expected_size=self.expected_size",
+    ):
+        assert option in action
+
+
+def test_download_review_has_clear_visual_hierarchy_and_destination_card() -> None:
+    source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    review = source.split("def _show_download_review(", 1)[1].split("def inspect_media_url(", 1)[0]
+    assert 'hero_title = Gtk.Label(label="Ready to download")' in review
+    assert 'destination_card.add_css_class("card")' in review
+    assert 'destination_label = Gtk.Label(label="FINAL FILE LOCATION")' in review
+    assert "expected_size: int | None = None" in review
