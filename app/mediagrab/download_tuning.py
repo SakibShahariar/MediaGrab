@@ -61,6 +61,19 @@ class HostConnectionTuner:
                 return max_connections
             return max(eligible, key=eligible.get)
 
+    def has_measurement(self, host: str, max_connections: int) -> bool:
+        """Whether a reusable measurement exists within the current user cap."""
+        if not host:
+            raise ValueError("host must not be empty")
+        if isinstance(max_connections, bool) or not isinstance(max_connections, int) or not 1 <= max_connections <= 16:
+            raise ValueError("max_connections must be between 1 and 16")
+        candidates = set(self._candidates(max_connections))
+        with self._lock:
+            return any(
+                count in candidates
+                for count in self._samples.get(host, {})
+            )
+
     def observe(self, host: str, connections: int, bytes_per_second: float) -> None:
         """Record a completed transfer's measured throughput."""
         if not host:
