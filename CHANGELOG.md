@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.48
+
+- Correct the progress-checkpoint regression test: set the temporary path explicitly, then verify later byte-only checkpoints preserve it.
+
+
 ## 0.1.47
 
 - Add a GTK-independent TaskManager API for task submission, guarded lifecycle transitions, progress checkpoints, snapshots, and task history access.
