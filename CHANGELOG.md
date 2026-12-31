@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.47
+
+- Add a GTK-independent TaskManager API for task submission, guarded lifecycle transitions, progress checkpoints, snapshots, and task history access.
+- Make state transitions atomic in SQLite and keep periodic progress checkpoints out of the lifecycle event log.
+
+
 ## 0.1.46
 
 - Correct stale regression expectations for task output-path resolution and completed queue-state persistence.
