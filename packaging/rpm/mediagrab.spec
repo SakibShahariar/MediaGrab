@@ -1,5 +1,5 @@
 Name:           mediagrab
-Version:        0.1.3
+Version:        0.1.4
 Release:        1%{?dist}
 Summary:        Native Linux download manager with browser media capture
 License:        GPL-3.0-or-later
@@ -77,7 +77,9 @@ PYTHONPATH=app python3 -m pytest -q
 %{_datadir}/mediagrab/browser-extension/chromium/
 
 %changelog
-* Thu Dec 31 2026 MediaGrab contributors <noreply@github.com> - 0.1.3-1
+* Thu Dec 31 2026 MediaGrab contributors <noreply@github.com> - 0.1.4-1
+- Harden estimated-size review metadata validation and add regression tests.
+* Thu Dec 31 2026 MediaGrab contributors <noreply@github.com> - 0.1.4-1
 - Preserve estimated video sizes through muxed-stream confirmation and skip redundant probes.
 - Fix browser popup version badge layout.
 
