@@ -371,3 +371,6 @@ body.sidebar-page .candidate.card { padding: 12px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+.brand-copy { display: flex; min-width: 0; align-items: baseline; gap: 6px; }
+.version-label { flex: 0 0 auto; padding: 2px 5px; border: 1px solid var(--border); border-radius: 6px; color: var(--muted); font-size: 9px; font-weight: 650; line-height: 1.25; letter-spacing: .1px; }
