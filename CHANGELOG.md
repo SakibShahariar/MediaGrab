@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## v0.1.1 — 2026-12-31
+
+- Forward estimated media sizes from the browser extension to the desktop app, display them in the confirmation dialog, and use them for approximate progress and ETA without a redundant source probe.
+- Display the installed browser-extension version in both the popup and browser sidebar; expose the desktop application version in its window headers.
+- Keep Firefox and Chromium extension versions aligned and bump the desktop package version together.
+
 - Browser popup is now compact and background media detection starts automatically (all-HTTP(S)-sites permission is requested at install instead of via a popup toggle).
 - Integrated Zen extension installation into the guided browser setup; no separate Zen script is needed.
 - Added profile discovery and interactive profile selection for Firefox, Zen, Chromium, Chrome, Brave, Vivaldi, and Edge. The likely default/last-used profile is suggested but never silently selected when multiple profiles exist.
