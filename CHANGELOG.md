@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## v0.1.10 — 2026-12-31
+
+- Restore file-size probing for detected direct-video candidates; the previous guard incorrectly skipped every candidate carrying `mediaKind: direct`, leaving size unavailable even when HEAD or Range could determine it.
+- Align the desktop app, Firefox extension, Chromium extension, and RPM package at version 0.1.10.
+
 ## v0.1.9 — 2026-12-31
 
 - Improve authenticated media-size probing by preserving the sanitized source-page path as the cross-origin referrer, matching Clint Gecko's session-aware probe behavior without forwarding query tokens or fragments.
