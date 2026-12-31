@@ -605,7 +605,7 @@ def test_extension_version_is_visible_in_popup_and_sidebar() -> None:
         sidebar = (directory / "sidebar.html").read_text(encoding="utf-8")
         script = (directory / "popup.js").read_text(encoding="utf-8")
         css = (directory / "popup.css").read_text(encoding="utf-8")
-        assert manifest["version"] == "0.1.2"
+        assert manifest["version"] == "0.1.3"
         assert 'id="extension-version"' in popup
         assert 'id="extension-version"' in sidebar
         assert 'api.runtime.getManifest().version' in script
