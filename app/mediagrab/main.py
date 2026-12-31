@@ -4694,6 +4694,10 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             and row.start_at
             and not row.remove_after_cancel
         ):
+            # Close out this occurrence under its own task ID before the row
+            # becomes the next scheduled occurrence.
+            self._persist_queue()
+            row.task_id = str(uuid.uuid4())
             try:
                 row.start_at = next_occurrence(row.start_at, row.repeat)
                 # The previous occurrence remains a completed history item;
