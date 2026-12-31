@@ -792,6 +792,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
 
     def __init__(self, **kwargs: object) -> None:
         super().__init__(**kwargs)
+        log_event(_LOG, "window_created", pid=os.getpid(), ppid=os.getppid())
         self.set_title(f"MediaGrab v{__version__}")
         self.set_default_size(1100, 720)
         # Session restore can remember a tiny geometry; keep the shell usable.
@@ -1064,6 +1065,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         narrow.add_setter(split, "show-sidebar", False)
         self.add_breakpoint(narrow)
         self._restore_queue()
+        log_event(_LOG, "window_queue_restored", pid=os.getpid(), rows=len(self._rows), active=len(self._active_downloads), pending=len(self._pending_downloads))
 
     def _check_scheduled(self) -> bool:
         for row in list(self._rows):
@@ -4367,6 +4369,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 name="mediagrab-download",
             )
             self._download_threads[row] = worker
+            log_event(_LOG, "download_worker_spawned", pid=os.getpid(), task_kind="media_stream" if isinstance(row.task, MediaStreamTask) else "direct_http", thread_name=worker.name, active=len(self._active_downloads), pending=len(self._pending_downloads), url=row.url)
             worker.start()
         self._update_summary()
 
@@ -4446,6 +4449,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
 
     def _run_download(self, task: DownloadTask, row: DownloadRow) -> None:
         log_event(_LOG, "download_started", url=row.url)
+        log_event(_LOG, "download_worker_entered", pid=os.getpid(), ppid=os.getppid(), thread_id=threading.get_ident(), thread_name=threading.current_thread().name, task_kind="media_stream" if isinstance(task, MediaStreamTask) else "direct_http", url=row.url)
         try:
             target = task.run(
                 lambda progress: GLib.idle_add(row.update_progress, progress)
@@ -4470,6 +4474,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 "Failed",
                 f"Unexpected error ({type(exc).__name__}): {exc}",
             )
+        finally:
+            log_event(_LOG, "download_worker_returned", pid=os.getpid(), thread_id=threading.get_ident(), task_kind="media_stream" if isinstance(task, MediaStreamTask) else "direct_http", url=row.url)
 
     def _send_download_notification(self, row: DownloadRow, state: str, detail: str) -> None:
         if not self.notifications_enabled or state not in {"Completed", "Failed", "Paused"}:
@@ -4621,6 +4627,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
 
     def _on_close_request(self, *_args: object) -> bool:
         """Hide the window while downloads continue in the application."""
+        log_event(_LOG, "window_close_requested", pid=os.getpid(), active=len(self._active_downloads), pending=len(self._pending_downloads), visible=self.get_visible())
         if self._active_downloads or self._pending_downloads:
             self._persist_queue()
             self.set_visible(False)
@@ -4644,7 +4651,9 @@ class MediaGrabApplication(Adw.Application):
         except OSError:
             # Diagnostics must never prevent the download manager from starting.
             pass
+        log_event(_LOG, "application_process_started", pid=os.getpid(), ppid=os.getppid(), app_id=APP_ID)
         self.connect("activate", self._on_activate)
+        self.connect("shutdown", self._on_shutdown)
         self.connect("startup", self._on_dbus_startup)
         self.connect("command-line", self._on_command_line)
         show_action = Gio.SimpleAction.new("show-window", None)
@@ -4706,8 +4715,13 @@ class MediaGrabApplication(Adw.Application):
         return MediaGrabWindow(application=self)
 
     def _on_activate(self, app: Adw.Application) -> None:
+        existing_windows = len(app.get_windows())
         window = app._get_main_window()
+        log_event(_LOG, "application_activate", pid=os.getpid(), existing_windows=existing_windows, window_visible=window.get_visible(), rows=len(window._rows), active=len(window._active_downloads), pending=len(window._pending_downloads))
         window.present()
+
+    def _on_shutdown(self, _app: Adw.Application) -> None:
+        log_event(_LOG, "application_shutdown", pid=os.getpid(), ppid=os.getppid())
 
     def _on_dbus_startup(self, _app: Adw.Application) -> None:
         try:
