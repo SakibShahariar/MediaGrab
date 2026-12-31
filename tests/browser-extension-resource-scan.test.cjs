@@ -796,7 +796,7 @@ for (const browserName of EXTENSIONS) {
     const helperStart = source.indexOf("function splitHlsVariantRows(");
     const helperEnd = source.indexOf("\nfunction markExpandedHlsVariantUrlsAsGrouped(", helperStart);
     const parserStart = source.indexOf("function parseHlsAttributes(");
-    const parserEnd = source.indexOf("\nasync function estimateHlsPlaylist(", parserStart);
+    const parserEnd = source.indexOf("\nasync function expandHlsManifest(", parserStart);
     const code = source.slice(parserStart, parserEnd) + "\n" + source.slice(start, end) +
       "\n" + source.slice(helperStart, helperEnd) +
       "\nthis.expandHlsManifest = expandHlsManifest; this.splitHlsVariantRows = splitHlsVariantRows;";
@@ -829,7 +829,7 @@ for (const browserName of EXTENSIONS) {
     const start = source.indexOf("async function expandHlsManifest(");
     const end = source.indexOf("\nasync function expandDashManifest(", start);
     const parserStart = source.indexOf("function parseHlsAttributes(");
-    const parserEnd = source.indexOf("\nasync function estimateHlsPlaylist(", parserStart);
+    const parserEnd = source.indexOf("\nasync function expandHlsManifest(", parserStart);
     const code = source.slice(parserStart, parserEnd) + "\n" +
       source.slice(start, end) + "\nthis.expandHlsManifest = expandHlsManifest; this.expandHlsVariantTree = expandHlsVariantTree;";
     const rootUrl = "https://media.example.org/movie/master.m3u8";
@@ -906,7 +906,7 @@ for (const browserName of EXTENSIONS) {
     const start = source.indexOf("async function expandHlsManifest(");
     const end = source.indexOf("\nasync function expandDashManifest(", start);
     const parserStart = source.indexOf("function parseHlsAttributes(");
-    const parserEnd = source.indexOf("\nasync function estimateHlsPlaylist(", parserStart);
+    const parserEnd = source.indexOf("\nasync function expandHlsManifest(", parserStart);
     const code = source.slice(parserStart, parserEnd) + "\n" +
       source.slice(start, end) + "\nthis.expandHlsManifest = expandHlsManifest;";
     const masterUrl = "https://media.example.org/movie/master.m3u8";
