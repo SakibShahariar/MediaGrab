@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.43
+
+- Persist received and expected byte counts in the same transaction that first creates a queue-ledger task, not only on later checkpoints.
+
 ## 0.1.42
 
 - Give each recurring scheduled occurrence a fresh task ID after the prior completed or failed occurrence has been committed to the durable ledger.
