@@ -3234,10 +3234,14 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             ("File type", output_format.upper() if output_format else file_type_label(url)),
             ("Source", redact_url(url)),
             *((("Audio source", redact_url(audio_url)),) if audio_url else ()),
-            ("File size", format_size(expected_size) if expected_size is not None else "Checked when the download starts"),
             ("Available disk space", available_text),
         ):
             group.add(Adw.ActionRow(title=label, subtitle=value))
+        file_size_row = Adw.ActionRow(
+            title="File size",
+            subtitle=format_size(expected_size) if expected_size is not None else "Checking source…",
+        )
+        group.add(file_size_row)
 
         path_preview = Gtk.Label()
         path_preview.set_xalign(0)
@@ -3440,6 +3444,11 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 candidate_row=candidate_row,
             )
 
+        if expected_size is None and candidate_row is not None:
+            self._start_candidate_size_probe(
+                candidate_row,
+                on_size=lambda size: file_size_row.set_subtitle(format_size(size)),
+            )
         self._present_form_dialog(
             "Confirm download",
             [("cancel", "Cancel", None), ("download", "Download", "suggested")],
@@ -3663,6 +3672,39 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             label += " · group " + group_id
         return label
 
+    def _start_candidate_size_probe(
+        self, row: DetectedMediaRow, *, on_size: Callable[[int], None] | None = None
+    ) -> None:
+        """Resolve a candidate's size natively and update its row and any open review."""
+        if row.expected_size is not None or getattr(row, "_size_probe_started", False):
+            if row.expected_size is not None and on_size is not None:
+                on_size(row.expected_size)
+            return
+        if not isinstance(row.task, DownloadTask):
+            return
+        row._size_probe_started = True
+
+        def worker() -> None:
+            size = row.task.probe_size()
+
+            def apply_result() -> bool:
+                if size is None or size < 0:
+                    return GLib.SOURCE_REMOVE
+                if row in self._rows and row.status_label.get_text() == "Detected":
+                    row.set_expected_size(size)
+                    self._persist_queue()
+                if on_size is not None:
+                    on_size(size)
+                return GLib.SOURCE_REMOVE
+
+            GLib.idle_add(apply_result)
+
+        threading.Thread(
+            target=worker,
+            daemon=True,
+            name="mediagrab-candidate-size-probe",
+        ).start()
+
     def add_candidate_url(self, url: str, *, filename: str | None = None, media_kind: MediaKind | None = None, expected_size: int | None = None) -> bool:
         """Route browser-detected streams to quality selection and files to the queue."""
         if not is_valid_http_url(url):
@@ -3689,21 +3731,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self._update_count()
         self._persist_queue()
 
-        # Browser-side fetch probes can be blocked by CORS. Probe the actual
-        # resource from the native desktop process while the candidate waits
-        # for review, so its size is visible before the user opens confirmation.
-        if row.expected_size is None:
-            def probe_candidate_size() -> None:
-                size = task.probe_size()
-                if size is not None and size >= 0:
-                    GLib.idle_add(row.set_expected_size, size)
-                    GLib.idle_add(self._persist_queue)
-
-            threading.Thread(
-                target=probe_candidate_size,
-                daemon=True,
-                name="mediagrab-candidate-size-probe",
-            ).start()
+        # Browser fetch probes can be blocked by CORS; use the native HTTP client.
+        self._start_candidate_size_probe(row)
 
         log_event(_LOG, "capture_candidate_added", url=url)
         self.toast_overlay.add_toast(Adw.Toast.new("Media candidate added for review."))
@@ -3748,6 +3777,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             row.set_detected_presentation("file")
             self._rows.append(row)
             self.list_box.append(row)
+            self._start_candidate_size_probe(row)
             added += 1
         if added:
             self._update_count()
