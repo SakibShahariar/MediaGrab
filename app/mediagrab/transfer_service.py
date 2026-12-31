@@ -1,0 +1,257 @@
+"""Independent user-session transfer service for MediaGrab.
+
+The service owns transfer workers and their FFmpeg children. The GTK process
+communicates over a private Unix-domain socket and may exit independently.
+"""
+from __future__ import annotations
+
+import json
+import os
+import signal
+import socket
+import stat
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+from mediagrab.downloader import DownloadError, DownloadPaused, DownloadSourceError
+from mediagrab.task_factory import create_download_task
+from mediagrab.task_manager import TaskManager
+
+_PROTOCOL_VERSION = 1
+_MAX_MESSAGE = 1024 * 1024
+_LOCK = threading.RLock()
+
+
+def runtime_dir() -> Path:
+    configured = os.environ.get("XDG_RUNTIME_DIR", "").strip()
+    if configured and Path(configured).is_absolute():
+        root = Path(configured) / "mediagrab"
+    else:
+        state = os.environ.get("XDG_STATE_HOME", "").strip()
+        base = Path(state) if state and Path(state).is_absolute() else Path.home() / ".local" / "state"
+        root = base / "mediagrab" / "runtime"
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(root, 0o700)
+    if root.stat().st_uid != os.getuid():
+        raise PermissionError("MediaGrab runtime directory is not owned by this user")
+    return root
+
+
+def socket_path() -> Path:
+    return runtime_dir() / "service.sock"
+
+
+def _read_message(stream: socket.socket) -> dict[str, Any]:
+    data = bytearray()
+    while not data.endswith(b"\n"):
+        chunk = stream.recv(min(65536, _MAX_MESSAGE + 1 - len(data)))
+        if not chunk:
+            raise ConnectionError("client disconnected before sending a request")
+        data.extend(chunk)
+        if len(data) > _MAX_MESSAGE:
+            raise ValueError("request exceeds the protocol size limit")
+    value = json.loads(data)
+    if not isinstance(value, dict) or value.get("version") != _PROTOCOL_VERSION:
+        raise ValueError("unsupported MediaGrab IPC request")
+    return value
+
+
+def _send_message(stream: socket.socket, value: dict[str, Any]) -> None:
+    payload = json.dumps(value, separators=(",", ":"), ensure_ascii=False).encode() + b"\n"
+    if len(payload) > _MAX_MESSAGE:
+        raise ValueError("response exceeds the protocol size limit")
+    stream.sendall(payload)
+
+
+class TransferService:
+    """Single-user service process owning active transfer task objects."""
+
+    def __init__(self, path: str | Path | None = None) -> None:
+        self.path = Path(path) if path is not None else socket_path()
+        self.manager = TaskManager()
+        self._tasks: dict[str, Any] = {}
+        self._threads: dict[str, threading.Thread] = {}
+        self._progress: dict[str, dict[str, Any]] = {}
+        self._stop = threading.Event()
+        self._server: socket.socket | None = None
+
+    def serve_forever(self) -> None:
+        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        try:
+            self.path.unlink()
+        except FileNotFoundError:
+            pass
+        server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self._server = server
+        server.bind(str(self.path))
+        os.chmod(self.path, 0o600)
+        server.listen(16)
+        server.settimeout(0.5)
+        try:
+            while not self._stop.is_set():
+                try:
+                    connection, _ = server.accept()
+                except socket.timeout:
+                    continue
+                threading.Thread(
+                    target=self._handle, args=(connection,),
+                    name="mediagrab-ipc", daemon=True,
+                ).start()
+        finally:
+            server.close()
+            try:
+                self.path.unlink()
+            except FileNotFoundError:
+                pass
+
+    def _handle(self, connection: socket.socket) -> None:
+        with connection:
+            try:
+                request = _read_message(connection)
+                response = self._dispatch(request)
+            except Exception as exc:
+                response = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+            try:
+                _send_message(connection, response)
+            except (OSError, ValueError):
+                pass
+
+    def _dispatch(self, request: dict[str, Any]) -> dict[str, Any]:
+        command = request.get("command")
+        if command == "ping":
+            return {"ok": True, "pid": os.getpid(), "version": _PROTOCOL_VERSION}
+        if command == "submit":
+            return self._submit(request)
+        if command == "list":
+            with _LOCK:
+                rows = self.manager.list()
+                for row in rows:
+                    row["progress"] = dict(self._progress.get(row["task_id"], {}))
+            return {"ok": True, "tasks": rows}
+        if command in {"cancel", "pause"}:
+            task_id = request.get("task_id")
+            with _LOCK:
+                task = self._tasks.get(task_id)
+            if task is None:
+                return {"ok": False, "error": "task is not active in this service"}
+            if command == "cancel":
+                task.cancel()
+            else:
+                if not hasattr(task, "pause"):
+                    return {"ok": False, "error": "pause is unavailable for this transfer"}
+                task.pause()
+            return {"ok": True}
+        if command == "shutdown":
+            self._stop.set()
+            return {"ok": True}
+        return {"ok": False, "error": "unknown command"}
+
+    def _submit(self, request: dict[str, Any]) -> dict[str, Any]:
+        task_id = request.get("task_id")
+        url = request.get("url")
+        options = request.get("options", {})
+        if not isinstance(task_id, str) or not task_id or not isinstance(url, str):
+            raise ValueError("task_id and url are required")
+        if not isinstance(options, dict):
+            raise ValueError("options must be an object")
+        allowed = {
+            "audio_url", "subtitle_url", "expected_checksum", "output_format",
+            "dash_video_stream_index", "max_bytes_per_second", "filename",
+            "connections", "proxy_url", "audio_only", "resume_urls",
+        }
+        if set(options) - allowed:
+            raise ValueError("unsupported transfer options")
+        destination = request.get("destination")
+        if not isinstance(destination, str) or not destination:
+            raise ValueError("destination is required")
+        with _LOCK:
+            existing = self.manager.get(task_id)
+            if existing is not None and existing["state"] in {"Running", "Completed"}:
+                return {"ok": False, "error": "task ID already exists"}
+            task = create_download_task(url, destination, **options)
+            if existing is None:
+                self.manager.submit(
+                    url, task_id=task_id, payload={"options": options},
+                    output_path=destination,
+                    engine="ffmpeg" if task.__class__.__name__ == "MediaStreamTask" else "http",
+                )
+            elif existing["state"] not in {"Queued", "Paused", "Interrupted", "Failed", "Cancelled"}:
+                return {"ok": False, "error": f"task cannot start from {existing['state']}"}
+            else:
+                if existing["state"] != "Queued":
+                    self.manager.transition(task_id, "Queued", process_pid=None, error=None)
+            self.manager.transition(task_id, "Running", process_pid=os.getpid())
+            self._tasks[task_id] = task
+            self._progress[task_id] = {
+                "bytes_received": int(existing.get("bytes_received", 0)) if existing else 0,
+                "expected_bytes": existing.get("expected_bytes") if existing else None,
+            }
+            thread = threading.Thread(
+                target=self._run, args=(task_id, task),
+                name=f"mediagrab-transfer-{task_id[:8]}", daemon=False,
+            )
+            self._threads[task_id] = thread
+            thread.start()
+        return {"ok": True, "task_id": task_id, "service_pid": os.getpid()}
+
+    def _run(self, task_id: str, task: Any) -> None:
+        state = "Failed"
+        detail = "Transfer failed"
+        try:
+            def progress(value: Any) -> None:
+                received = max(0, int(getattr(value, "received", 0)))
+                expected = getattr(value, "total", None)
+                if not isinstance(expected, int) or expected < 0:
+                    expected = None
+                with _LOCK:
+                    self._progress[task_id] = {
+                        "bytes_received": received, "expected_bytes": expected,
+                    }
+                try:
+                    self.manager.checkpoint(
+                        task_id, bytes_received=received, expected_bytes=expected,
+                    )
+                except (KeyError, ValueError):
+                    pass
+
+            target = task.run(progress)
+            state, detail = "Completed", str(target)
+        except DownloadPaused as exc:
+            state, detail = "Paused", str(exc)
+        except (DownloadSourceError, DownloadError) as exc:
+            state = "Cancelled" if getattr(task, "state", "") == "cancelled" else "Failed"
+            detail = str(exc)
+        except Exception as exc:
+            state, detail = "Failed", f"{type(exc).__name__}: {exc}"
+        finally:
+            with _LOCK:
+                try:
+                    changes: dict[str, Any] = {"process_pid": None}
+                    if state == "Completed":
+                        changes["output_path"] = detail
+                    elif state == "Failed":
+                        changes["error"] = detail
+                    self.manager.transition(task_id, state, **changes)
+                except (KeyError, ValueError):
+                    pass
+                self._tasks.pop(task_id, None)
+                self._threads.pop(task_id, None)
+                self._progress[task_id] = {
+                    **self._progress.get(task_id, {}),
+                    "state": state, "detail": detail,
+                }
+
+
+def main() -> int:
+    try:
+        TransferService().serve_forever()
+    except (OSError, PermissionError) as exc:
+        print(f"MediaGrab service could not start: {exc}", flush=True)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
