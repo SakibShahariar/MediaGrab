@@ -966,7 +966,7 @@ for (const browserName of EXTENSIONS) {
     const calls = [];
     const headers = values => ({get: name => values[name.toLowerCase()] || null});
     const context = {
-      URL, AbortSignal,
+      URL, AbortSignal, isSafeProbeUrl: () => true,
       fetch: async (url, options) => {
         calls.push(options.credentials);
         if (options.method === "HEAD") {
