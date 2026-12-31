@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.45
+
+- Add concurrent-writer regression coverage for the SQLite task ledger and its transaction timeout/locking behavior.
+
 ## 0.1.44
 
 - Restrict the MediaGrab task-state directory to the owning user where supported.
