@@ -1,9 +1,9 @@
-## 0.1.25
-
-- Keep existing detected media tiles visible while a page recheck runs; replace them only after fresh results are ready.
-- Preserve the previous results if a refresh fails.
-
 # Changelog
+
+## 0.1.28
+
+- Add privacy-safe process lifecycle diagnostics for application/window activation, download worker threads, and FFmpeg child processes to investigate GUI disappearance and stale queue restoration.
+- Align desktop, Firefox, Chromium, and RPM package versions at 0.1.28.
 
 ## 0.1.27
 
