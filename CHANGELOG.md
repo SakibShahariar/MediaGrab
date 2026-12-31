@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## v0.1.8 — 2026-12-31
+
+- Fix stale popup-row handlers handing off outdated candidate metadata by resolving the latest merged candidate at click time.
+- Exclude transient size-probe promises from session-storage metadata snapshots, preventing structured-clone failures.
+- Align the desktop app, Firefox extension, Chromium extension, and RPM package at version 0.1.8.
+
 ## v0.1.7 — 2026-12-31
 
 - Add privacy-safe size-handoff diagnostics at the extension click/send boundary, native-host receive/forward boundary, and desktop receive boundary. Diagnostics record only size values, flags, and action names—never media URLs or filenames.
