@@ -237,7 +237,7 @@ class TaskStore:
                 payload = json.dumps(entry, ensure_ascii=False, separators=(",", ":"))
                 output_path = str(Path(destination) / filename) if destination and filename else None
                 existing = db.execute(
-                    "SELECT source_url, state, payload_json, output_path FROM tasks WHERE task_id = ?",
+                    "SELECT source_url, state, payload_json, output_path, process_pid FROM tasks WHERE task_id = ?",
                     (task_id,),
                 ).fetchone()
                 if existing is not None and existing["source_url"] != source_url:
@@ -268,20 +268,28 @@ class TaskStore:
                         "INSERT INTO task_events(task_id, event, details_json) VALUES (?, 'queue_snapshot_created', ?)",
                         (task_id, json.dumps({"state": state})),
                     )
-                elif (
-                    existing["state"] != state
-                    or existing["payload_json"] != payload
-                    or existing["output_path"] != output_path
-                ):
-                    db.execute("""
-                        UPDATE tasks SET state = ?, payload_json = ?, output_path = ?,
-                            bytes_received = ?, expected_bytes = ?,
-                            updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
-                        WHERE task_id = ?
-                    """, (
-                        state, payload, output_path,
-                        received, expected, task_id,
-                    ))
+                else:
+                    # The transfer service is the lifecycle authority for a
+                    # Running task with a recorded process owner. A GTK queue
+                    # snapshot may contain an older Interrupted/Queued view
+                    # while reconnecting; it must never overwrite live service
+                    # ownership or regress that task's state.
+                    if existing["state"] == "Running" and existing["process_pid"] is not None:
+                        state = "Running"
+                    if (
+                        existing["state"] != state
+                        or existing["payload_json"] != payload
+                        or existing["output_path"] != output_path
+                    ):
+                        db.execute("""
+                            UPDATE tasks SET state = ?, payload_json = ?, output_path = ?,
+                                bytes_received = ?, expected_bytes = ?,
+                                updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                            WHERE task_id = ?
+                        """, (
+                            state, payload, output_path,
+                            received, expected, task_id,
+                        ))
                     if existing["state"] != state:
                         db.execute(
                             "INSERT INTO task_events(task_id, event, details_json) VALUES (?, 'queue_snapshot_updated', ?)",
