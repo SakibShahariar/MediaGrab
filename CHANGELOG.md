@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.41
+
+- Store the actual published filename and destination for completed downloads, including collision-renamed output paths.
+- Capture the final file size as the completed task's byte count when the output remains available.
+
 ## 0.1.40
 
 - Harden task-ledger snapshots against malformed byte checkpoints and accidental task-ID collisions.
