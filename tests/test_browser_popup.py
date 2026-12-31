@@ -587,7 +587,8 @@ def test_both_browser_popups_forward_only_exact_direct_file_sizes() -> None:
         handoff = source.split("function sendNative(", 1)[1].split("\n}", 1)[0]
         assert "expected_size:" in handoff
         assert "Number.isSafeInteger(extra.size)" in handoff
-        assert "!extra.estimatedSize" in handoff
+        assert "estimated_size:" in handoff
+        assert "&& extra.estimatedSize" in handoff
         assert "!extra.audio_url" in handoff
         assert 'extra.kind !== "HLS playlist"' in handoff
         assert 'extra.kind !== "DASH manifest"' in handoff
