@@ -1387,17 +1387,27 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self.activity_speed_label.set_text(format_bytes(speed))
         self.activity_stat_values["active"].set_text(str(len(active)))
         self.activity_stat_values["queued"].set_text(str(len(queued)))
-        if unknown_rows:
+        # Unknown queued items must not hide a useful estimate for a known-size
+        # active transfer. Only an active item with no verified total makes the
+        # live transfer ETA unknowable; queued unknowns are excluded and the
+        # dashboard labels the remaining estimate as partial.
+        unknown_active = [row for row in active if row.expected_size is None]
+        partial_estimate = bool(unknown_rows)
+        if unknown_active:
             self.activity_stat_captions["remaining"].set_text(_("Received"))
             self.activity_stat_values["remaining"].set_text(format_size(received))
             self.activity_stat_captions["eta"].set_text(_("ETA"))
             self.activity_stat_values["eta"].set_text(_("Unknown size"))
         else:
-            self.activity_stat_captions["remaining"].set_text(_("Remaining"))
+            self.activity_stat_captions["remaining"].set_text(
+                _("Known remaining") if partial_estimate else _("Remaining")
+            )
             self.activity_stat_values["remaining"].set_text(
                 format_size(remaining) if known_rows else "—"
             )
-            self.activity_stat_captions["eta"].set_text(_("Estimated time"))
+            self.activity_stat_captions["eta"].set_text(
+                _("Known ETA") if partial_estimate else _("Estimated time")
+            )
             eta = format_eta(remaining / speed) if known_rows and speed > 0 and remaining else None
             self.activity_stat_values["eta"].set_text(eta or "—")
         has_activity = bool(active or queued)
