@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.30
+
+- Make FFmpeg lifecycle diagnostics tolerate process test doubles and wrappers that do not expose a PID, without affecting real subprocess tracking.
+
 ## 0.1.29
 
 - Keep the GTK application and GLib event loop held while downloads are active or queued, so a transient window loss cannot leave worker threads running without a responsive application.
