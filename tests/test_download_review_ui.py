@@ -263,3 +263,10 @@ def test_direct_browser_review_probes_size_without_a_detected_candidate_row() ->
     assert "size = review_probe_task.probe_size()" in review
     assert 'name="mediagrab-review-size-probe"' in review
     assert "file_size_row.set_subtitle(format_size(size))" in review
+
+
+def test_download_rows_reserve_a_single_subtitle_line_to_prevent_layout_shifts() -> None:
+    source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    row = source.split("class DownloadRow", 1)[1].split("class DetectedMediaRow", 1)[0]
+    assert "self.set_subtitle_lines(1)" in row
+    assert "self.set_subtitle_lines(2)" not in row
