@@ -283,7 +283,9 @@ class DownloadRow(Adw.ActionRow):
         self.is_stream_task = isinstance(task, MediaStreamTask)
         super().__init__(title=title, subtitle="Size unknown")
         self.set_title_lines(1)
-        self.set_subtitle_lines(2)
+        # Progress text changes frequently (size, ETA, elapsed time). Keep the
+        # subtitle to one line so a longer value never changes the row height.
+        self.set_subtitle_lines(1)
         self.set_hexpand(True)
         self.set_halign(Gtk.Align.FILL)
         self._progress_text = (
