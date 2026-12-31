@@ -367,7 +367,7 @@ for (const browserName of EXTENSIONS) {
       body: {cancel: async () => { calls.push("cancel"); }}
     });
     const context = {
-      URL, AbortSignal,
+      URL, AbortSignal, isSafeProbeUrl: () => true,
       fetch: async (url, options) => {
         calls.push({method: options.method, credentials: options.credentials, referrer: options.referrer,
           range: options.headers && options.headers.Range});
