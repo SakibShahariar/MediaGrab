@@ -281,8 +281,8 @@ def test_queue_snapshot_cannot_erase_terminal_service_result(tmp_path: Path) -> 
     store.sync_queue_snapshot([{
         "task_id": task_id,
         "url": "https://example.test/finished.bin",
-        "filename": "finished.bin",
-        "ledger_destination": str(tmp_path),
+        "filename": "stale-name.bin",
+        "ledger_destination": str(tmp_path / "stale-destination"),
         "ledger_state": "Interrupted",
     }])
 
