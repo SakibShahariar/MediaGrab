@@ -2306,6 +2306,24 @@ async function scanActiveTab(options = {}) {
         } catch (error) { console.debug("MediaGrab manifest expansion unavailable:", error.message); }
       } else upsertCandidate(expanded, item);
     }
+function estimateHlsVariantSize(playlist, bandwidth) {
+  if (!playlist || typeof playlist.text !== "string") return null;
+  const rate = Number(bandwidth);
+  if (!Number.isFinite(rate) || rate <= 0) return null;
+  let duration = 0;
+  for (const line of playlist.text.split(/\r?\n/)) {
+    if (!line.startsWith("#EXTINF:")) continue;
+    const seconds = Number.parseFloat(line.slice(8).split(",", 1)[0]);
+    if (Number.isFinite(seconds) && seconds > 0) duration += seconds;
+  }
+  if (duration <= 0) return null;
+  // HLS BANDWIDTH is a peak rate; AVERAGE-BANDWIDTH is preferred when
+  // advertised by the master playlist. This remains explicitly estimated.
+  const size = Math.round(duration * rate / 8);
+  return Number.isSafeInteger(size) && size > 0
+    ? {size, duration, estimated:true} : null;
+}
+
 function observedHlsPlaylistSize(playlist, observedCandidates) {
   if (!playlist || typeof playlist.text !== "string" || typeof playlist.url !== "string") return null;
   const lines = playlist.text.split(/\r?\n/).map(line => line.trim());
@@ -2370,11 +2388,13 @@ function observedHlsPlaylistSize(playlist, observedCandidates) {
           result && typeof result.url === "string" &&
           candidateDedupKey(result.url) === candidateDedupKey(item.url));
       const aggregate = observedHlsPlaylistSize(playlist, observed);
-      if (!aggregate) continue;
-      item.size = aggregate.size;
-      item.estimatedSize = aggregate.estimated === true;
-      item.sizeSource = aggregate.estimated
-        ? "observed-hls-segment-rate" : "observed-hls-segments";
+      const estimate = aggregate || estimateHlsVariantSize(playlist, item.bandwidth);
+      if (!estimate) continue;
+      item.size = estimate.size;
+      item.estimatedSize = estimate.estimated === true;
+      item.sizeSource = aggregate
+        ? (aggregate.estimated ? "observed-hls-segment-rate" : "observed-hls-segments")
+        : "hls-advertised-bandwidth";
     }
     console.info("[MediaGrab size-debug] final candidates before render", [...expanded.values()].map(item => {
       let parsed;
