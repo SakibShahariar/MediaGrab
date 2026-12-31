@@ -388,7 +388,7 @@ for (const browserName of EXTENSIONS) {
     const encodedHead = await encodedContext.probeResourceSize("https://cdn.example.com/compressed.bin");
     assert.equal(encodedHead.bytes, 123456);
     assert.equal(encodedHead.estimated, true, "compressed HEAD lengths remain estimates");
-    assert.equal(calls[0].credentials, "include", "probe uses the active browser cookie context");
+    assert.equal(calls[0].credentials, "omit", "public CDN probes start without credentials");
     assert.equal(calls[0].referrer, "https://page.example.org/watch");
     const sanitizedReferrer = await context.probeResourceSize(
       "https://cdn.example.com/file.bin", "https://page.example.org/watch?session=secret#player");
@@ -979,7 +979,7 @@ for (const browserName of EXTENSIONS) {
     };
     vm.runInNewContext(code, context);
     const result = await context.probeResourceSize("https://cdn.example.net/video.mp4");
-    assert.deepEqual(calls, ["omit", "omit"]);
+    assert.deepEqual(calls, ["omit", "include"], "missing size headers trigger a credentialed retry");
     assert.equal(result.bytes, 209715200);
 
     calls.length = 0;
@@ -994,7 +994,7 @@ for (const browserName of EXTENSIONS) {
   });
 
   test(browserName + ": probes direct video candidates even when mediaKind is direct", () => {
-    assert.match(source, /!isManifest && item\.kind !== "Media segment" && \(!item\.mediaKind \|\| item\.mediaKind === "direct"\)/,
+    assert.match(source, /!hasKnownSize && !item\.estimatedSize && !isManifest &&\s+item\.kind !== "Media segment" && \(!item\.mediaKind \|\| item\.mediaKind === "direct"\)/,
       "direct video candidates must run the same size probe as ordinary file candidates");
   });
 
