@@ -31,6 +31,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Length", str(len(PAYLOAD)))
             self.end_headers()
+        elif self.path.startswith("/norange"):
+            self.send_error(405, "HEAD not supported")
         else:
             self.send_error(404, "Not found")
 
@@ -104,6 +106,11 @@ def test_probe_size_uses_head_without_downloading_body(tmp_path: Path, server: s
     task = DownloadTask(f"{server}/payload.bin", tmp_path)
     assert task.probe_size() == len(PAYLOAD)
     assert task.state == "queued"
+
+
+def test_probe_size_uses_content_length_when_server_ignores_range(tmp_path: Path, server: str) -> None:
+    task = DownloadTask(f"{server}/norange.bin", tmp_path)
+    assert task.probe_size() == len(PAYLOAD)
 
 
 def test_download_writes_file_and_reports_completion(tmp_path: Path, server: str) -> None:
