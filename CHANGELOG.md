@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## v0.1.12 — 2026-12-31
+
+- Add privacy-safe size-probe diagnostics for candidate eligibility, HEAD/Range status, CORS/network errors, visible size headers, and successful size application. Logs include CDN host only, never media URLs or filenames.
+- Align the desktop app, Firefox extension, Chromium extension, and RPM package at version 0.1.12.
+
 ## v0.1.11 — 2026-12-31
 
 - Fix cross-origin media-size probes to request public CDN resources without cookies first, avoiding wildcard-CORS failures; retry with browser cookies only when the server returns 401/403.
