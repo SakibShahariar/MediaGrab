@@ -98,6 +98,12 @@ function classifyResponse(details) {
   if (!/^https?:$/.test(parsed.protocol) || parsed.username || parsed.password) return null;
   const path = parsed.pathname.toLowerCase();
   const mime = responseContentType(details);
+  const headers = details.responseHeaders || [];
+  const disposition = headers.find(item =>
+    item && typeof item.name === "string" && item.name.toLowerCase() === "content-disposition"
+  )?.value || "";
+  const attachment = /^\s*attachment(?:\s*;|\s*$)/i.test(disposition);
+
   if (path.endsWith(".m3u8") || /mpegurl/.test(mime)) return "HLS playlist";
   if (path.endsWith(".mpd") || mime.includes("dash+xml")) return "DASH manifest";
   if (/\.(vtt|srt|ass|ssa|ttml|dfxp)$/.test(path) || mime.includes("text/vtt")) return "Subtitle resource";
@@ -107,13 +113,28 @@ function classifyResponse(details) {
   }
   if (/\.(mp3|m4a|aac|ogg|opus|wav|flac|weba)$/.test(path) || mime.startsWith("audio/")) return "Audio resource";
   if (/\.(ts|m4s|cmfv|cmfa|mp4v)$/.test(path)) return "Media segment";
+
+  if (/\.(?:jpe?g|png|gif|webp|avif|bmp|svg|ico|tiff?)$/.test(path) || mime.startsWith("image/")) return "Image file";
+  if (/\.(?:pdf|epub|mobi|azw3?|docx?|xlsx?|pptx?|odt|ods|odp|rtf|txt|csv)$/.test(path) ||
+      /^(?:application\/(?:pdf|epub\+zip|msword|vnd\.ms-|vnd\.openxmlformats-|vnd\.oasis\.opendocument\.|rtf)|text\/(?:plain|csv))$/.test(mime)) {
+    return "Document file";
+  }
+  if (/\.(?:zip|7z|rar|tar|gz|bz2|xz|zst|tgz)$/.test(path) ||
+      /^(?:application\/(?:zip|x-7z-compressed|x-rar-compressed|gzip|x-tar|zstd|x-bzip2|x-xz))$/.test(mime)) {
+    return "Archive file";
+  }
+  if (/\.(?:woff2?|ttf|otf|eot)$/.test(path) || mime.startsWith("font/") ||
+      /^(?:application\/(?:font-woff|vnd\.ms-fontobject|x-font-ttf|x-font-otf))$/.test(mime)) {
+    return "Font file";
+  }
+  if (attachment) return "Downloadable file";
+
   // Browser media requests are authoritative evidence of playable media even when
   // a CDN uses an opaque URL and omits Content-Type. Treat them as video
   // candidates so response-header metadata is retained.
   if (details.type === "media") return "Video resource";
   return null;
 }
-
 function mutateCandidates(mutator) {
   writeQueue = writeQueue.then(async () => {
     const stored = await api.storage.session.get(STORAGE_KEY);
