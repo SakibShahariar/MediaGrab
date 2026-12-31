@@ -213,7 +213,7 @@ def test_unknown_queued_items_do_not_hide_known_active_download_eta() -> None:
     assert 'unknown_active = [row for row in active if row.expected_size is None and row.estimated_size is None]' in summary
     assert 'partial_estimate = bool(unknown_rows)' in summary
     assert 'if unknown_active:' in summary
-    assert '_("Known remaining") if partial_estimate else (' in summary
+    assert '_("Known remaining") if partial_estimate else _("Remaining")' in summary
     assert '_("Known ETA") if partial_estimate else (' in summary
     assert 'self.activity_stat_values["eta"].set_text(_("Unknown size"))' in summary
 
@@ -237,7 +237,8 @@ def test_extension_estimated_size_skips_confirmation_probe_and_reaches_download_
     assert "estimated_size: int | None = None" in review
     assert "else candidate_row.estimated_size if candidate_row is not None else None" in review
     assert 'else "~" + format_size(resolved_estimate)' in review
-    assert "if expected_size is None and resolved_estimate is None and candidate_row is not None:" in review
+    assert "if expected_size is None and resolved_estimate is None:" in review
+    assert "if candidate_row is not None:" in review
     assert "estimated_size=self.estimated_size" in candidate
     probe = source.split("def _start_candidate_size_probe(", 1)[1].split("def add_candidate_url(", 1)[0]
     assert "if row.estimated_size is not None:" in probe
