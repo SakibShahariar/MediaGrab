@@ -959,6 +959,40 @@ for (const browserName of EXTENSIONS) {
     assert.ok(requests.length <= 4, "playlist expansion remains bounded");
   });
 
+  test(browserName + ": probes public CDNs without cookies before authenticated fallback", async () => {
+    const start = source.indexOf("async function probeResourceSize(");
+    const end = source.indexOf("\nfunction formatBytes(", start);
+    const code = source.slice(start, end) + "\nthis.probeResourceSize = probeResourceSize;";
+    const calls = [];
+    const headers = values => ({get: name => values[name.toLowerCase()] || null});
+    const context = {
+      URL, AbortSignal,
+      fetch: async (url, options) => {
+        calls.push(options.credentials);
+        if (options.method === "HEAD") {
+          return calls.length === 1
+            ? {status: 405, ok: false, headers: headers({}), body: null}
+            : {status: 200, ok: true, headers: headers({"content-length": "209715200"}), body: null};
+        }
+        return {status: 206, ok: true, headers: headers({"content-range": "bytes 0-0/209715200"}), body: {cancel: async () => {}}};
+      }
+    };
+    vm.runInNewContext(code, context);
+    const result = await context.probeResourceSize("https://cdn.example.net/video.mp4");
+    assert.deepEqual(calls, ["omit"]);
+    assert.equal(result.bytes, 209715200);
+
+    calls.length = 0;
+    context.fetch = async (url, options) => {
+      calls.push(options.credentials);
+      if (calls.length === 1) return {status: 403, ok: false, headers: headers({}), body: null};
+      return {status: 200, ok: true, headers: headers({"content-length": "209715200"}), body: null};
+    };
+    const authenticated = await context.probeResourceSize("https://cdn.example.net/private.mp4");
+    assert.deepEqual(calls, ["omit", "include"]);
+    assert.equal(authenticated.bytes, 209715200);
+  });
+
   test(browserName + ": probes direct video candidates even when mediaKind is direct", () => {
     assert.match(source, /!isManifest && item\.kind !== "Media segment" && \(!item\.mediaKind \|\| item\.mediaKind === "direct"\)/,
       "direct video candidates must run the same size probe as ordinary file candidates");
