@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.46
+
+- Correct stale regression expectations for task output-path resolution and completed queue-state persistence.
+
+
 ## 0.1.45
 
 - Add concurrent-writer regression coverage for the SQLite task ledger and its transaction timeout/locking behavior.
