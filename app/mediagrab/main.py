@@ -825,6 +825,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self._service_connected = False
         self._service_rows: set[str] = set()
         self._service_submitting: set[str] = set()
+        self._interruption_history_attempted: set[str] = set()
         self.connect("close-request", self._on_close_request)
         self.connect("notify::visible", self._on_visibility_changed)
         settings = load_settings()
@@ -4614,7 +4615,11 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 row.is_active = False
                 if row.status_label.get_text() != "Interrupted":
                     row.finish("Interrupted", str(record.get("error") or "Transfer interrupted"))
-                if not row.interrupted_recorded:
+                if (
+                    not row.interrupted_recorded
+                    and row.task_id not in self._interruption_history_attempted
+                ):
+                    self._interruption_history_attempted.add(row.task_id)
                     try:
                         append_history(make_interrupted_history_entry({
                             "url": row.url,
