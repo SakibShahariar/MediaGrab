@@ -268,7 +268,7 @@ def test_popup_hands_off_server_or_generated_download_filename() -> None:
         assert 'const filename = downloadFilename(activeUrl, liveItem, titleText, outputFormat);' in js
         assert 'sendNative(activeUrl, type, {' in js
         assert 'thumbnail_data: extra.thumbnailData || undefined' in js
-        assert 'await capturePageThumbnail(item.thumbnail)' in js
+        assert 'await capturePageThumbnail(liveItem.thumbnail)' in js
         assert 'if (isVideo && !item.thumbnail && pageMeta.thumbnail) item.thumbnail = pageMeta.thumbnail;' in js
         assert 'duration_seconds: extra.duration || undefined' in js
         assert 'posterUrl.protocol !== "https:"' in js
@@ -465,7 +465,7 @@ def test_individual_handoff_clears_bulk_selection_and_disables_readd() -> None:
 def test_recheck_ignores_stale_scan_results_and_finalizers() -> None:
     for browser in ("chromium", "firefox"):
         source = (EXT / browser / "popup.js").read_text(encoding="utf-8")
-        scan = source.split("async function scanActiveTab(options = {}) {", 1)[1].split("\n}\n", 1)[0]
+        scan = source.split("async function scanActiveTab(options = {}) {", 1)[1].split("\nfunction estimateHlsVariantSize", 1)[0]
         assert "const scanSequence = ++activeScanSequence;" in scan
         assert scan.count("if (scanSequence !== activeScanSequence) return;") >= 5
         assert "await fetchHlsManifestText(item.url)" in scan
