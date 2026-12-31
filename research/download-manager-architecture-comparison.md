@@ -293,3 +293,51 @@ Tests should use a local deterministic HTTP server and controlled FFmpeg fixture
 ---
 
 **Status:** Research complete; implementation not started by this document. The next engineering step is Phase 0: reproduce and classify the current GUI/download lifecycle failure, then implement the smallest ownership/reconnection change supported by that evidence.
+
+
+## 9. Phase 0 code-audit findings (2026-12-31)
+
+A follow-up audit of the current `main` branch identified a plausible explanation for the reported combination of a disappearing GUI and continuing downloads. This is a code-level hypothesis, not yet a reproduced runtime failure.
+
+### Why the Python process can outlive the GTK window
+
+- Direct-download workers are created with `daemon=False` in `MediaGrabWindow._start_next_downloads()`. A non-daemon worker can keep the Python process alive after the GTK window has been destroyed or the application event loop has otherwise stopped presenting a window.
+- The application uses a stable `Adw.Application` ID with `Gio.ApplicationFlags.HANDLES_COMMAND_LINE`. A subsequent launch can therefore be forwarded to the existing application process instead of creating a clean second process.
+- `MediaGrabApplication._get_main_window()` reuses a registered window when one exists, but constructs a new `MediaGrabWindow` when none is registered.
+- A newly constructed window calls `_restore_queue()`. That rebuilds task objects and rows from the persisted queue; it does not discover or attach to the worker thread and task object owned by an earlier window.
+- `_persist_queue()` intentionally serializes most in-flight statuses as `Interrupted`. The close-request handler persists the queue before hiding the window. If the old worker continues while a new window is constructed, the new row can consequently show an interrupted state while the original worker is still executing against the old row.
+
+This combination is a credible explanation for a download continuing while a reopened window shows stale or incorrect state. It also demonstrates why the current window-owned task model needs to become a shared application/service-owned task manager.
+
+### FFmpeg-specific orphan risk
+
+`MediaStreamTask` launches FFmpeg with `subprocess.Popen` and keeps its process handle in the task object. Its normal `finally` block kills a still-running child and removes an incomplete temporary output. A hard parent-process termination bypasses that Python cleanup. The child may therefore outlive its parent, and its temporary output may remain. A retry currently removes an existing stream temporary file before launching a new FFmpeg process.
+
+The actual outcome depends on the pipe and process lifecycle, so this is a risk to reproduce, not proof that every surviving stream download is an orphaned FFmpeg process. A future recovery implementation must verify process identity and output ownership before it adopts, terminates, or cleans up anything.
+
+### New diagnostics added in 0.1.28
+
+Privacy-safe structured events now record:
+
+- application process start, activation, and shutdown, including PID/PPID;
+- window creation, restored row count, and close requests;
+- download worker spawn, entry, and return, including process/thread identity and transfer kind;
+- FFmpeg child PID, parent PID, exit status, and forced cleanup.
+
+URLs pass through the existing diagnostic redaction layer. Output paths are represented by output names rather than full paths in these new lifecycle events.
+
+The next reproduction should correlate these events with the OS process tree and the actual output file's changing size. The key distinction is whether the same MediaGrab PID remains alive after the window disappears, or whether only an FFmpeg child remains.
+
+### Revised Phase 0 acceptance criteria
+
+Phase 0 is complete only after at least one controlled reproduction records:
+
+1. MediaGrab PID before and after the window disappears;
+2. whether a second launch is forwarded to the existing process;
+3. active worker thread identity and transfer kind;
+4. FFmpeg PID, if the task is stream-backed;
+5. whether the output file continues changing;
+6. which window instance receives the completion callback;
+7. what the reopened window displays for that same task.
+
+Do not begin process adoption, orphan termination, or automatic retry until this evidence exists.
