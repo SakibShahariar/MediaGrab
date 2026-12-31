@@ -658,9 +658,12 @@ async function hydrateCandidateMetadataCache() {
 async function persistCandidateMetadataCache() {
   if (!api.storage || !api.storage.session) return;
   try {
-    const entries = [...candidateMetadataCache.entries()].slice(-500).map(([key, item]) => ({
-      key, tabId: Number(String(key).split("|", 1)[0]), item
-    }));
+    const entries = [...candidateMetadataCache.entries()].slice(-500).map(([key, item]) => {
+      // Probe promises are transient runtime state and cannot be structured-cloned.
+      const persistedItem = {...item};
+      delete persistedItem.sizeProbePromise;
+      return {key, tabId: Number(String(key).split("|", 1)[0]), item: persistedItem};
+    });
     await api.storage.session.set({[CANDIDATE_METADATA_CACHE_KEY]: entries});
   } catch (error) {
     console.debug("MediaGrab metadata cache persistence unavailable:", error.message);
@@ -1804,21 +1807,27 @@ function addCandidate(url, item, tabId, pageUrl = "") {
       button.disabled = true;
       button.textContent = "Sending…";
       try {
-        // Never race the metadata handoff against the asynchronous size probe.
-        // If the server does not expose a usable length, the desktop can still
-        // perform its own transfer-side probe and report the actual total.
+        // A row can outlive the scan snapshot that created its click handler.
+        // Resolve its latest merged metadata at click time, then wait for any
+        // probe attached to either snapshot before reading the final values.
+        const metadataKey = String(tabId) + "|" + candidateIdentityKey(item);
+        let liveItem = candidateMetadataCache.get(metadataKey) || item;
         if (item.sizeProbePromise) await item.sizeProbePromise;
-        const filename = downloadFilename(activeUrl, item, titleText, outputFormat);
-        const thumbnailData = isVideoCandidate ? await capturePageThumbnail(item.thumbnail) : null;
+        if (liveItem.sizeProbePromise && liveItem.sizeProbePromise !== item.sizeProbePromise) {
+          await liveItem.sizeProbePromise;
+        }
+        liveItem = candidateMetadataCache.get(metadataKey) || liveItem;
+        const filename = downloadFilename(activeUrl, liveItem, titleText, outputFormat);
+        const thumbnailData = isVideoCandidate ? await capturePageThumbnail(liveItem.thumbnail) : null;
         console.info("[MediaGrab size-debug] extension click item", {
-          rawSize: item.size ?? null, estimatedFlag: Boolean(item.estimatedSize),
-          sizeIsSafeInteger: Number.isSafeInteger(item.size),
+          rawSize: liveItem.size ?? null, estimatedFlag: Boolean(liveItem.estimatedSize),
+          sizeIsSafeInteger: Number.isSafeInteger(liveItem.size),
           hasAudioTrack: Boolean(activeAudioUrl)
         });
         const response = await sendNative(activeUrl, type, {
-          filename, format: outputFormat, kind: item.kind, media_kind: item.mediaKind,
-          audio_url: activeAudioUrl, thumbnailData, duration: item.duration,
-          width: item.width, height: item.height, size: item.size, estimatedSize: item.estimatedSize
+          filename, format: outputFormat, kind: liveItem.kind, media_kind: liveItem.mediaKind,
+          audio_url: activeAudioUrl, thumbnailData, duration: liveItem.duration,
+          width: liveItem.width, height: liveItem.height, size: liveItem.size, estimatedSize: liveItem.estimatedSize
         });
         if (!response || response.ok !== true) throw new Error((response && response.error) || "MediaGrab rejected the URL");
         const reviewOnly = type === "review-url";
