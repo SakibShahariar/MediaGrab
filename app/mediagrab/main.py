@@ -5008,7 +5008,7 @@ class MediaGrabApplication(Adw.Application):
             flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE,
         )
         self._main_window: MediaGrabWindow | None = None
-        self._background_activity_held = False
+        self._service_activity_active = False
         try:
             configure_logging(load_settings()["diagnostics_level"])
         except OSError:
@@ -5087,20 +5087,15 @@ class MediaGrabApplication(Adw.Application):
         return window
 
     def set_background_activity(self, active: bool) -> None:
-        """Keep the application/GLib loop alive while queued work exists."""
+        """Track service activity without keeping the GTK process alive."""
         active = bool(active)
-        if active == self._background_activity_held:
+        if active == self._service_activity_active:
             return
-        self._background_activity_held = active
-        if active:
-            self.hold()
-        else:
-            self.release()
+        self._service_activity_active = active
         log_event(
-            _LOG, "application_background_hold_changed",
-            pid=os.getpid(), held=active,
+            _LOG, "application_service_activity_changed",
+            pid=os.getpid(), active=active, gtk_process_held=False,
         )
-
     def _on_activate(self, app: Adw.Application) -> None:
         existing_windows = len(app.get_windows())
         window = app._get_main_window()
