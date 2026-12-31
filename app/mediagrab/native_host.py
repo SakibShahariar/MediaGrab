@@ -261,9 +261,10 @@ def handle_message(message: object, *, executable: str = "mediagrab") -> dict[st
             payload["format"] = output_format
         if expected_size is not None:
             payload["expected_size"] = expected_size
-        # Estimated sizes are not accepted for muxed streams: their video and
-        # audio components may have separate lengths and must not be summed
-        # or mistaken for the final output size.
+        # Preserve the browser's approximate video-stream size for review.
+        # It is an estimate, not a verified muxed-file size.
+        if estimated_size is not None:
+            payload["estimated_size"] = estimated_size
         command = [executable, "--review-stream" if message_type == "review-url" else "--add-stream", json.dumps(payload, separators=(",", ":"), ensure_ascii=False)]
     else:
         payload: dict[str, object] = {"url": url}
