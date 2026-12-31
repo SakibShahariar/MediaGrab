@@ -267,6 +267,7 @@ class TransferService:
     def _run(self, task_id: str, task: Any) -> None:
         state = "Failed"
         detail = "Transfer failed"
+        source_failure = False
         try:
             def progress(value: Any) -> None:
                 received = max(0, int(getattr(value, "received", 0)))
@@ -295,7 +296,10 @@ class TransferService:
             state, detail = "Completed", str(target)
         except DownloadPaused as exc:
             state, detail = "Paused", str(exc)
-        except (DownloadSourceError, DownloadError) as exc:
+        except DownloadSourceError as exc:
+            source_failure = True
+            state, detail = "Failed", str(exc)
+        except DownloadError as exc:
             state = "Cancelled" if getattr(task, "state", "") == "cancelled" else "Failed"
             detail = str(exc)
         except Exception as exc:
@@ -318,6 +322,7 @@ class TransferService:
                 self._progress[task_id] = {
                     **self._progress.get(task_id, {}),
                     "state": state, "detail": detail,
+                    "source_failure": source_failure,
                 }
 
 
