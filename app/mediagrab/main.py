@@ -2810,6 +2810,48 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             f"Removed {len(completed)} completed download" + ("" if len(completed) == 1 else "s") + " from the list."
         ))
 
+    def _record_task_transition(
+        self, row: DownloadRow, state: str, **changes: object
+    ) -> None:
+        """Persist a guarded lifecycle transition independently of queue snapshots."""
+        try:
+            if self._task_manager is None:
+                self._task_manager = TaskManager()
+            manager = self._task_manager
+            record = manager.get(row.task_id)
+            if record is None:
+                initial_state = (
+                    "Scheduled"
+                    if row.status_label.get_text() == "Scheduled"
+                    else "Queued"
+                )
+                manager.submit(
+                    row.url,
+                    task_id=row.task_id,
+                    payload={
+                        "filename": row.filename,
+                        "category": row.category,
+                    },
+                    output_path=str(
+                        row.destination_override or self.download_directory
+                    ),
+                    engine=(
+                        "ffmpeg" if isinstance(row.task, MediaStreamTask) else "http"
+                    ),
+                )
+                record = manager.get(row.task_id)
+                if record is not None and initial_state == "Scheduled":
+                    manager.transition(row.task_id, "Scheduled")
+            if record is None:
+                raise RuntimeError("task record could not be created")
+            if record["state"] != state:
+                manager.transition(row.task_id, state, **changes)
+        except Exception as exc:
+            _LOG.warning(
+                "Could not record task lifecycle transition (%s -> %s): %s",
+                row.task_id, state, exc,
+            )
+
     def _persist_queue(self) -> None:
         # Completed items are history only; unfinished items are restored as retryable.
         entries: list[dict[str, str | bool | int]] = []
@@ -4440,6 +4482,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 self._persist_queue()
                 continue
             self._active_downloads.add(row)
+            self._record_task_transition(row, "Running", process_pid=os.getpid())
             row.is_active = True
             row.start_timing()
             row.pause_button.set_visible(isinstance(row.task, DownloadTask))
@@ -4477,12 +4520,14 @@ class MediaGrabWindow(Adw.ApplicationWindow):
 
     def cancel_download(self, row: DownloadRow) -> None:
         if row.status_label.get_text() == "Scheduled":
+            self._record_task_transition(row, "Cancelled", process_pid=None)
             row.finish("Cancelled")
             self._persist_queue()
             self.toast_overlay.add_toast(Adw.Toast.new("Scheduled download cancelled."))
             return
         if row in self._pending_downloads:
             self._pending_downloads.remove(row)
+            self._record_task_transition(row, "Cancelled", process_pid=None)
             row.finish("Cancelled")
             self._persist_queue()
             self.toast_overlay.add_toast(Adw.Toast.new("Queued download cancelled."))
@@ -4501,6 +4546,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             return
         if row in self._pending_downloads:
             self._pending_downloads.remove(row)
+            self._record_task_transition(row, "Paused", process_pid=None)
             row.finish("Paused")
             self._persist_queue()
             self._start_next_downloads()
@@ -4526,6 +4572,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             self.toast_overlay.add_toast(Adw.Toast.new(str(exc)))
             return
         row.prepare_retry(task)
+        self._record_task_transition(row, "Queued", process_pid=None, error=None)
         log_event(_LOG, "detected_stream_download_queued" if was_detected else "download_retry_queued", url=row.url)
         self._persist_queue()
         self._enqueue_download(row)
@@ -4604,6 +4651,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             # active. Release this worker and settle its timer before retrying.
             row.is_active = False
             self._active_downloads.discard(row)
+            self._record_task_transition(row, "Failed", error=detail, process_pid=None)
             row.finish("Failed", detail)
             log_event(_LOG, "mirror_failover", url=mirror, attempt=row.mirror_index)
             self.toast_overlay.add_toast(Adw.Toast.new(
@@ -4626,6 +4674,12 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 ))
         if state == "Completed":
             row.output_path = Path(detail)
+        transition_changes: dict[str, object] = {"process_pid": None}
+        if state == "Completed":
+            transition_changes["output_path"] = detail
+        elif state == "Failed":
+            transition_changes["error"] = detail
+        self._record_task_transition(row, state, **transition_changes)
         row.finish(state, detail if state == "Failed" else None)
         if state in {"Completed", "Failed", "Cancelled", "Paused"}:
             if state == "Completed":
