@@ -110,6 +110,8 @@ def test_popup_has_compact_layout_and_automatic_detection() -> None:
     assert 'credentials: "omit"' in source
     assert "function isSafeProbeUrl(rawUrl)" in source
     assert "async function probeResourceSize(" not in source
+        assert "[MediaGrab size-debug] popup received observed candidates" in source
+        assert "[MediaGrab size-debug] final candidates before render" in source
     assert "sizeProbePromise" not in source
     assert "Checking source" not in source
     assert "async function expandHlsVariantTree(" in source
@@ -610,7 +612,7 @@ def test_extension_version_is_visible_in_popup_and_sidebar() -> None:
         sidebar = (directory / "sidebar.html").read_text(encoding="utf-8")
         script = (directory / "popup.js").read_text(encoding="utf-8")
         css = (directory / "popup.css").read_text(encoding="utf-8")
-        assert manifest["version"] == "0.1.17"
+        assert manifest["version"] == "0.1.18"
         assert 'id="extension-version"' in popup
         assert 'id="extension-version"' in sidebar
         assert 'api.runtime.getManifest().version' in script
