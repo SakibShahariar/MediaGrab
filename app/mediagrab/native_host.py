@@ -19,6 +19,18 @@ from pathlib import Path
 from typing import BinaryIO
 from urllib.parse import urlsplit
 
+def _log_size_handoff(stage: str, **fields: object) -> None:
+    """Write privacy-safe size-handoff diagnostics for troubleshooting."""
+    try:
+        path = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "mediagrab" / "size-handoff-debug.log"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        record = {"stage": stage, **fields}
+        with path.open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(record, separators=(",", ":")) + "\\n")
+    except OSError:
+        pass
+
+
 PROTOCOL_VERSION = 1
 MAX_MESSAGE_BYTES = 1024 * 1024
 # Chromium-family browsers require native host names to be lowercase.
@@ -241,6 +253,14 @@ def handle_message(message: object, *, executable: str = "mediagrab") -> dict[st
     output_format = message.get("format")
     expected_size = _validated_size(message, "expected_size") if isinstance(message, dict) else None
     estimated_size = _validated_size(message, "estimated_size") if isinstance(message, dict) else None
+    _log_size_handoff(
+        "native-host-received",
+        message_type=message_type,
+        expected_size=expected_size,
+        estimated_size=estimated_size,
+        raw_expected_type=type(message.get("expected_size")).__name__ if isinstance(message, dict) and "expected_size" in message else "missing",
+        raw_estimated_type=type(message.get("estimated_size")).__name__ if isinstance(message, dict) and "estimated_size" in message else "missing",
+    )
     if output_format is not None and output_format not in {"mkv", "mp4", "m4a", "vtt"}:
         raise ProtocolError("format must be mkv, mp4, m4a or vtt")
     audio_url = message.get("audio_url") if isinstance(message, dict) else None
@@ -294,6 +314,12 @@ def handle_message(message: object, *, executable: str = "mediagrab") -> dict[st
             executable, "--" + metadata_action,
             json.dumps(payload, separators=(",", ":"), ensure_ascii=False),
         ]
+    _log_size_handoff(
+        "native-host-forward",
+        action=command[1] if len(command) > 1 else "unknown",
+        expected_size=payload.get("expected_size"),
+        estimated_size=payload.get("estimated_size"),
+    )
     try:
         result = subprocess.run(
             command,
