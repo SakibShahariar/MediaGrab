@@ -546,10 +546,10 @@ The first implementation phase now exists in the repository. This is intentional
 
 Do not enable SQLite-only restore or remove the legacy queue until these gates have passing integration coverage and a reversible migration path.
 
-### 10.7 Core task-manager API (0.1.47)
+### 10.7 Core task-manager API and GTK lifecycle integration (0.1.50)
 
-- `app/mediagrab/task_manager.py` introduces a GTK-independent API for task submission, guarded lifecycle transitions, byte checkpoints, queue snapshots, task lookup/listing, and event history.
+- `app/mediagrab/task_manager.py` provides a GTK-independent API for task submission, guarded lifecycle transitions, byte checkpoints, queue snapshots, task lookup/listing, and event history.
 - State transitions are checked against an explicit transition graph and committed atomically with their lifecycle event. A stale or invalid transition is rejected instead of silently overwriting a newer state.
-- Progress checkpoints are restricted to Running/Paused tasks and update byte counts and temporary-path metadata without generating a lifecycle event for every checkpoint.
-- The GTK window now depends on `TaskManager` rather than constructing the SQLite store directly. At this stage it uses the manager to synchronize snapshots; queue scheduling, worker ownership, and transfer control still remain in the existing window/application process.
-- This is the first API seam for moving orchestration behind the core. It is not yet an independent service and does not claim GUI-process restart recovery.
+- Progress checkpoints are restricted to Running/Paused tasks and update byte counts and temporary-path metadata without generating a lifecycle event for every checkpoint. Omitted expected-size and temporary-path values preserve the last known metadata.
+- The GTK window reports task creation and lifecycle changes through `TaskManager`: worker start records the owning application PID; retry, pause, completion, failure, and cancellation are recorded through guarded transitions. Periodic JSON/SQLite snapshots remain as a compatibility mirror.
+- The service boundary is not complete: queue scheduling, transfer worker threads, and FFmpeg process ownership still remain in the GTK application process. A GUI crash can therefore still interrupt active transfers; the ledger is not yet a reconnectable transfer service.
