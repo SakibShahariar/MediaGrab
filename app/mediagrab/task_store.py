@@ -219,7 +219,15 @@ class TaskStore:
                 filename = str(entry.get("filename") or "")
                 destination = str(entry.get("ledger_destination") or entry.get("destination") or "")
                 identity = "\\0".join((source_url, destination, filename))
-                task_id = "queue-" + hashlib.sha256(identity.encode("utf-8")).hexdigest()[:32]
+                fallback_id = "queue-" + hashlib.sha256(identity.encode("utf-8")).hexdigest()[:32]
+                supplied_id = entry.get("task_id")
+                task_id = (
+                    supplied_id
+                    if isinstance(supplied_id, str)
+                    and 1 <= len(supplied_id) <= 128
+                    and all(char.isalnum() or char in "-_" for char in supplied_id)
+                    else fallback_id
+                )
                 payload = json.dumps(entry, ensure_ascii=False, separators=(",", ":"))
                 output_path = str(Path(destination) / filename) if destination and filename else None
                 existing = db.execute(
