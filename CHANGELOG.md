@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v0.1.2 — 2026-12-31
+
+- Fix the native-messaging bridge so estimated file sizes from the browser extension reach the desktop confirmation dialog instead of being discarded and triggering a redundant source check.
+
 ## v0.1.1 — 2026-12-31
 
 - Forward estimated media sizes from the browser extension to the desktop app, display them in the confirmation dialog, and use them for approximate progress and ETA without a redundant source probe.
