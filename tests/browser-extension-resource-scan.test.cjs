@@ -881,7 +881,7 @@ for (const browserName of EXTENSIONS) {
 
   test(browserName + ": totals HLS playlist size from observed segment response headers", () => {
     const start = source.indexOf("function observedHlsPlaylistSize(");
-    const end = source.indexOf("\n    // Convert observed HLS segment response sizes", start);
+    const end = source.indexOf("\n    // Use already-observed segment headers", start);
     assert.ok(start >= 0 && end > start, "HLS size aggregation helper is present");
     const code = source.slice(start, end) +
       "\nthis.observedHlsPlaylistSize = observedHlsPlaylistSize;";
