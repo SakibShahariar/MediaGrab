@@ -2317,9 +2317,10 @@ function estimateHlsVariantSize(playlist, bandwidth) {
     if (Number.isFinite(seconds) && seconds > 0) duration += seconds;
   }
   if (duration <= 0) return null;
-  // HLS BANDWIDTH is a peak rate; AVERAGE-BANDWIDTH is preferred when
-  // advertised by the master playlist. This remains explicitly estimated.
-  const size = Math.round(duration * rate / 8);
+  // HLS BANDWIDTH is a peak segment rate, not a whole-file average.
+  // A conservative 80% factor avoids systematically treating peak bitrate
+  // as sustained bitrate when AVERAGE-BANDWIDTH is absent. Keep it marked estimated.
+  const size = Math.round(duration * rate * 0.8 / 8);
   return Number.isSafeInteger(size) && size > 0
     ? {size, duration, estimated:true} : null;
 }
