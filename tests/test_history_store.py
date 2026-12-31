@@ -192,3 +192,27 @@ def test_interrupted_history_falls_back_for_legacy_queue_entries() -> None:
     assert entry["filename"] == "legacy.bin"
     assert entry["destination"] == "/home/user/Downloads"
     assert entry["checksum_status"] == "not-requested"
+
+
+def test_history_persists_url_fingerprint_without_storing_query_credentials(tmp_path: Path) -> None:
+    import hashlib
+
+    from mediagrab.history_store import append_history, load_history, make_history_entry
+
+    source_url = "https://example.test/file.bin?token=secret"
+    entry = make_history_entry(
+        source_url=source_url,
+        filename="file.bin",
+        destination=str(tmp_path),
+        size=12,
+        outcome="Completed",
+    )
+
+    assert "secret" not in entry["source_url"]
+    assert entry["source_fingerprint"] == hashlib.sha256(source_url.encode()).hexdigest()
+
+    path = tmp_path / "history.json"
+    append_history(entry, path)
+    restored = load_history(path)
+    assert restored[0]["source_fingerprint"] == entry["source_fingerprint"]
+    assert "secret" not in path.read_text(encoding="utf-8")
