@@ -270,3 +270,23 @@ def test_queue_snapshot_cannot_regress_a_live_service_task(tmp_path: Path) -> No
         and event["details"].get("state") == "Interrupted"
         for event in store.events(task_id)
     )
+
+
+def test_queue_snapshot_cannot_erase_terminal_service_result(tmp_path: Path) -> None:
+    store = TaskStore(tmp_path / "tasks.sqlite3")
+    task_id = store.create_task("https://example.test/finished.bin")
+    output = str(tmp_path / "finished.bin")
+    store.update_task(task_id, state="Completed", output_path=output)
+
+    store.sync_queue_snapshot([{
+        "task_id": task_id,
+        "url": "https://example.test/finished.bin",
+        "filename": "finished.bin",
+        "ledger_destination": str(tmp_path),
+        "ledger_state": "Interrupted",
+    }])
+
+    task = store.get_task(task_id)
+    assert task is not None
+    assert task["state"] == "Completed"
+    assert task["output_path"] == output
