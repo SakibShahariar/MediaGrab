@@ -135,6 +135,10 @@ class TransferService:
                 and _process_start_identity(old_pid) == old_identity
             ):
                 server.close()
+                try:
+                    self.path.unlink()
+                except FileNotFoundError:
+                    pass
                 raise RuntimeError(
                     "A previous MediaGrab service process still matches the recorded identity; "
                     "refusing to start a second transfer owner"
@@ -320,7 +324,7 @@ class TransferService:
 def main() -> int:
     try:
         TransferService().serve_forever()
-    except (OSError, PermissionError) as exc:
+    except (OSError, PermissionError, RuntimeError) as exc:
         print(f"MediaGrab service could not start: {exc}", flush=True)
         return 1
     return 0
