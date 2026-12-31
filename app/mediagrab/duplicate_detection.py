@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+import hashlib
 import os
 from pathlib import Path
 import shutil
@@ -11,6 +12,7 @@ import tempfile
 from typing import Any
 
 from mediagrab.checksum import verify_file
+from mediagrab.url_utils import redact_url
 
 
 _PENDING_STATUSES = frozenset({
@@ -215,16 +217,27 @@ def replace_completed_download(
 
 
 def find_completed_url_duplicates(
-    redacted_source_url: str,
+    source_url: str,
     history: Iterable[dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """Find completed history entries for the same already-redacted source URL."""
-    if not isinstance(redacted_source_url, str) or not redacted_source_url:
+    """Find completed history entries for this exact source URL.
+
+    New history records compare a SHA-256 fingerprint of the original URL.
+    The original URL is never stored in history. Legacy records without a
+    fingerprint fall back to their redacted URL for backwards compatibility.
+    """
+    if not isinstance(source_url, str) or not source_url:
         return []
+    fingerprint = hashlib.sha256(source_url.encode("utf-8")).hexdigest()
+    redacted_source_url = redact_url(source_url)
     return deduplicate_duplicate_entries(
         entry
         for entry in history
         if isinstance(entry, dict)
         and entry.get("outcome") == "Completed"
-        and entry.get("source_url") == redacted_source_url
+        and (
+            entry.get("source_fingerprint") == fingerprint
+            if isinstance(entry.get("source_fingerprint"), str)
+            else entry.get("source_url") == redacted_source_url
+        )
     )
