@@ -137,7 +137,29 @@ def test_unknown_size_downloads_show_received_bytes_not_empty_metrics() -> None:
     assert 'format_bytes(speed) + "/s"' not in summary
 
 
+def test_detected_candidates_probe_size_natively_before_review() -> None:
+    source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    candidate = source.split("def add_candidate_url(", 1)[1].split(
+        "def _discover_plugin_candidates(", 1
+    )[0]
+    assert "if row.expected_size is None:" in candidate
+    assert "size = task.probe_size()" in candidate
+    assert "GLib.idle_add(row.set_expected_size, size)" in candidate
+    assert '"mediagrab-candidate-size-probe"' in candidate
+
+
 def test_browser_size_metadata_reaches_review_and_queue_rows() -> None:
+    source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    queue = source.split("def _queue_new_download(", 1)[1].split("def _enqueue_download(", 1)[0]
+    assert "expected_size: int | None = None" in source
+    assert "payload.get(\"expected_size\")" in source
+    assert '"add-url-metadata"' in source
+    assert '"add-candidate-metadata"' in source
+    assert '"review-url-metadata"' in source
+    assert "expected_size=expected_size" in queue
+    assert "expected_size=self.expected_size" in source
+    assert '"expected_size": row.expected_size' in source
+
     source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
     queue = source.split("def _queue_new_download(", 1)[1].split("def _enqueue_download(", 1)[0]
     assert "expected_size: int | None = None" in source
