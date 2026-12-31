@@ -362,6 +362,39 @@ def test_expected_size_is_validated_and_forwarded_to_desktop(monkeypatch) -> Non
     }
 
 
+def test_estimated_size_is_validated_and_forwarded_to_desktop(monkeypatch) -> None:
+    seen = {}
+
+    class Result:
+        returncode = 0
+
+    def fake_run(args, **kwargs):
+        seen["args"] = args
+        return Result()
+
+    monkeypatch.setattr("mediagrab.native_host.subprocess.run", fake_run)
+    message = {
+        "version": 1, "type": "add-candidate",
+        "url": "https://cdn.example.test/video.mp4",
+        "title": "Video.mp4", "estimated_size": 987654321,
+    }
+    assert handle_message(message) == {"version": 1, "ok": True}
+    assert seen["args"][:2] == ["mediagrab", "--add-candidate-metadata"]
+    assert json.loads(seen["args"][2]) == {
+        "url": message["url"], "title": "Video.mp4", "estimated_size": 987654321,
+    }
+
+
+@pytest.mark.parametrize("value", [True, 0, -1, 1.5, "123", 2**53])
+def test_estimated_size_rejects_invalid_values(monkeypatch, value) -> None:
+    with pytest.raises(ProtocolError, match="estimated_size"):
+        handle_message({
+            "version": 1, "type": "add-url",
+            "url": "https://cdn.example.test/video.mp4",
+            "estimated_size": value,
+        })
+
+
 @pytest.mark.parametrize("value", [True, -1, 1.5, "123", 2**53])
 def test_expected_size_rejects_invalid_values(monkeypatch, value) -> None:
     with pytest.raises(ProtocolError, match="expected_size"):
