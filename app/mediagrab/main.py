@@ -4507,6 +4507,18 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             log_event(_LOG, "service_transfer_submitted", task_id=row.task_id)
             self._persist_queue()
             return GLib.SOURCE_REMOVE
+        if response.get("transport_error") is True:
+            # The request may have reached the service before the socket failed.
+            # Re-submit the same stable ID after reconnect: the service treats
+            # that as an idempotent duplicate if it already owns the task.
+            self._service_rows.discard(row.task_id)
+            self._active_downloads.discard(row)
+            row.is_active = False
+            row.finish("Queued")
+            if row not in self._pending_downloads:
+                self._pending_downloads.insert(0, row)
+            self._persist_queue()
+            return GLib.SOURCE_REMOVE
         # A duplicate ID can mean the service accepted an earlier request but
         # its reply was lost. Let the next snapshot reconcile it before failing.
         error = str(response.get("error", "Transfer service rejected the task"))
