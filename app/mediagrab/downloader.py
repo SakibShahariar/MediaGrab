@@ -461,14 +461,22 @@ class DownloadTask:
                         if value.isdigit():
                             return int(value)
                         continue
-                    if getattr(response, "status", 200) != 206:
-                        continue
-                    match = re.fullmatch(
-                        r"bytes\s+0-0/(\d+)",
-                        response.headers.get("Content-Range", ""),
-                    )
-                    if match:
-                        return int(match.group(1))
+                    status = getattr(response, "status", 200)
+                    if status == 206:
+                        match = re.fullmatch(
+                            r"bytes\s+0-0/(\d+)",
+                            response.headers.get("Content-Range", ""),
+                        )
+                        if match:
+                            return int(match.group(1))
+                    elif status == 200:
+                        # Some servers ignore Range but still return the full
+                        # representation length. Accept it only with identity
+                        # encoding so compression cannot misstate the file size.
+                        encoding = response.headers.get("Content-Encoding", "").strip().lower()
+                        value = response.headers.get("Content-Length", "")
+                        if value.isdigit() and encoding in {"", "identity"}:
+                            return int(value)
             except (OSError, ValueError, urllib.error.URLError, http.client.HTTPException):
                 continue
         return None
