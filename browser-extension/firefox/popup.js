@@ -2307,42 +2307,62 @@ async function scanActiveTab(options = {}) {
       } else upsertCandidate(expanded, item);
     }
 function observedHlsPlaylistSize(playlist, observedCandidates) {
-  if (!playlist || typeof playlist.text !== "string") return null;
+  if (!playlist || typeof playlist.text !== "string" || typeof playlist.url !== "string") return null;
   const lines = playlist.text.split(/\r?\n/).map(line => line.trim());
   const segments = [];
+  let pendingDuration = null;
   let hasByteRanges = false;
   for (const line of lines) {
-    if (line.startsWith("#EXT-X-BYTERANGE")) {
-      hasByteRanges = true;
-    } else if (line.startsWith("#EXT-X-MAP:")) {
-      const match = line.match(/URI="([^"]+)"/);
-      if (match) segments.push(new URL(match[1], playlist.url).href);
+    if (line.startsWith("#EXT-X-BYTERANGE")) hasByteRanges = true;
+    else if (line.startsWith("#EXTINF:")) {
+      const duration = Number.parseFloat(line.slice(8).split(",")[0]);
+      pendingDuration = Number.isFinite(duration) && duration > 0 ? duration : null;
     } else if (line && !line.startsWith("#")) {
-      segments.push(new URL(line, playlist.url).href);
+      segments.push({url:new URL(line, playlist.url).href, duration:pendingDuration});
+      pendingDuration = null;
     }
   }
-  // A byte-range playlist can reuse one resource for multiple slices. Its
-  // Content-Length cannot safely be summed as independent segment sizes.
+  // Byte-range playlists can reuse one URL for multiple slices; response
+  // Content-Length values cannot safely be attributed to each segment.
   if (hasByteRanges || !segments.length) return null;
   const sizes = new Map();
   for (const item of Array.isArray(observedCandidates) ? observedCandidates : []) {
-    if (typeof item.url === "string" && Number.isSafeInteger(item.size) && item.size >= 0) {
+    if (typeof item.url === "string" && Number.isSafeInteger(item.size) && item.size > 0) {
       sizes.set(candidateDedupKey(item.url), item.size);
     }
   }
-  let total = 0;
-  for (const segmentUrl of segments) {
-    const size = sizes.get(candidateDedupKey(segmentUrl));
-    if (!Number.isSafeInteger(size)) return null;
-    total += size;
-    if (!Number.isSafeInteger(total)) return null;
+  let knownTotal = 0;
+  let observedDuration = 0;
+  let observedBytes = 0;
+  let allKnown = true;
+  let validSamples = 0;
+  for (const segment of segments) {
+    const size = sizes.get(candidateDedupKey(segment.url));
+    if (!Number.isSafeInteger(size)) { allKnown = false; continue; }
+    knownTotal += size;
+    if (!Number.isSafeInteger(knownTotal)) return null;
+    if (Number.isFinite(segment.duration)) {
+      observedDuration += segment.duration;
+      observedBytes += size;
+      validSamples++;
+    }
   }
-  return {size: total, segmentCount: segments.length};
+  if (allKnown) return {size:knownTotal, segmentCount:segments.length, estimated:false};
+  const totalDuration = segments.reduce((sum, segment) =>
+    sum + (Number.isFinite(segment.duration) ? segment.duration : 0), 0);
+  // Wait for at least 2 observed segments and 12 seconds of samples. This
+  // avoids pretending a handful of bytes is the complete video size.
+  if (validSamples < 2 || observedDuration < 12 || totalDuration <= observedDuration ||
+      observedBytes <= 0) return null;
+  const estimate = Math.round((observedBytes / observedDuration) * totalDuration);
+  if (!Number.isSafeInteger(estimate) || estimate <= 0) return null;
+  return {size:estimate, segmentCount:segments.length, estimated:true,
+    observedSegmentCount:validSamples, observedDuration, totalDuration};
 }
 
-    // Convert observed HLS segment response sizes into the actual playlist
-    // size. No extra HEAD/Range requests are made; every segment must already
-    // have an authoritative response-header size before we publish a total.
+    // Use already-observed segment headers for an exact total when complete,
+    // otherwise estimate from sampled segment bitrate and playlist duration.
+    // No post-selection HEAD/Range probes are performed.
     for (const item of expanded.values()) {
       if (item.mediaKind !== "hls" || Number.isSafeInteger(item.size)) continue;
       const playlist = hlsResults.get(item.url) ||
