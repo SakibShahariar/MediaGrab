@@ -412,7 +412,7 @@ for (const browserName of EXTENSIONS) {
     const ranged = await rangeContext.probeResourceSize("https://cdn.example.com/private.pdf", "https://page.example.org/");
     assert.equal(ranged.bytes, 987654);
     assert.equal(ranged.estimated, false, "Content-Range total is authoritative for this representation");
-    assert.deepEqual(rangeCalls, ["HEAD", "GET"]);
+    assert.deepEqual(rangeCalls, ["HEAD", "HEAD", "GET"], "missing HEAD metadata retries with cookies before Range");
 
     const ignoredContext = {
       URL, AbortSignal,
