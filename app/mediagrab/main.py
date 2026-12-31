@@ -264,6 +264,7 @@ class DownloadRow(Adw.ActionRow):
         self.elapsed_seconds = 0.0
         self.transferred_bytes = 0
         self.expected_size: int | None = expected_size
+        self.estimated_size: int | None = None
         self.category = category or categorize_url(url, is_stream_task=not isinstance(task, DownloadTask))
         self.file_type = file_type_label(url)
         self.is_stream_task = isinstance(task, MediaStreamTask)
@@ -624,20 +625,25 @@ class DownloadRow(Adw.ActionRow):
         if size < 0:
             return
         self.expected_size = size
+        self.estimated_size = None
         if not self.is_active:
             self._progress_text = format_size(size)
             self.set_subtitle(self._progress_text)
 
     def update_progress(self, progress: DownloadProgress) -> None:
         self.transferred_bytes = max(self.transferred_bytes, progress.received)
-        total = progress.total if progress.total and progress.total > 0 else self.expected_size
+        reported_total = progress.total if progress.total and progress.total > 0 else None
+        estimated_total = reported_total is None and self.expected_size is None and self.estimated_size is not None
+        total = reported_total or self.expected_size or self.estimated_size
         if total and total > 0:
-            self.expected_size = total
+            if reported_total is not None:
+                self.expected_size = reported_total
+                self.estimated_size = None
             fraction = min(progress.received / total, 1.0)
             self.progress.set_fraction(fraction)
             self.progress.set_show_text(True)
             self.progress.set_text(f"{fraction:.0%}")
-            size_text = f"{format_size(progress.received)} / {format_size(total)}"
+            size_text = f"{format_size(progress.received)} / {'~' if estimated_total else ''}{format_size(total)}"
             remaining = total - progress.received
             eta = format_eta(remaining / progress.bytes_per_second) if progress.bytes_per_second > 0 and remaining > 0 else None
             if eta:
@@ -1377,11 +1383,12 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             if row.is_active or row in self._pending_downloads
             or row.status_label.get_text() in {"Queued", "Waiting for a network connection"}
         ]
-        known_rows = [row for row in live_rows if row.expected_size is not None]
-        unknown_rows = [row for row in live_rows if row.expected_size is None]
+        known_rows = [row for row in live_rows if row.expected_size is not None or row.estimated_size is not None]
+        unknown_rows = [row for row in live_rows if row.expected_size is None and row.estimated_size is None]
+        has_estimates = any(row.expected_size is None and row.estimated_size is not None for row in known_rows)
         remaining = sum(
-            max(0, row.expected_size - row.transferred_bytes)
-            for row in known_rows if row.expected_size is not None
+            max(0, (row.expected_size if row.expected_size is not None else row.estimated_size or 0) - row.transferred_bytes)
+            for row in known_rows
         )
         received = sum(row.transferred_bytes for row in live_rows)
         self.activity_speed_label.set_text(format_bytes(speed))
@@ -1391,7 +1398,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         # active transfer. Only an active item with no verified total makes the
         # live transfer ETA unknowable; queued unknowns are excluded and the
         # dashboard labels the remaining estimate as partial.
-        unknown_active = [row for row in active if row.expected_size is None]
+        unknown_active = [row for row in active if row.expected_size is None and row.estimated_size is None]
         partial_estimate = bool(unknown_rows)
         if unknown_active:
             self.activity_stat_captions["remaining"].set_text(_("Received"))
@@ -1400,13 +1407,17 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             self.activity_stat_values["eta"].set_text(_("Unknown size"))
         else:
             self.activity_stat_captions["remaining"].set_text(
-                _("Known remaining") if partial_estimate else _("Remaining")
+                _("Estimated remaining") if has_estimates else (
+                    _("Known remaining") if partial_estimate else _("Remaining")
+                )
             )
             self.activity_stat_values["remaining"].set_text(
                 format_size(remaining) if known_rows else "—"
             )
             self.activity_stat_captions["eta"].set_text(
-                _("Known ETA") if partial_estimate else _("Estimated time")
+                _("Estimated ETA") if has_estimates else (
+                    _("Known ETA") if partial_estimate else _("Estimated time")
+                )
             )
             eta = format_eta(remaining / speed) if known_rows and speed > 0 and remaining else None
             self.activity_stat_values["eta"].set_text(eta or "—")
@@ -3525,7 +3536,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         def present(url: str, *, label: str, output_format: str | None = None,
                     stream_index: int | None = None, audio_only: bool = False,
                     audio_url: str | None = None, metadata: str = "",
-                    expected_size: int | None = None) -> None:
+                    expected_size: int | None = None,
+                    estimated_size: int | None = None) -> None:
             nonlocal detected, skipped
             if not url or not is_valid_http_url(url):
                 skipped += 1
@@ -3576,6 +3588,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             row.set_detected_presentation(kind, detail)
             if expected_size is not None and expected_size >= 0:
                 row.expected_size = expected_size
+            elif estimated_size is not None and estimated_size > 0:
+                row.estimated_size = estimated_size
             self._rows.append(row)
             self.list_box.append(row)
             detected += 1
@@ -3598,6 +3612,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     audio_url=selected_audio.url if selected_audio else None,
                     metadata=self._variant_label(variant).replace("Unknown resolution", "").strip(" ·"),
                     expected_size=variant.estimated_size_bytes if variant.size_is_exact else None,
+                    estimated_size=variant.estimated_size_bytes if not variant.size_is_exact else None,
                 )
             if not variants and result.has_video_stream:
                 present(original_url, label="Video", output_format="mp4")
