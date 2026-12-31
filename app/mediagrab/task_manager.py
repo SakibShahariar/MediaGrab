@@ -46,7 +46,7 @@ class TaskManager:
 
     def transition(self, task_id: str, state: str, **changes: Any) -> None:
         """Apply one legal lifecycle transition and append its event."""
-        if state not in _ALLOWED_TRANSITIONS:
+        if not isinstance(state, str) or state not in _ALLOWED_TRANSITIONS:
             raise ValueError(f"unsupported task state: {state}")
         allowed_from = {
             previous for previous, targets in _ALLOWED_TRANSITIONS.items()
