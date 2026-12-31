@@ -39,7 +39,7 @@ def test_ipc_rejects_oversized_message() -> None:
     left, right = socket.socketpair()
     def send_oversized() -> None:
         try:
-            left.sendall(b"x" * (_MAX_MESSAGE + 1) + b"\\n")
+            left.sendall(b"x" * (_MAX_MESSAGE + 1) + bytes([10]))
         except OSError:
             # The reader closes as soon as it crosses the protocol limit.
             pass
