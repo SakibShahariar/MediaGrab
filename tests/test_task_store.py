@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -222,3 +223,20 @@ def test_updated_timestamp_is_store_managed(tmp_path: Path) -> None:
     task_id = store.create_task("https://example.test/file")
     with pytest.raises(ValueError, match="unsupported task fields"):
         store.update_task(task_id, updated_at="not-a-timestamp")
+
+
+def test_concurrent_task_creation_uses_serializable_sqlite_transactions(tmp_path: Path) -> None:
+    path = tmp_path / "tasks.sqlite3"
+    stores = [TaskStore(path) for _ in range(8)]
+
+    def create(index: int) -> str:
+        return stores[index % len(stores)].create_task(
+            f"https://downloads.example.test/item-{index}.bin",
+            payload={"index": index},
+        )
+
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        task_ids = list(executor.map(create, range(32)))
+    assert len(set(task_ids)) == 32
+    assert len(TaskStore(path).list_tasks()) == 32
+    assert all(len(TaskStore(path).events(task_id)) == 1 for task_id in task_ids)
