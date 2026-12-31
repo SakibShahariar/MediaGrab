@@ -512,7 +512,7 @@ The useful patterns are not simply "add a pause button" or "store more queue fie
 **Priority recommendation:** borrow Motrix's ownership/reconciliation/finalization model, Persepolis's per-transfer checkpoint discipline and explicit remove-vs-delete distinction, and uGet's compact GTK queue/category interaction patterns. Do not copy Persepolis's "block app close while active" policy into MediaGrab: the more robust long-term target is for downloads to remain owned by a persistent core/service while the GTK window can close and reopen independently.
 
 
-### 10.6 MediaGrab implementation progress (0.1.40)
+### 10.6 MediaGrab implementation progress (0.1.42)
 
 The first implementation phase now exists in the repository. This is intentionally a **mirrored ledger**, not yet the authoritative task manager or a persistent transfer service.
 
@@ -525,6 +525,8 @@ The first implementation phase now exists in the repository. This is intentional
 - Progress is checkpointed at most once every five seconds rather than writing SQLite for every network chunk.
 - State transitions append lifecycle events. Progress-only checkpoint writes update the task row without flooding the event table.
 - Completed tasks are retained in SQLite after they leave the active queue. Removing a completed row from the queue does not erase its durable task record.
+- Completed records store the actual published destination and filename (including collision-renamed outputs) and use the final on-disk size when it can be read.
+- Recurring daily/weekly downloads close each completed or failed occurrence under its own task ID before creating the next scheduled occurrence.
 - Older queue entries without task IDs receive a stable fallback identity. The legacy queue remains untouched during import/synchronization.
 
 #### Explicit limitations
