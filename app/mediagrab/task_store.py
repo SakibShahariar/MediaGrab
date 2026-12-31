@@ -191,6 +191,78 @@ class TaskStore:
                 imported.append(task_id)
         return imported
 
+    def sync_queue_snapshot(self, entries: list[dict[str, Any]]) -> list[str]:
+        """Mirror the current queue into SQLite without deleting completed history."""
+        import hashlib
+        from urllib.parse import urlparse
+
+        synced: list[str] = []
+        with self._connection() as db:
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    continue
+                source_url = entry.get("url")
+                try:
+                    parsed = urlparse(source_url) if isinstance(source_url, str) else None
+                    valid = (
+                        parsed is not None and parsed.scheme in {"http", "https"}
+                        and bool(parsed.hostname) and parsed.username is None
+                        and parsed.password is None
+                    )
+                except ValueError:
+                    valid = False
+                if not valid or entry.get("candidate") is True:
+                    continue
+                state = entry.get("ledger_state", entry.get("state", "Interrupted"))
+                if state not in TASK_STATES:
+                    state = "Interrupted"
+                filename = str(entry.get("filename") or "")
+                destination = str(entry.get("destination") or "")
+                identity = "\\0".join((source_url, destination, filename))
+                task_id = "queue-" + hashlib.sha256(identity.encode("utf-8")).hexdigest()[:32]
+                payload = json.dumps(entry, ensure_ascii=False, separators=(",", ":"))
+                output_path = str(Path(destination) / filename) if destination and filename else None
+                existing = db.execute(
+                    "SELECT state, payload_json, output_path FROM tasks WHERE task_id = ?",
+                    (task_id,),
+                ).fetchone()
+                if existing is None:
+                    engine = "ffmpeg" if str(source_url).lower().split("?", 1)[0].endswith((".m3u8", ".mpd")) else "http"
+                    db.execute("""
+                        INSERT INTO tasks(
+                            task_id, source_url, source_fingerprint, state,
+                            payload_json, output_path, engine
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """, (
+                        task_id, source_url, self._fingerprint(source_url), state,
+                        payload, output_path, engine,
+                    ))
+                    db.execute(
+                        "INSERT INTO task_events(task_id, event, details_json) VALUES (?, 'queue_snapshot_created', ?)",
+                        (task_id, json.dumps({"state": state})),
+                    )
+                elif (
+                    existing["state"] != state
+                    or existing["payload_json"] != payload
+                    or existing["output_path"] != output_path
+                ):
+                    db.execute("""
+                        UPDATE tasks SET state = ?, payload_json = ?, output_path = ?,
+                            bytes_received = ?, expected_bytes = ?,
+                            updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                        WHERE task_id = ?
+                    """, (
+                        state, payload, output_path,
+                        max(0, int(entry.get("bytes_received", 0) or 0)),
+                        entry.get("expected_bytes"), task_id,
+                    ))
+                    db.execute(
+                        "INSERT INTO task_events(task_id, event, details_json) VALUES (?, 'queue_snapshot_updated', ?)",
+                        (task_id, json.dumps({"state": state})),
+                    )
+                synced.append(task_id)
+        return synced
+
     def update_task(self, task_id: str, **changes: Any) -> None:
         unknown = set(changes) - _MUTABLE_FIELDS
         if unknown:
