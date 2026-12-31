@@ -4489,6 +4489,18 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         elif error:
             _LOG.warning("Transfer service connection lost: %s", error)
 
+    def _service_control_finished(
+        self, row: DownloadRow, action: str, response: dict[str, object]
+    ) -> bool:
+        if response.get("ok") is not True and row in self._active_downloads:
+            row.status_label.set_text("Running")
+            row.pause_button.set_sensitive(True)
+            row.cancel_button.set_sensitive(True)
+            self.toast_overlay.add_toast(Adw.Toast.new(
+                f"Could not {action} download: {response.get('error', 'service rejected the request')}"
+            ))
+        return GLib.SOURCE_REMOVE
+
     def _service_submit_finished(
         self, row: DownloadRow, response: dict[str, object]
     ) -> bool:
@@ -4679,7 +4691,10 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             row.status_label.set_text("Cancelling…")
             row.cancel_button.set_sensitive(False)
             if row.task_id in self._service_rows and self._service_bridge is not None:
-                self._service_bridge.cancel(row.task_id)
+                self._service_bridge.cancel(
+                    row.task_id,
+                    callback=lambda response, item=row: self._service_control_finished(item, "cancel", response),
+                )
             else:
                 row.task.cancel()
 
@@ -4702,7 +4717,10 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             row.pause_button.set_sensitive(False)
             row.cancel_button.set_sensitive(True)
             if row.task_id in self._service_rows and self._service_bridge is not None:
-                self._service_bridge.pause(row.task_id)
+                self._service_bridge.pause(
+                    row.task_id,
+                    callback=lambda response, item=row: self._service_control_finished(item, "pause", response),
+                )
             else:
                 row.task.pause()
 
