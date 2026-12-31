@@ -2344,6 +2344,55 @@ async function scanActiveTab(options = {}) {
         } catch (error) { console.debug("MediaGrab manifest expansion unavailable:", error.message); }
       } else upsertCandidate(expanded, item);
     }
+function observedHlsPlaylistSize(playlist, observedCandidates) {
+  if (!playlist || typeof playlist.text !== "string") return null;
+  const lines = playlist.text.split(/\\r?\\n/).map(line => line.trim());
+  const segments = [];
+  let hasByteRanges = false;
+  for (const line of lines) {
+    if (line.startsWith("#EXT-X-BYTERANGE")) {
+      hasByteRanges = true;
+    } else if (line.startsWith("#EXT-X-MAP:")) {
+      const match = line.match(/URI="([^"]+)"/);
+      if (match) segments.push(new URL(match[1], playlist.url).href);
+    } else if (line && !line.startsWith("#")) {
+      segments.push(new URL(line, playlist.url).href);
+    }
+  }
+  // A byte-range playlist can reuse one resource for multiple slices. Its
+  // Content-Length cannot safely be summed as independent segment sizes.
+  if (hasByteRanges || !segments.length) return null;
+  const sizes = new Map();
+  for (const item of Array.isArray(observedCandidates) ? observedCandidates : []) {
+    if (typeof item.url === "string" && Number.isSafeInteger(item.size) && item.size >= 0) {
+      sizes.set(candidateDedupKey(item.url), item.size);
+    }
+  }
+  let total = 0;
+  for (const segmentUrl of segments) {
+    const size = sizes.get(candidateDedupKey(segmentUrl));
+    if (!Number.isSafeInteger(size)) return null;
+    total += size;
+    if (!Number.isSafeInteger(total)) return null;
+  }
+  return {size: total, segmentCount: segments.length};
+}
+
+    // Convert observed HLS segment response sizes into the actual playlist
+    // size. No extra HEAD/Range requests are made; every segment must already
+    // have an authoritative response-header size before we publish a total.
+    for (const item of expanded.values()) {
+      if (item.mediaKind !== "hls" || Number.isSafeInteger(item.size)) continue;
+      const playlist = hlsResults.get(item.url) ||
+        [...hlsResults.values()].find(result =>
+          result && typeof result.url === "string" &&
+          candidateDedupKey(result.url) === candidateDedupKey(item.url));
+      const aggregate = observedHlsPlaylistSize(playlist, observed);
+      if (!aggregate) continue;
+      item.size = aggregate.size;
+      item.estimatedSize = false;
+      item.sizeSource = "observed-hls-segments";
+    }
     console.info("[MediaGrab size-debug] final candidates before render", [...expanded.values()].map(item => {
       let parsed;
       try { parsed = new URL(item.url); } catch { parsed = null; }
