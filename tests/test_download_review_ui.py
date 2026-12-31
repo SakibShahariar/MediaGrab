@@ -214,7 +214,7 @@ def test_unknown_queued_items_do_not_hide_known_active_download_eta() -> None:
     assert 'partial_estimate = bool(unknown_rows)' in summary
     assert 'if unknown_active:' in summary
     assert '_("Known remaining") if partial_estimate else _("Remaining")' in summary
-    assert '_("Known ETA") if partial_estimate else (' in summary
+    assert '_("Known ETA") if partial_estimate else _("Estimated time")' in summary
     assert 'self.activity_stat_values["eta"].set_text(_("Unknown size"))' in summary
 
 
@@ -282,7 +282,9 @@ def test_closing_window_hides_it_without_stopping_background_downloads() -> None
     assert "self._active_downloads or self._pending_downloads" in close
     assert "self.set_visible(False)" in close
     assert "row.task.cancel()" not in close
-    assert "self._shutdown_requested" not in source
+    assert "self._shutdown_requested" not in close
+    assert "window.stop_background_callbacks()" in source
+    assert "for row in list(window._active_downloads):" in source
 
 
 def test_reopening_background_downloads_reuses_the_hidden_main_window() -> None:
