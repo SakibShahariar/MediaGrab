@@ -1,3 +1,8 @@
+## 0.1.25
+
+- Keep existing detected media tiles visible while a page recheck runs; replace them only after fresh results are ready.
+- Preserve the previous results if a refresh fails.
+
 # Changelog
 
 ## Unreleased
