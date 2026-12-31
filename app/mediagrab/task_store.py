@@ -396,7 +396,7 @@ class TaskStore:
             if temporary_path is None:
                 db.execute(
                     """
-                    UPDATE tasks SET bytes_received = ?, expected_bytes = ?,
+                    UPDATE tasks SET bytes_received = ?, expected_bytes = COALESCE(?, expected_bytes),
                         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
                     WHERE task_id = ?
                     """,
