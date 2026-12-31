@@ -805,6 +805,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self._active_downloads: set[DownloadRow] = set()
         self._download_threads: dict[DownloadRow, threading.Thread] = {}
         self.connect("close-request", self._on_close_request)
+        self.connect("notify::visible", self._on_visibility_changed)
         settings = load_settings()
         self.download_directory = Path(settings["download_directory"])
         self.max_concurrent_downloads = int(settings["max_concurrent_downloads"])
@@ -4625,6 +4626,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self._start_next_downloads()
         return GLib.SOURCE_REMOVE
 
+    def _on_visibility_changed(self, *_args: object) -> None:
+        log_event(_LOG, "window_visibility_changed", pid=os.getpid(), visible=self.get_visible(), active=len(self._active_downloads), pending=len(self._pending_downloads))
+
     def _on_close_request(self, *_args: object) -> bool:
         """Hide the window while downloads continue in the application."""
         log_event(_LOG, "window_close_requested", pid=os.getpid(), active=len(self._active_downloads), pending=len(self._pending_downloads), visible=self.get_visible())
@@ -4925,7 +4929,11 @@ class MediaGrabApplication(Adw.Application):
 def main() -> int:
     setup_translations()
     app = MediaGrabApplication()
-    return app.run(sys.argv)
+    try:
+        return app.run(sys.argv)
+    except BaseException:
+        _LOG.exception("application_run_failed", extra={"event": "application_run_failed", "fields": {"pid": os.getpid()}})
+        raise
 
 if __name__ == "__main__":
     raise SystemExit(main())
