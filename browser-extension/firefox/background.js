@@ -136,12 +136,18 @@ function isSafeProbeUrl(url) {
 
 async function probeResourceSize(url) {
   if (!isSafeProbeUrl(url)) return null;
-  for (const options of [
+  // Try anonymous requests first for CDNs that reject credentialed CORS requests.
+  // A 200 response without a size is not success: retry with the browser's
+  // cookie context because some media hosts only expose metadata to logged-in playback.
+  const attempts = [
     {method: "HEAD", credentials: "omit", redirect: "error"},
-    {method: "GET", credentials: "omit", redirect: "error", headers: {Range: "bytes=0-0"}}
-  ]) {
+    {method: "HEAD", credentials: "include", redirect: "error"},
+    {method: "GET", credentials: "omit", redirect: "error", headers: {Range: "bytes=0-0"}},
+    {method: "GET", credentials: "include", redirect: "error", headers: {Range: "bytes=0-0"}}
+  ];
+  for (const options of attempts) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 3000);
+    const timeoutId = setTimeout(() => controller.abort(), 4000);
     try {
       const response = await fetch(url, {...options, signal: controller.signal});
       const finalUrl = new URL(response.url || url);
@@ -149,21 +155,30 @@ async function probeResourceSize(url) {
         response.body?.cancel();
         return null;
       }
+      const length = response.headers.get("Content-Length") || "";
       if (options.method === "HEAD") {
-        const length = response.headers.get("Content-Length") || "";
         response.body?.cancel();
-        if (response.ok && /^\d+$/.test(length)) return Number(length);
+        if (response.ok && /^\\d+$/.test(length)) {
+          const size = Number(length);
+          if (Number.isSafeInteger(size) && size >= 0) return size;
+        }
         continue;
       }
       const range = response.headers.get("Content-Range") || "";
-      const match = response.status === 206 && range.match(/^bytes\s+0-0\/(\d+)$/i);
+      const match = response.status === 206 && range.match(/^bytes\\s+0-0\\/(\\d+)$/i);
       response.body?.cancel();
       if (match) {
         const size = Number(match[1]);
         if (Number.isSafeInteger(size) && size >= 0) return size;
       }
+      // Some servers ignore Range and answer 200 with the full representation
+      // length. The body is cancelled immediately, so no media is downloaded.
+      if (response.status === 200 && /^\\d+$/.test(length)) {
+        const size = Number(length);
+        if (Number.isSafeInteger(size) && size >= 0) return size;
+      }
     } catch {
-      // Some servers reject HEAD or Range; try the next bounded probe.
+      // Continue to the next bounded anonymous/authenticated probe.
     } finally {
       clearTimeout(timeoutId);
     }
