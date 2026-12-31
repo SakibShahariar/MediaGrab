@@ -121,7 +121,11 @@ class TransferBridge:
                         self._dispatch(callback, result)
                 except Exception as exc:
                     self._client = None
-                    result = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+                    result = {
+                        "ok": False,
+                        "transport_error": True,
+                        "error": f"{type(exc).__name__}: {exc}",
+                    }
                     if callback is not None:
                         self._dispatch(callback, result)
                     self._publish_connection(False, result["error"])
