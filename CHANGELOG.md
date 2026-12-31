@@ -5,6 +5,11 @@
 
 # Changelog
 
+## 0.1.27
+
+- Keep queue rows to one subtitle line in both wide and narrow layouts, and constrain changing status/dashboard labels to stable widths.
+- Closing the window now hides it while active or pending downloads continue; reopening the app reuses the hidden window and live queue.
+
 ## 0.1.26
 
 - Keep download-row subtitles to a single line so changing file sizes, transfer progress, and ETA text cannot expand rows and shift the queue layout.
