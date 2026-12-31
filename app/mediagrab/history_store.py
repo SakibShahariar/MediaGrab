@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
+import hashlib
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -52,6 +54,7 @@ def load_history(path: str | Path | None = None) -> list[dict[str, Any]]:
             average_speed = None
         entries.append({
             "source_url": item["source_url"],
+            **({"source_fingerprint": item["source_fingerprint"]} if isinstance(item.get("source_fingerprint"), str) and re.fullmatch(r"[0-9a-f]{64}", item["source_fingerprint"]) else {}),
             "filename": item["filename"],
             "destination": item["destination"],
             "size": size,
@@ -87,6 +90,7 @@ def append_history(entry: dict[str, Any], path: str | Path | None = None) -> Non
         raise ValueError("checksum_status must be not-requested, passed, failed, or incomplete")
     normalized = {
         "source_url": redact_url(entry["source_url"]),
+        **({"source_fingerprint": entry["source_fingerprint"]} if isinstance(entry.get("source_fingerprint"), str) and re.fullmatch(r"[0-9a-f]{64}", entry["source_fingerprint"]) else {}),
         "filename": entry["filename"],
         "destination": entry["destination"],
         "size": size,
@@ -139,6 +143,9 @@ def make_history_entry(
     """Create a timestamped record without retaining transfer credentials."""
     return {
         "source_url": redact_url(source_url),
+        # Hash the original URL before redaction so distinct signed/query URLs
+        # remain distinguishable without persisting their credentials/tokens.
+        "source_fingerprint": hashlib.sha256(source_url.encode("utf-8")).hexdigest(),
         "filename": filename,
         "destination": destination,
         "size": size,
@@ -205,6 +212,7 @@ def save_history(entries: list[dict[str, Any]], path: str | Path | None = None) 
             checksum_status = "not-requested"
         normalized.append({
             "source_url": redact_url(item["source_url"]),
+            **({"source_fingerprint": item["source_fingerprint"]} if isinstance(item.get("source_fingerprint"), str) and re.fullmatch(r"[0-9a-f]{64}", item["source_fingerprint"]) else {}),
             "filename": item["filename"],
             "destination": item["destination"],
             "size": size,
