@@ -20,6 +20,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
+from mediagrab import __version__
 from mediagrab.downloader import (
     DownloadError,
     DownloadPaused,
@@ -774,7 +775,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
 
     def __init__(self, **kwargs: object) -> None:
         super().__init__(**kwargs)
-        self.set_title("MediaGrab")
+        self.set_title(f"MediaGrab v{__version__}")
         self.set_default_size(1100, 720)
         # Session restore can remember a tiny geometry; keep the shell usable.
         self.set_size_request(560, 480)
@@ -831,7 +832,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self._apply_window_mode()
 
         header = Adw.HeaderBar()
-        header.set_title_widget(Adw.WindowTitle(title=_("Downloads")))
+        header.set_title_widget(Adw.WindowTitle(title=_("Downloads"), subtitle=f"MediaGrab v{__version__}"))
 
         sidebar_toggle = self._create_sidebar_toggle("content")
         header.pack_start(sidebar_toggle)
@@ -1201,7 +1202,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         header = Adw.HeaderBar()
         header.set_show_start_title_buttons(False)
         header.set_show_end_title_buttons(False)
-        header.set_title_widget(Adw.WindowTitle(title="MediaGrab"))
+        header.set_title_widget(Adw.WindowTitle(title="MediaGrab", subtitle=f"v{__version__}"))
         sidebar_toggle = self._create_sidebar_toggle("sidebar")
         header.pack_start(sidebar_toggle)
         view.add_top_bar(header)
