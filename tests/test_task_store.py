@@ -156,3 +156,20 @@ def test_queue_snapshot_ignores_detected_candidates_and_invalid_urls(tmp_path: P
     ids = store.sync_queue_snapshot(entries)
     assert len(ids) == 1
     assert store.get_task(ids[0])["state"] == "Interrupted"
+
+
+def test_completed_queue_item_is_retained_as_history(tmp_path: Path) -> None:
+    store = TaskStore(tmp_path / "tasks.sqlite3")
+    entry = {
+        "url": "https://example.test/finished.bin",
+        "filename": "finished.bin",
+        "ledger_destination": "/downloads",
+        "ledger_state": "Completed",
+        "bytes_received": 1200,
+        "expected_bytes": 1200,
+    }
+    task_id = store.sync_queue_snapshot([entry])[0]
+    assert store.get_task(task_id)["state"] == "Completed"
+    # Removing it from the active queue must not erase the durable record.
+    assert store.sync_queue_snapshot([]) == []
+    assert store.get_task(task_id)["state"] == "Completed"
