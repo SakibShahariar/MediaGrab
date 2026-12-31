@@ -48,10 +48,6 @@ def ensure_service(timeout: float = 5.0) -> dict[str, Any]:
     except (OSError, ValueError, ConnectionError):
         pass
     path = socket_path()
-    try:
-        path.unlink()
-    except FileNotFoundError:
-        pass
     subprocess.Popen(
         [sys.executable, "-m", "mediagrab.transfer_service"],
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
