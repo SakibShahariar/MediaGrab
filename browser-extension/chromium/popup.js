@@ -1785,7 +1785,7 @@ function addCandidate(url, item, tabId, pageUrl = "") {
   const durationLabel = formatDuration(item.duration || 0);
   display.textContent = [languageText, sizeLabel, durationLabel ? "Duration " + durationLabel : ""].filter(Boolean).join(" · ");
   const hasKnownSize = Number.isSafeInteger(item.size) && item.size >= 0;
-  if (!hasKnownSize && !item.estimatedSize && !isManifest && item.kind !== "Media segment" && !item.mediaKind) {
+  if (!hasKnownSize && !item.estimatedSize && !isManifest && item.kind !== "Media segment" && (!item.mediaKind || item.mediaKind === "direct")) {
     // Keep the in-flight probe on the candidate. The user may click Download
     // before the network probe finishes; handoff must await this same promise.
     item.sizeProbePromise = probeResourceSize(url, pageUrl).then((result) => {
