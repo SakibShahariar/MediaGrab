@@ -403,3 +403,27 @@ def test_expected_size_rejects_invalid_values(monkeypatch, value) -> None:
             "url": "https://cdn.example.test/video.mp4",
             "expected_size": value,
         })
+
+
+def test_estimated_size_is_forwarded_for_muxed_stream_review(monkeypatch) -> None:
+    seen = {}
+
+    class Result:
+        returncode = 0
+
+    def fake_run(args, **kwargs):
+        seen["args"] = args
+        return Result()
+
+    monkeypatch.setattr("mediagrab.native_host.subprocess.run", fake_run)
+    message = {
+        "version": 1, "type": "review-url",
+        "url": "https://cdn.example.test/video.m3u8",
+        "audio_url": "https://cdn.example.test/audio.m3u8",
+        "estimated_size": 987654321,
+    }
+    assert handle_message(message) == {"version": 1, "ok": True}
+    assert seen["args"][:2] == ["mediagrab", "--review-stream"]
+    payload = json.loads(seen["args"][2])
+    assert payload["estimated_size"] == 987654321
+    assert payload["audio_url"] == message["audio_url"]
