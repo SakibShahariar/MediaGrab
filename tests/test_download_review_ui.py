@@ -36,7 +36,7 @@ def test_direct_download_uses_a_separate_confirmation_step() -> None:
     assert '"Confirm download"' in source
     assert "path_preview.set_text(str(selected_folder / selected_name))" in source
     assert "path_preview.set_selectable(True)" in source
-    assert '("File size", format_size(expected_size) if expected_size is not None else "Checked when the download starts")' in source
+    assert 'subtitle=format_size(expected_size) if expected_size is not None else "Checking source…"' in source
     assert "return self.add_download_url(" in source
 
 
@@ -111,7 +111,7 @@ def test_download_review_checks_available_destination_storage() -> None:
     assert "shutil.disk_usage(destination_path).free" in review
     assert '("Available disk space", available_text)' in review
     assert "shutil.disk_usage(selected_folder).free" in review
-    assert "if expected_size > free_bytes:" in review
+    assert "if resolved_expected_size > free_bytes:" in review
     assert "Not enough free space:" in review
 
 
@@ -124,7 +124,7 @@ def test_active_download_rows_expose_primary_pause_resume_and_progress() -> None
     assert 'self.set_pause_presentation(False)' in row
     assert 'self.set_pause_presentation(paused)' in row
     assert 'self.progress.set_text(f"{fraction:.0%}")' in row
-    assert "self.progress.set_size_request(144, -1)" in row
+    assert "self.progress.set_size_request(72 if narrow else 144, -1)" in row
 
 
 def test_unknown_size_downloads_show_received_bytes_not_empty_metrics() -> None:
@@ -153,7 +153,7 @@ def test_detected_candidates_probe_size_natively_before_review() -> None:
     )[0]
     assert "row.task.probe_size()" in probe
     assert "row.set_expected_size(size)" in probe
-    assert "on_size(size)" in probe
+    assert "callback(size)" in probe
     assert "_size_probe_callbacks" in probe
     assert "queued.set_expected_size(size)" in probe
     assert '"mediagrab-candidate-size-probe"' in probe
