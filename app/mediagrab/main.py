@@ -3418,6 +3418,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         content.append(destination_card)
         update_path_preview()
 
+        probed_review_size: int | None = None
+
         def confirm(response: str, _dialog: Adw.Dialog) -> bool:
             if response != "download":
                 return True
@@ -3436,7 +3438,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             resolved_expected_size = (
                 expected_size
                 if expected_size is not None
-                else candidate_row.expected_size if candidate_row is not None else None
+                else candidate_row.expected_size if candidate_row is not None
+                else probed_review_size
             )
             resolved_estimated_size = (
                 resolved_estimate if resolved_expected_size is None else None
@@ -3528,12 +3531,14 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     )
                 except (ValueError, OSError):
                     review_probe_task = None
-                if review_probe_task is not None:
+                if isinstance(review_probe_task, DownloadTask):
                     def probe_review_size() -> None:
                         size = review_probe_task.probe_size()
 
                         def apply_review_size() -> bool:
+                            nonlocal probed_review_size
                             if size is not None and size >= 0:
+                                probed_review_size = size
                                 file_size_row.set_subtitle(format_size(size))
                             return GLib.SOURCE_REMOVE
 
