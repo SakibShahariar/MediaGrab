@@ -77,5 +77,6 @@ PYTHONPATH=app python3 -m pytest -q
 %{_datadir}/mediagrab/browser-extension/chromium/
 
 %changelog
-* Fri Dec 18 2026 MediaGrab Maintainers - 0.1.0-1
+* Thu Dec 31 2026 MediaGrab Maintainers - 0.1.1-1
+- Forward estimated browser media sizes and expose component versions.
 - Initial Fedora RPM packaging.
