@@ -3688,6 +3688,23 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self.list_box.append(row)
         self._update_count()
         self._persist_queue()
+
+        # Browser-side fetch probes can be blocked by CORS. Probe the actual
+        # resource from the native desktop process while the candidate waits
+        # for review, so its size is visible before the user opens confirmation.
+        if row.expected_size is None:
+            def probe_candidate_size() -> None:
+                size = task.probe_size()
+                if size is not None and size >= 0:
+                    GLib.idle_add(row.set_expected_size, size)
+                    GLib.idle_add(self._persist_queue)
+
+            threading.Thread(
+                target=probe_candidate_size,
+                daemon=True,
+                name="mediagrab-candidate-size-probe",
+            ).start()
+
         log_event(_LOG, "capture_candidate_added", url=url)
         self.toast_overlay.add_toast(Adw.Toast.new("Media candidate added for review."))
         if reserve_extractor_worker():
