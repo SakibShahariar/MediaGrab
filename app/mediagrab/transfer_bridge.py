@@ -14,7 +14,7 @@ from typing import Any
 from mediagrab.transfer_client import TransferClient
 
 
-Dispatch = Callable[[Callable[..., Any], Any], Any]
+Dispatch = Callable[..., Any]
 SnapshotCallback = Callable[[list[dict[str, Any]]], Any]
 ConnectionCallback = Callable[[bool, str | None], Any]
 
