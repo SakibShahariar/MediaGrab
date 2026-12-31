@@ -302,8 +302,17 @@ function isSafeProbeUrl(rawUrl) {
 
 async function probeResourceSize(rawUrl, referer = "") {
   let url;
-  try { url = new URL(rawUrl); } catch { return null; }
-  if (!isSafeProbeUrl(url.href)) return null;
+  try { url = new URL(rawUrl); } catch (error) {
+    console.info("[MediaGrab size-debug] probe skipped", {reason: "invalid-url"});
+    return null;
+  }
+  const host = url.hostname;
+  const log = (stage, details = {}) => console.info("[MediaGrab size-debug] probe", {host, stage, ...details});
+  if (!isSafeProbeUrl(url.href)) {
+    log("skipped-unsafe-host");
+    return null;
+  }
+  log("started", {protocol: url.protocol});
 
   let pageReferrer = "";
   try {
@@ -332,8 +341,14 @@ async function probeResourceSize(rawUrl, referer = "") {
     // Send the ordinary request first; use the browser's cookies only when the
     // server explicitly requires authentication.
     let response = await fetch(url.href, {...options, credentials: "omit"});
+    log("response", {method, credentials: "omit", status: response.status,
+      contentLengthVisible: Boolean(response.headers && response.headers.get("content-length")),
+      contentRangeVisible: Boolean(response.headers && response.headers.get("content-range"))});
     if (response.status === 401 || response.status === 403) {
       response = await fetch(url.href, {...options, credentials: "include"});
+      log("response", {method, credentials: "include", status: response.status,
+        contentLengthVisible: Boolean(response.headers && response.headers.get("content-length")),
+        contentRangeVisible: Boolean(response.headers && response.headers.get("content-range"))});
     }
     return response;
   };
@@ -349,9 +364,14 @@ async function probeResourceSize(rawUrl, referer = "") {
       const size = head.ok ? declaredLength(head) : null;
       const encoding = (head.headers && head.headers.get("content-encoding") || "").trim().toLowerCase();
       if (size !== null) {
+        log("success", {source: "head", bytes: size});
         return {bytes: size, estimated: Boolean(encoding && encoding !== "identity"), source: "head"};
       }
-    } catch { /* Fall back to a one-byte range request. */ }
+      log("head-no-size", {status: head.status, ok: head.ok,
+        contentLengthVisible: Boolean(head.headers && head.headers.get("content-length"))});
+    } catch (error) {
+      log("head-error", {name: error && error.name, message: String(error && error.message || error).slice(0, 180)});
+    }
 
     const response = await request("GET", true);
     try {
@@ -361,20 +381,28 @@ async function probeResourceSize(rawUrl, referer = "") {
         if (match) {
           const size = Number(match[1]);
           if (Number.isSafeInteger(size) && size > 0) {
+            log("success", {source: "content-range", bytes: size});
             return {bytes: size, estimated: false, source: "content-range"};
           }
         }
       } else if (response.status === 200) {
         const size = declaredLength(response);
-        if (size !== null) return {bytes: size, estimated: true, source: "range-ignored"};
+        if (size !== null) {
+          log("success", {source: "range-ignored", bytes: size});
+          return {bytes: size, estimated: true, source: "range-ignored"};
+        }
       }
+      log("no-size-header", {status: response.status,
+        contentLengthVisible: Boolean(response.headers && response.headers.get("content-length")),
+        contentRangeVisible: Boolean(response.headers && response.headers.get("content-range"))});
       return null;
     } finally {
       if (response.body && typeof response.body.cancel === "function") {
         try { await response.body.cancel(); } catch { /* The response may already be closed. */ }
       }
     }
-  } catch {
+  } catch (error) {
+    log("range-error", {name: error && error.name, message: String(error && error.message || error).slice(0, 180)});
     return null;
   }
 }
@@ -1791,11 +1819,24 @@ function addCandidate(url, item, tabId, pageUrl = "") {
   const durationLabel = formatDuration(item.duration || 0);
   display.textContent = [languageText, sizeLabel, durationLabel ? "Duration " + durationLabel : ""].filter(Boolean).join(" · ");
   const hasKnownSize = Number.isSafeInteger(item.size) && item.size >= 0;
-  if (!hasKnownSize && !item.estimatedSize && !isManifest && item.kind !== "Media segment" && (!item.mediaKind || item.mediaKind === "direct")) {
+  const shouldProbeSize = !hasKnownSize && !item.estimatedSize && !isManifest &&
+    item.kind !== "Media segment" && (!item.mediaKind || item.mediaKind === "direct");
+  console.info("[MediaGrab size-debug] candidate", {
+    kind: item.kind, mediaKind: item.mediaKind || null, knownSize: item.size ?? null,
+    estimatedSize: Boolean(item.estimatedSize), shouldProbeSize,
+    skipReason: shouldProbeSize ? null : (hasKnownSize ? "already-has-size" :
+      item.estimatedSize ? "already-estimated" : isManifest ? "manifest" :
+      item.kind === "Media segment" ? "media-segment" : "unsupported-media-kind")
+  });
+  if (shouldProbeSize) {
     // Keep the in-flight probe on the candidate. The user may click Download
     // before the network probe finishes; handoff must await this same promise.
     item.sizeProbePromise = probeResourceSize(url, pageUrl).then((result) => {
-      if (!result) return null;
+      if (!result) {
+        console.info("[MediaGrab size-debug] candidate probe finished without size", {kind: item.kind, mediaKind: item.mediaKind || null});
+        return null;
+      }
+      console.info("[MediaGrab size-debug] candidate size applied", {bytes: result.bytes, source: result.source});
       item.size = result.bytes;
       item.estimatedSize = result.estimated;
       item.sizeSource = result.source;
