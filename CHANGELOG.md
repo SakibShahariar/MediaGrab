@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.34
+
+- Make Pause and Cancel interrupt a blocked direct HTTP response read immediately instead of waiting for the socket timeout; preserve any bytes delivered with the interrupted read before saving the partial.
+
 ## 0.1.33
 
 - Quarantine malformed history files instead of treating them as empty and overwriting them on the next download; fsync history-file replacements for stronger crash durability.
