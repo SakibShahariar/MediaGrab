@@ -114,6 +114,8 @@ def test_popup_has_compact_layout_and_automatic_detection() -> None:
         assert "[MediaGrab size-debug] final candidates before render" in source
     assert "sizeProbePromise" not in source
     assert "Checking source" not in source
+    assert "function observedHlsPlaylistSize(playlist, observedCandidates)" in source
+    assert 'sizeSource = "observed-hls-segments"' in source
     assert "async function expandHlsVariantTree(" in source
     assert "state.remaining <= 0 || depth >= 4" in source
     assert "function markExpandedHlsVariantUrlsAsGrouped(variants, hiddenUrls)" in source
