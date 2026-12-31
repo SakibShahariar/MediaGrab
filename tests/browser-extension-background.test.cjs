@@ -270,6 +270,26 @@ for (const browserName of ["firefox", "chromium"]) {
     assert.equal(h.session[STORAGE_KEY].length, 0);
   });
 
+  test(browserName + ": retains opaque browser media responses as size-probeable video candidates", async () => {
+    const requests = [];
+    const h = loadBackground(browserName, async (url, options) => {
+      requests.push({url, options});
+      return {ok: true, status: 200, url,
+        headers: {get(name) { return name.toLowerCase() === "content-length" ? "7340032" : null; }},
+        body: {cancel() {}}};
+    });
+    h.webRequestRegistration.listener({
+      url: "https://mp4-cdn.example.test/opaque-stream?id=123",
+      tabId: 28, type: "media", statusCode: 200, responseHeaders: []
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const item = h.session[STORAGE_KEY].find((candidate) => candidate.tabId === 28);
+    assert.ok(item, "opaque media URL must not be discarded");
+    assert.equal(item.kind, "Video resource");
+    assert.equal(item.size, 7340032, "opaque media response must run the background size probe");
+    assert.equal(requests[0].options.method, "HEAD");
+  });
+
   test(browserName + ": labels preview resources separately from main video", async () => {
     const h = loadBackground(browserName);
     h.webRequestRegistration.listener({
