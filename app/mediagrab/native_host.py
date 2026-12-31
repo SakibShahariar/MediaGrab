@@ -29,12 +29,12 @@ class ProtocolError(ValueError):
     """Invalid or unsupported native-messaging input."""
 
 
-def _validated_expected_size(message: dict[str, object]) -> int | None:
-    value = message.get("expected_size")
+def _validated_size(message: dict[str, object], field: str) -> int | None:
+    value = message.get(field)
     if value is None:
         return None
-    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 2**53 - 1:
-        raise ProtocolError("expected_size must be a non-negative safe integer")
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 < value <= 2**53 - 1:
+        raise ProtocolError(f"{field} must be a positive safe integer")
     return value
 
 
@@ -237,7 +237,8 @@ def handle_message(message: object, *, executable: str = "mediagrab") -> dict[st
         argument = ("--review-url-" if message_type == "review-url" else "--add-candidate-") + media_kind
     title = message.get("title") if isinstance(message, dict) else None
     output_format = message.get("format")
-    expected_size = _validated_expected_size(message) if isinstance(message, dict) else None
+    expected_size = _validated_size(message, "expected_size") if isinstance(message, dict) else None
+    estimated_size = _validated_size(message, "estimated_size") if isinstance(message, dict) else None
     if output_format is not None and output_format not in {"mkv", "mp4", "m4a", "vtt"}:
         raise ProtocolError("format must be mkv, mp4, m4a or vtt")
     audio_url = message.get("audio_url") if isinstance(message, dict) else None
@@ -258,6 +259,9 @@ def handle_message(message: object, *, executable: str = "mediagrab") -> dict[st
             payload["format"] = output_format
         if expected_size is not None:
             payload["expected_size"] = expected_size
+        # Estimated sizes are not accepted for muxed streams: their video and
+        # audio components may have separate lengths and must not be summed
+        # or mistaken for the final output size.
         command = [executable, "--review-stream" if message_type == "review-url" else "--add-stream", json.dumps(payload, separators=(",", ":"), ensure_ascii=False)]
     else:
         payload: dict[str, object] = {"url": url}
@@ -274,6 +278,8 @@ def handle_message(message: object, *, executable: str = "mediagrab") -> dict[st
             payload["format"] = output_format
         if expected_size is not None:
             payload["expected_size"] = expected_size
+        if estimated_size is not None:
+            payload["estimated_size"] = estimated_size
         if media_kind is not None:
             payload["media_kind"] = media_kind
         metadata_action = (
