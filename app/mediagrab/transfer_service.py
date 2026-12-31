@@ -130,7 +130,7 @@ class TransferService:
             old_pid = stale.get("process_pid")
             old_identity = stale.get("process_started")
             if (
-                isinstance(old_pid, int) and old_pid != os.getpid()
+                isinstance(old_pid, int)
                 and isinstance(old_identity, str) and old_identity
                 and _process_start_identity(old_pid) == old_identity
             ):
