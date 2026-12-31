@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.38
+
+- Checkpoint active transfer progress to the durable task ledger every five seconds, keeping restart metadata current without writing on every network chunk.
+- Retain completed tasks in SQLite after they leave the active queue.
+- Keep progress-only checkpoints out of the lifecycle event log while preserving state-transition events.
+
 ## 0.1.37
 
 - Mirror live queue states, byte checkpoints, resolved output paths, and terminal completion into the SQLite task ledger.
