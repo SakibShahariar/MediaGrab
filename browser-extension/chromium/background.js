@@ -149,7 +149,7 @@ function rememberCandidate(details) {
   const kind = classifyResponse(details);
   const metadata = responseMetadata(details);
   if (details.type === "media" || (metadata.mimeType && /^(video|audio)\//.test(metadata.mimeType))) {
-    console.info("[MediaGrab size-debug] background response", {
+    if (typeof console.info === "function") console.info("[MediaGrab size-debug] background response", {
       ...sizeDebugUrl(details.url), tabId: details.tabId, requestType: details.type,
       status: details.statusCode, mimeType: metadata.mimeType,
       contentLength: (details.responseHeaders || []).find(h => h && h.name && h.name.toLowerCase() === "content-length")?.value || null,
