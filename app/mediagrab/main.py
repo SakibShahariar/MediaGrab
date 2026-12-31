@@ -4470,6 +4470,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 self.pause_download(row)
 
     def _on_service_connection(self, connected: bool, error: str | None = None) -> None:
+        if self._shutdown_requested:
+            return
         self._service_connected = connected
         log_event(
             _LOG, "transfer_service_connection",
@@ -4483,6 +4485,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
     def _service_control_finished(
         self, row: DownloadRow, action: str, response: dict[str, object]
     ) -> bool:
+        if self._shutdown_requested:
+            return GLib.SOURCE_REMOVE
         if response.get("ok") is not True and row in self._active_downloads:
             row.status_label.set_text("Running")
             row.pause_button.set_sensitive(True)
@@ -4495,6 +4499,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
     def _service_submit_finished(
         self, row: DownloadRow, response: dict[str, object]
     ) -> bool:
+        if self._shutdown_requested:
+            return GLib.SOURCE_REMOVE
         self._service_submitting.discard(row.task_id)
         if response.get("ok") is True:
             self._service_rows.add(row.task_id)
@@ -4516,6 +4522,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         return GLib.SOURCE_REMOVE
 
     def _on_service_snapshot(self, records: list[dict[str, object]]) -> bool:
+        if self._shutdown_requested:
+            return GLib.SOURCE_REMOVE
         by_id = {
             str(record.get("task_id")): record
             for record in records
@@ -4528,6 +4536,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             state = str(record.get("state", ""))
             progress = record.get("progress")
             progress = progress if isinstance(progress, dict) else {}
+            temporary_path = record.get("temporary_path")
+            if isinstance(row.task, DownloadTask) and isinstance(temporary_path, str):
+                row.task.partial_path = Path(temporary_path)
             if state == "Running":
                 self._service_submitting.discard(row.task_id)
                 self._service_rows.add(row.task_id)
