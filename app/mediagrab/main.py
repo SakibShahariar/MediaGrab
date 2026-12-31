@@ -585,7 +585,11 @@ class DownloadRow(Adw.ActionRow):
         self.candidate_action_button.set_visible(False)
         self.dismiss_candidate_button.set_visible(False)
         self.progress.set_visible(True)
-        self.set_subtitle("Size unknown")
+        self._progress_text = (
+            "~" + format_size(self.estimated_size)
+            if self.estimated_size is not None else "Size unknown"
+        )
+        self.set_subtitle(self._progress_text)
 
     def _on_cancel(self, _button: Gtk.Button) -> None:
         self.window.cancel_download(self)
