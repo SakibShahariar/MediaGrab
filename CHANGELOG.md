@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## v0.1.7 — 2026-12-31
+
+- Add privacy-safe size-handoff diagnostics at the extension click/send boundary, native-host receive/forward boundary, and desktop receive boundary. Diagnostics record only size values, flags, and action names—never media URLs or filenames.
+- Align the desktop app, Firefox extension, Chromium extension, and RPM package at version 0.1.7.
+
 ## v0.1.6 — 2026-12-31
 
 - Remove the misleading “Checking source…” state from download review. If the browser supplies no usable size, show “Size unavailable” immediately; retain exact and approximate sizes when supplied.
