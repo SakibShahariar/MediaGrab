@@ -246,3 +246,13 @@ def test_desktop_application_displays_its_build_version() -> None:
     assert 'self.set_title(f"MediaGrab v{__version__}")' in source
     assert 'subtitle=f"MediaGrab v{__version__}"' in source
     assert 'subtitle=f"v{__version__}"' in source
+
+
+def test_direct_browser_review_probes_size_without_a_detected_candidate_row() -> None:
+    source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    review = source.split("def _show_download_review(", 1)[1].split("def inspect_media_url(", 1)[0]
+    assert "if expected_size is None and resolved_estimate is None:" in review
+    assert "review_probe_task = create_download_task(" in review
+    assert "size = review_probe_task.probe_size()" in review
+    assert 'name="mediagrab-review-size-probe"' in review
+    assert "file_size_row.set_subtitle(format_size(size))" in review
