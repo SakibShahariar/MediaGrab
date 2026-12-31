@@ -140,6 +140,57 @@ class TaskStore:
             )
         return identifier
 
+    def import_legacy_queue(self, entries: list[dict[str, Any]]) -> list[str]:
+        """Idempotently import queue.json records without deleting the source file.
+
+        Stable IDs make retries safe. The legacy JSON remains untouched until a
+        later release can verify migration and service recovery end-to-end.
+        """
+        import hashlib
+        from urllib.parse import urlparse
+
+        imported: list[str] = []
+        with self._connection() as db:
+            for index, entry in enumerate(entries):
+                if not isinstance(entry, dict):
+                    continue
+                source_url = entry.get("url")
+                try:
+                    parsed = urlparse(source_url) if isinstance(source_url, str) else None
+                    valid = (
+                        parsed is not None
+                        and parsed.scheme in {"http", "https"}
+                        and bool(parsed.hostname)
+                        and parsed.username is None
+                        and parsed.password is None
+                    )
+                except ValueError:
+                    valid = False
+                if not valid:
+                    continue
+                seed = f"{index}\\0{source_url}".encode("utf-8")
+                task_id = "legacy-" + hashlib.sha256(seed).hexdigest()[:32]
+                state = entry.get("state")
+                if state not in TASK_STATES:
+                    state = "Interrupted"
+                payload = json.dumps(entry, ensure_ascii=False, separators=(",", ":"))
+                cursor = db.execute("""
+                    INSERT OR IGNORE INTO tasks(
+                        task_id, source_url, source_fingerprint, state, payload_json,
+                        output_path
+                    ) VALUES (?, ?, ?, ?, ?, ?)
+                """, (
+                    task_id, source_url, self._fingerprint(source_url), state,
+                    payload, entry.get("destination"),
+                ))
+                if cursor.rowcount:
+                    db.execute(
+                        "INSERT INTO task_events(task_id, event, details_json) VALUES (?, 'legacy_imported', ?)",
+                        (task_id, json.dumps({"queue_index": index})),
+                    )
+                imported.append(task_id)
+        return imported
+
     def update_task(self, task_id: str, **changes: Any) -> None:
         unknown = set(changes) - _MUTABLE_FIELDS
         if unknown:
