@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## v0.1.5 — 2026-12-31
+
+- Preserve a video-stream size as an estimate when the selected download also includes a separate audio track; keep exact-size semantics for direct files.
+- Align the desktop app, Firefox extension, Chromium extension, and RPM package at version 0.1.5.
+
+
 ## v0.1.4 — 2026-12-31
 
 - Harden browser-to-desktop review metadata validation and add regression coverage for estimated file-size handoff.
