@@ -341,3 +341,172 @@ Phase 0 is complete only after at least one controlled reproduction records:
 7. what the reopened window displays for that same task.
 
 Do not begin process adoption, orphan termination, or automatic retry until this evidence exists.
+
+
+## 10. Download lifecycle and task-management behaviour (2026-12-31)
+
+This section studies the user-visible lifecycle and the underlying state transitions: pause/resume, application exit/restart, completion, history, duplicate handling, and removal/deletion. The projects do not expose the same depth of current source code, so confidence is called out rather than treating all observations as equally verified.
+
+### 10.1 Motrix (current v2 architecture)
+
+Motrix is the strongest reference for a durable task manager. The current v2 design has a separate application core and aria2 engine, SQLite-backed sessions, explicit recovery/finalization services, and a detailed task-management manual.
+
+#### Pause and resume
+
+- Pause/resume is an engine operation, not merely a UI status change. The task remains a durable record and can be resumed when the server/source supports it.
+- Batch pause/resume applies only to tasks in compatible states; Motrix reports partial success instead of silently treating every selected task as changed.
+- Retry is distinct from resume. Retry can reuse an engine checkpoint if one is still valid; it is not a promise that every interrupted source can continue.
+- Media/stream tasks may have different recovery limitations from ordinary HTTP/FTP tasks.
+
+#### Application shutdown and restart
+
+- The desktop UI is not the transfer engine. Closing/recreating a renderer does not inherently stop aria2.
+- Task state is persisted in SQLite. The current release notes state that progress is saved every 10 seconds, including when SQLite persistence is enabled; Windows additionally asks the engine to save its session before quitting.
+- On startup, Motrix reconciles saved task records with engine state and filesystem state. Interrupted/recoverable work is restored for review rather than blindly treating the previous in-memory status as truth.
+- Engine ownership is checked using a persisted ownership record plus process/executable/launch-argument identity. An unrelated aria2 process is not automatically treated as Motrix-owned.
+- The v2 database is schema-versioned and upgrade-sensitive. Motrix keeps pre-upgrade backups; older engines cannot open the newer schema. This is an important operational cost of a durable embedded engine database.
+
+#### Completion and finalization
+
+- Completion is more than receiving 100% progress. The final output must be published at its destination and the task's terminal state must be committed durably.
+- Motrix has a durable finalization journal and an explicit filesystem-to-SQLite commit boundary. This is designed to recover if the application stops between moving/publishing the output and committing the completed task record.
+- The completed record is retained even if the output file later disappears. Current release notes describe a missing-output state that can return to completed if the original path is restored; permission errors are not misclassified as missing files.
+- Media downloads expose a processing/merging state instead of pretending the task is complete as soon as the component streams finish.
+
+#### History and duplicate handling
+
+- SQLite retains active, queued, completed, failed, and stopped task/session history. The UI filters All, Active, Completed, and Error and provides search/type filters.
+- Task identity is not based only on a filename. Engine GIDs are reconciled across task/session records; duplicate GID rows are arbitrated so stale history does not overwrite the authoritative paused/active record.
+- Browser handoffs use idempotency keys to avoid duplicate task creation when the bridge retries a submission.
+- Recent releases also fixed duplicate stopped-history rows after restart: one visible stopped record per GID is presented without deleting the underlying SQLite history records.
+- These are distinct protections: idempotency keys protect repeated submissions; GID reconciliation protects engine/session restoration; neither means that two intentionally separate downloads of the same URL are always forbidden.
+
+#### Remove versus delete
+
+- Removing a task defaults to removing it from the task list while keeping the downloaded file.
+- Deleting the output is an explicit opt-in. Desktop can move selected files to the system Trash by default; the setting can choose another deletion policy. Server/Web deletion is permanent.
+- Failed cleanup keeps the task and torrent metadata so the user can retry cleanup. The engine transfer is checked against the task before removal, preventing an unrelated transfer from being stopped.
+- Clearing stopped task records is separate from deleting files: it clears completed/error/removed records and keeps downloaded files.
+- This separation is a particularly good UX and data-safety pattern: task-history cleanup and filesystem deletion are different operations.
+
+#### Key source references
+
+- [Managing tasks manual](https://motrix.app/manual/managing-tasks/)
+- [Motrix 2.7.3 release notes: 10-second progress persistence](https://github.com/agalwood/Motrix/releases)
+- [Motrix 2.7.2 release notes: stopped-history deduplication and safe removal](https://github.com/agalwood/Motrix/releases)
+- [Session manager](https://github.com/agalwood/Motrix/blob/main/src/core/session/session-manager.ts)
+- [SQLite database](https://github.com/agalwood/Motrix/blob/main/src/core/session/motrix-database.ts)
+- [Durable finalization runtime](https://github.com/agalwood/Motrix/blob/main/src/core/session/durable-finalize-runtime.ts)
+- [Task recovery decision service](https://github.com/agalwood/Motrix/blob/main/src/core/task/task-recovery-service.ts)
+- [aria2 process manager](https://github.com/agalwood/Motrix/blob/main/src/core/engine/aria2/aria2-process-manager.ts)
+
+### 10.2 Persepolis (current Python downloader)
+
+Persepolis is useful because its task database and downloader are Python-native, but its GUI, scheduler, and download workers still share the application process. Its current 5.x release removed aria2 and uses the separate `persepolis_lib` downloader.
+
+#### Pause and resume
+
+- Each task has a GID and a status stored in the persistent SQLite download table.
+- The downloader's `.persepolis` sidecar stores ETag, file size, number of parts, and per-part progress. A background thread rewrites this JSON checkpoint approximately once per second while the transfer is downloading or paused.
+- Pause changes the downloader status to `paused`; the segment workers observe that state. Resume of a paused in-memory task calls the downloader's unpause method. A stopped/error task is restarted by creating a new worker.
+- Resume is conditional: if the server supports resuming, the sidecar ETag is compared with the current ETag; when ETag is unavailable, file size is compared. A mismatch causes the existing partial output to be renamed rather than appended to as though it were the same remote object.
+- The 5.0.1 release specifically fixed a bug where user-paused downloads could become corrupted.
+
+#### Application shutdown and restart
+
+- If configured to hide on close, the window is hidden to the tray.
+- A real application close is refused while active downloads exist: the user is told to stop downloads first. The close path waits for download sessions to finish before exiting.
+- Therefore, Persepolis is not a separate always-running service in the same sense as Motrix. The normal shutdown policy is to prevent the app process from exiting with active work, not to detach the workers and reattach later.
+- The durable SQLite task record plus per-download sidecar support resuming after a later restart, but this should not be confused with live transfer continuation after the process exits.
+
+#### Completion
+
+- Once a task reaches `complete`, the downloader removes its `.persepolis` control sidecar.
+- It then applies the configured completion/download-category action, updates the saved destination in the database, closes the HTTP session, and joins its worker threads.
+- The queue scheduler skips tasks already marked complete and moves to the next eligible task. Queue execution is category-aware; active queues constrain removal operations.
+
+#### History and duplicate handling
+
+- `persepolis.db` stores download rows keyed by GID, including filename, status, size, downloaded bytes, percentage, link, first/last attempt dates, and category. Category deletion cascades to associated downloads through the foreign-key relationship.
+- The task list is rebuilt from this persistent database, so completed/error/stopped records can remain visible after restart.
+- Duplicate handling is primarily output/checkpoint collision handling, not a general semantic URL de-duplication system. If a matching output filename already has a .persepolis control file, the downloader compares ETag (or file size when ETag is unavailable) and resumes only when the identity check matches. If it does not match, it chooses a new filename rather than overwriting the existing partial file.
+- The UI also removes duplicate GIDs from a selected batch before applying removal/deletion, so the same task is not processed twice.
+
+#### Remove versus delete
+
+- Persepolis has separate **Remove selected** and **Delete selected** operations.
+- Both reject active tasks and require a running queue to be stopped first. Remove is restricted to complete/error/stopped records; it removes the row/task metadata but passes `delete_download_file=False` to cleanup, preserving the downloaded file.
+- Delete performs the same task-state checks but passes `delete_download_file=True`, and the UI explicitly warns that files will be permanently deleted.
+- Video-finder tasks are treated as linked video/audio pairs. Removing/deleting one side resolves and processes both GIDs; active video-finder work is protected from removal.
+- This is a good example of explicit, separate semantics for removing history and deleting payload data, though the UI's permanent-delete action is less forgiving than Motrix's desktop Trash default.
+
+#### Key source references
+
+- [Persepolis database implementation](https://github.com/persepolisdm/persepolis/blob/master/persepolis/scripts/data_base.py)
+- [Persepolis downloader and sidecar checkpoint](https://github.com/persepolisdm/persepolis/blob/master/persepolis/scripts/persepolis_lib_prime.py)
+- [Persepolis main-window pause/resume/close/remove/delete actions](https://github.com/persepolisdm/persepolis/blob/master/persepolis/scripts/mainwindow.py)
+- [Persepolis queue scheduler](https://github.com/persepolisdm/persepolis/blob/master/persepolis/scripts/queue.py)
+- [Persepolis 5.0.1 release notes: paused-file integrity fix](https://github.com/persepolisdm/persepolis/releases)
+- [Persepolis 5.0.0 release notes: replacement of aria2 with persepolis_lib](https://github.com/persepolisdm/persepolis/releases)
+- [persepolis_lib control-file/resume description](https://github.com/persepolisdm/persepolis_lib)
+
+### 10.3 uGet (legacy GTK reference; source availability limitation)
+
+uGet remains useful as a GTK interaction reference, but it is not a suitable source of current architectural guarantees. The official `ugetdm/uget` GitHub repository currently contains only a short README and does not publish the C implementation there. The project is marked as no longer under active development. Its historic source is distributed through the SourceForge `urlget/uget2` project, so the details below are based on official feature documentation, changelog entries, and package/source metadata—not a fresh line-by-line audit of the C implementation.
+
+#### Pause/resume and shutdown
+
+- Official feature documentation lists pause/resume, queues, categories, scheduling, after-completion actions, and download history.
+- Historical changelog entries document fixes for downloads that could not be paused, the ability to force-shutdown aria2 on exit, and a rule not to run after-completion actions when a user manually stops a download.
+- This suggests the app explicitly distinguished manual stop from successful completion and had multiple backend paths (curl and aria2 plugins). The exact current shutdown/restart state machine cannot be verified from the GitHub mirror.
+
+#### Completion and history
+
+- uGet advertises download history as a feature and has category/queue organization.
+- The changelog shows that its curl plugin handled segmented downloads and had fixes for incomplete output and completion-status errors. It also documents a completion action being skipped for manually stopped tasks.
+- Exact persistence format, retention policy, and restart reconciliation behavior should not be assumed from the feature list alone.
+
+#### Duplicate handling and deletion
+
+- Historical changelog entries document automatic filename-renaming limits and file/data deletion shortcuts. In particular, the old keyboard mapping distinguishes deleting a task record from deleting the file and task data.
+- The documented shortcuts are historical UI evidence, not proof of the precise behavior in every backend or current build.
+- No reliable current source evidence was found for URL-level duplicate suppression. Treat same-URL handling and output collision policy as backend-dependent until the original C source revision is inspected.
+
+#### Key references and limitation
+
+- [Official uGet GitHub repository (README only)](https://github.com/ugetdm/uget)
+- [Official uGet feature list](https://ugetdm.com/features)
+- [Official documentation changelog](https://github.com/ugetdm/documentation/blob/master/pages/Changelog.md)
+- [SourceForge uGet 2.2.3 source package listing](https://packages.debian.org/source/sid/uget)
+- [Project status discussion confirming the GitHub mirror lacks the C source and development is inactive](https://github.com/ugetdm/uget/issues/69)
+
+### 10.4 Lifecycle comparison matrix
+
+| Behaviour | Motrix | Persepolis | uGet |
+|---|---|---|---|
+| Pause/resume | Engine command; resumes when source/checkpoint permits | Status-driven Python workers; sidecar checkpoint | Supported; backend-specific details not re-audited |
+| Close with active downloads | UI/core and engine are separate; graceful engine shutdown + persisted state | Normal close is blocked until active sessions end; tray hide optional | Historical behavior varies by backend; exact current policy unverified |
+| Restart recovery | SQLite + engine reconciliation; recoverable tasks restored for review | SQLite task row + per-download JSON sidecar; restart/resume supported | History/resume advertised; exact reconciliation unverified |
+| Completion | Durable filesystem publication + DB commit journal | Mark complete, delete sidecar, apply destination/category action | Completion actions; manual stop explicitly excluded |
+| History | SQLite lifecycle/session history; completed records persist | SQLite download table keyed by GID | Download history advertised |
+| Duplicate task protection | Idempotency key, GID arbitration, stopped-history dedupe | GID uniqueness and batch dedupe; output/sidecar identity check | No verified URL-level dedupe |
+| Filename collision | Engine/output policy plus durable finalization checks | Resume only if ETag/size matches; otherwise rename | Historical auto-rename behavior |
+| Remove task | Remove record; keep file by default | Remove metadata/task; keep file | Historical separate file/data delete shortcuts |
+| Delete file | Explicit opt-in; desktop Trash default | Separate permanent-delete operation | Historical file + data delete shortcut |
+| Recovery metadata | SQLite + engine persistence/checkpoints + journals | SQLite + .persepolis sidecar | Backend-dependent |
+
+### 10.5 What this means for MediaGrab
+
+The useful patterns are not simply "add a pause button" or "store more queue fields." They are lifecycle contracts:
+
+1. **One task identity across its entire lifetime.** Keep a stable UUID separate from URL, filename, and transfer-engine GID. A URL may be submitted twice intentionally; a retry of the same submission must not create a second task.
+2. **Explicit pause, stop, remove, and delete semantics.** Pause preserves resumable state; stop terminates the current attempt but retains a retryable record; remove clears the task record but preserves output by default; delete is a separately confirmed filesystem action.
+3. **Completion is a transaction across transfer, filesystem, and history.** Verify bytes/segments, close and flush writers, publish the final path atomically where possible, then persist Completed. If a crash occurs between those steps, a journal/reconciliation step must decide whether to finish publication or preserve the partial.
+4. **History must not depend on the file still existing.** Keep the completed task record and show a missing-file state if its output is removed externally. Never silently erase task history because a path is gone.
+5. **Duplicate detection must be layered.** Use an idempotency token for repeated browser handoffs; stable task IDs/GIDs for engine reconciliation; destination collision checks before writing; and remote validators for deciding whether a partial can be resumed. Do not globally block same URLs.
+6. **Never delete a file still owned by a live transfer.** Before retry, remove, delete, or overwrite, prove the task's worker/child has stopped or is the exact process being controlled.
+7. **Make queue scheduling operate on task states, not widget rows.** Completed tasks should be skipped; paused/stopped/error tasks should have explicit eligibility rules; removing a queued task should not leave stale scheduler references.
+8. **Keep history cleanup separate from payload deletion.** The default remove action should be reversible with respect to the user's downloaded file. File deletion should be opt-in and report whether it went to Trash or was permanently removed.
+9. **Test the transitions, not just helper methods.** Cover pause while writing, resume with changed ETag/Last-Modified, close with active tasks, force kill, restart, completion interrupted before rename/DB commit, externally deleted completed file, duplicate browser handoff, filename collision, and remove/delete during a race with an active worker.
+
+**Priority recommendation:** borrow Motrix's ownership/reconciliation/finalization model, Persepolis's per-transfer checkpoint discipline and explicit remove-vs-delete distinction, and uGet's compact GTK queue/category interaction patterns. Do not copy Persepolis's "block app close while active" policy into MediaGrab: the more robust long-term target is for downloads to remain owned by a persistent core/service while the GTK window can close and reopen independently.
