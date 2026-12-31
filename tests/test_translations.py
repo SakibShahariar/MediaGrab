@@ -41,7 +41,7 @@ def test_main_window_uses_runtime_translations() -> None:
     source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
     assert "from mediagrab.i18n import _, setup_translations" in source
     assert "setup_translations()" in source
-    assert 'header.set_title_widget(Adw.WindowTitle(title=_("Downloads")))' in source
+    assert 'header.set_title_widget(Adw.WindowTitle(title=_("Downloads"), subtitle=f"MediaGrab v{__version__}"))' in source
     assert 'sidebar_page = Adw.NavigationPage(title="MediaGrab")' in source
     assert 'subtitle=_("Downloads")' not in source
     assert 'Gtk.Button(label=_("Add URL"))' in source
