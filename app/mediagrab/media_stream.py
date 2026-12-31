@@ -12,6 +12,9 @@ from urllib.parse import urlparse
 
 from mediagrab.checksum import ChecksumMismatchError, parse_expected_checksum, verify_file
 from mediagrab.downloader import DownloadError, DownloadProgress, filename_from_url, output_path_reservation, safe_output_filename
+from mediagrab.diagnostics import get_logger, log_event
+
+_LOG = get_logger("media_stream")
 
 ProgressCallback = Callable[[DownloadProgress], None]
 _OUTPUT_FORMATS = {"mkv": "matroska", "mp4": "mp4", "m4a": "mp4", "vtt": "webvtt"}
@@ -261,6 +264,7 @@ class MediaStreamTask:
             )
             with self._process_lock:
                 self._process = process
+            log_event(_LOG, "ffmpeg_process_started", pid=os.getpid(), ppid=os.getppid(), ffmpeg_pid=process.pid, output_name=target.name, url=self.url)
             if self._cancel.is_set():
                 self._terminate_process(process)
             assert process.stdout is not None
@@ -282,6 +286,7 @@ class MediaStreamTask:
                     on_progress(DownloadProgress(current, None, speed, "downloading"))
                     last_bytes, last_time = current, now
             return_code = process.wait()
+            log_event(_LOG, "ffmpeg_process_exited", pid=os.getpid(), ffmpeg_pid=process.pid, return_code=return_code, output_name=target.name, url=self.url)
             if self._cancel.is_set():
                 self._set_state("cancelled")
                 raise DownloadError("Stream download cancelled")
@@ -323,6 +328,7 @@ class MediaStreamTask:
             raise DownloadError(f"Could not run FFmpeg: {exc}") from exc
         finally:
             if process is not None and process.poll() is None:
+                log_event(_LOG, "ffmpeg_process_forced_cleanup", pid=os.getpid(), ffmpeg_pid=process.pid, output_name=target.name, url=self.url)
                 process.kill()
                 process.wait()
             if self.state != "completed":
