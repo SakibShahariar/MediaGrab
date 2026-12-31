@@ -244,7 +244,7 @@ def format_size(value: int) -> str:
 class DownloadRow(Adw.ActionRow):
     """One queue item, including progress, cancellation, and retry controls."""
 
-    def __init__(self, window: "MediaGrabWindow", url: str, task: DownloadTask, *, audio_url: str | None = None, subtitle_url: str | None = None, expected_checksum: str | None = None, replacement_target: str | None = None, replacement_signature: dict[str, int] | None = None, filename: str | None = None, expected_size: int | None = None, category: str | None = None, start_at: str | None = None, mirrors: list[str] | None = None, destination: str | None = None, speed_limit_kbps: int | None = None) -> None:
+    def __init__(self, window: "MediaGrabWindow", url: str, task: DownloadTask, *, audio_url: str | None = None, subtitle_url: str | None = None, expected_checksum: str | None = None, replacement_target: str | None = None, replacement_signature: dict[str, int] | None = None, filename: str | None = None, expected_size: int | None = None, estimated_size: int | None = None, category: str | None = None, start_at: str | None = None, mirrors: list[str] | None = None, destination: str | None = None, speed_limit_kbps: int | None = None) -> None:
         parsed = urlparse(url)
         self.filename = safe_output_filename(filename or media_title_from_url(url))
         title = self.filename
@@ -264,7 +264,7 @@ class DownloadRow(Adw.ActionRow):
         self.elapsed_seconds = 0.0
         self.transferred_bytes = 0
         self.expected_size: int | None = expected_size
-        self.estimated_size: int | None = None
+        self.estimated_size: int | None = estimated_size
         self.category = category or categorize_url(url, is_stream_task=not isinstance(task, DownloadTask))
         self.file_type = file_type_label(url)
         self.is_stream_task = isinstance(task, MediaStreamTask)
@@ -273,8 +273,12 @@ class DownloadRow(Adw.ActionRow):
         self.set_subtitle_lines(2)
         self.set_hexpand(True)
         self.set_halign(Gtk.Align.FILL)
-        self._progress_text = format_size(expected_size) if expected_size is not None else "Size unknown"
-        if expected_size is not None:
+        self._progress_text = (
+            format_size(expected_size) if expected_size is not None
+            else "~" + format_size(estimated_size) if estimated_size is not None
+            else "Size unknown"
+        )
+        if expected_size is not None or estimated_size is not None:
             self.set_subtitle(self._progress_text)
         self.window = window
         self.url = url
@@ -3207,6 +3211,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         audio_url: str | None = None,
         output_format: str | None = None,
         expected_size: int | None = None,
+        estimated_size: int | None = None,
         candidate_row: DownloadRow | None = None,
     ) -> bool:
         """Show a polished review before a direct or detected media download enters the queue."""
@@ -3263,9 +3268,17 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             ("Available disk space", available_text),
         ):
             group.add(Adw.ActionRow(title=label, subtitle=value))
+        resolved_estimate = (
+            estimated_size if estimated_size is not None
+            else candidate_row.estimated_size if candidate_row is not None else None
+        )
         file_size_row = Adw.ActionRow(
             title="File size",
-            subtitle=format_size(expected_size) if expected_size is not None else "Checking source…",
+            subtitle=(
+                format_size(expected_size) if expected_size is not None
+                else "~" + format_size(resolved_estimate) if resolved_estimate is not None
+                else "Checking source…"
+            ),
         )
         group.add(file_size_row)
 
@@ -3409,6 +3422,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 if expected_size is not None
                 else candidate_row.expected_size if candidate_row is not None else None
             )
+            resolved_estimated_size = (
+                resolved_estimate if resolved_expected_size is None else None
+            )
             if resolved_expected_size is not None:
                 try:
                     free_bytes = shutil.disk_usage(selected_folder).free
@@ -3472,10 +3488,11 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 repeat=selected_repeat,
                 speed_limit_kbps=selected_speed_limit,
                 expected_size=resolved_expected_size,
+                estimated_size=resolved_estimated_size,
                 candidate_row=candidate_row,
             )
 
-        if expected_size is None and candidate_row is not None:
+        if expected_size is None and resolved_estimate is None and candidate_row is not None:
             self._start_candidate_size_probe(
                 candidate_row,
                 on_size=lambda size: file_size_row.set_subtitle(format_size(size)),
@@ -3759,7 +3776,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             name="mediagrab-candidate-size-probe",
         ).start()
 
-    def add_candidate_url(self, url: str, *, filename: str | None = None, media_kind: MediaKind | None = None, expected_size: int | None = None) -> bool:
+    def add_candidate_url(self, url: str, *, filename: str | None = None, media_kind: MediaKind | None = None, expected_size: int | None = None, estimated_size: int | None = None) -> bool:
         """Route browser-detected streams to quality selection and files to the queue."""
         if not is_valid_http_url(url):
             self.toast_overlay.add_toast(Adw.Toast.new("Enter a valid credential-free HTTP(S) URL."))
@@ -3776,7 +3793,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         except ValueError as exc:
             self.toast_overlay.add_toast(Adw.Toast.new(str(exc)))
             return False
-        row = DetectedMediaRow(self, url, task, filename=filename, expected_size=expected_size)
+        row = DetectedMediaRow(self, url, task, filename=filename, expected_size=expected_size, estimated_size=estimated_size)
         row.metadata.update(_browser_candidate_metadata(url))
         row.finish("Detected")
         row.set_detected_presentation("video" if row.metadata.get("thumbnail_path") else "file")
@@ -3873,6 +3890,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         repeat: str | None = None,
         speed_limit_kbps: int | None = None,
         expected_size: int | None = None,
+        estimated_size: int | None = None,
         candidate_row: DownloadRow | None = None,
     ) -> bool:
         """Validate and enqueue a URL from either the UI or browser bridge."""
@@ -3961,6 +3979,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     audio_only=audio_only,
                     speed_limit_kbps=speed_limit_kbps,
                     expected_size=expected_size,
+                    estimated_size=estimated_size,
                 )
                 if candidate_row is not None:
                     self.dismiss_candidate(candidate_row, notify=False)
@@ -3978,6 +3997,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 audio_only=audio_only,
                 speed_limit_kbps=speed_limit_kbps,
                 expected_size=expected_size,
+                estimated_size=estimated_size,
                 candidate_row=candidate_row,
             )
             return True
@@ -3994,6 +4014,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             audio_only=audio_only,
             speed_limit_kbps=speed_limit_kbps,
             expected_size=expected_size,
+            estimated_size=estimated_size,
         )
         if candidate_row is not None:
             self.dismiss_candidate(candidate_row, notify=False)
@@ -4017,6 +4038,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         audio_only: bool = False,
         speed_limit_kbps: int | None = None,
         expected_size: int | None = None,
+        estimated_size: int | None = None,
         candidate_row: DownloadRow | None = None,
     ) -> None:
         """Ask before downloading when history or the destination shows a duplicate."""
@@ -4140,6 +4162,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         audio_only: bool = False,
         speed_limit_kbps: int | None = None,
         expected_size: int | None = None,
+        estimated_size: int | None = None,
     ) -> None:
         row = DownloadRow(
             self, url, task,
@@ -4150,6 +4173,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             replacement_signature=replacement_signature,
             filename=filename,
             expected_size=expected_size,
+            estimated_size=estimated_size,
             category=category,
             start_at=start_at,
             mirrors=mirrors,
@@ -4703,21 +4727,25 @@ class MediaGrabApplication(Adw.Application):
                 raise ValueError("A metadata handoff payload is required.")
             payload = json.loads(argument)
             expected_size = payload.get("expected_size")
+            estimated_size = payload.get("estimated_size")
             if action == "review-url-metadata":
                 accepted = window._show_download_review(
                     payload["url"], filename=payload.get("title"),
                     output_format=payload.get("format"), expected_size=expected_size,
+                    estimated_size=estimated_size,
                 )
             elif action == "add-candidate-metadata":
                 accepted = window.add_candidate_url(
                     payload["url"], filename=payload.get("title"),
                     media_kind={"hls": MediaKind.HLS, "dash": MediaKind.DASH}.get(payload.get("media_kind")),
                     expected_size=expected_size,
+                    estimated_size=estimated_size,
                 )
             else:
                 accepted = window.add_download_url(
                     payload["url"], filename=payload.get("title"),
                     output_format=payload.get("format") or "mp4", expected_size=expected_size,
+                    estimated_size=estimated_size,
                 )
             if not accepted:
                 raise ValueError("The browser download handoff was rejected.")
