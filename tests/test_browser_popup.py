@@ -109,9 +109,9 @@ def test_popup_has_compact_layout_and_automatic_detection() -> None:
     assert "await expandHlsManifest(item.url, item, result)" in source
     assert 'credentials: "omit"' in source
     assert "function isSafeProbeUrl(rawUrl)" in source
-        assert "async function probeResourceSize(" not in source
-        assert "sizeProbePromise" not in source
-        assert "Checking source" not in source
+    assert "async function probeResourceSize(" not in source
+    assert "sizeProbePromise" not in source
+    assert "Checking source" not in source
     assert "async function expandHlsVariantTree(" in source
     assert "state.remaining <= 0 || depth >= 4" in source
     assert "function markExpandedHlsVariantUrlsAsGrouped(variants, hiddenUrls)" in source
@@ -597,7 +597,7 @@ def test_both_browser_popups_forward_only_exact_direct_file_sizes() -> None:
         assert 'extra.kind !== "DASH manifest"' in handoff
         assert "size: item.size, estimatedSize: item.estimatedSize" in source
         assert "probeResourceSize" not in source
-        assert "sizeProbePromise" not in source
+    assert "sizeProbePromise" not in source
         assert "Size unavailable" not in source
         assert "Unknown size" in source
 
