@@ -139,13 +139,26 @@ def test_unknown_size_downloads_show_received_bytes_not_empty_metrics() -> None:
 
 def test_detected_candidates_probe_size_natively_before_review() -> None:
     source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    probe = source.split("def _start_candidate_size_probe(", 1)[1].split(
+        "def add_candidate_url(", 1
+    )[0]
     candidate = source.split("def add_candidate_url(", 1)[1].split(
         "def _discover_plugin_candidates(", 1
     )[0]
-    assert "if row.expected_size is None:" in candidate
-    assert "size = task.probe_size()" in candidate
-    assert "GLib.idle_add(row.set_expected_size, size)" in candidate
-    assert '"mediagrab-candidate-size-probe"' in candidate
+    extracted = source.split("def _append_extracted_candidates(", 1)[1].split(
+        "def dismiss_candidate(", 1
+    )[0]
+    review = source.split("def _show_download_review(", 1)[1].split(
+        "def inspect_media_url(", 1
+    )[0]
+    assert "row.task.probe_size()" in probe
+    assert "row.set_expected_size(size)" in probe
+    assert "on_size(size)" in probe
+    assert '"mediagrab-candidate-size-probe"' in probe
+    assert "self._start_candidate_size_probe(row)" in candidate
+    assert "self._start_candidate_size_probe(row)" in extracted
+    assert 'subtitle="Checking source…"' in review
+    assert "on_size=lambda size: file_size_row.set_subtitle(format_size(size))" in review
 
 
 def test_browser_size_metadata_reaches_review_and_queue_rows() -> None:
