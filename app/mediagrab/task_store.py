@@ -41,6 +41,12 @@ class TaskStore:
     def __init__(self, path: str | Path | None = None) -> None:
         self.path = Path(path) if path is not None else default_database_path()
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        try:
+            self.path.parent.chmod(0o700)
+        except OSError:
+            # A private database file still protects contents if the parent
+            # directory cannot be tightened on an unusual filesystem.
+            pass
         self._initialize()
 
     @contextmanager
@@ -123,7 +129,7 @@ class TaskStore:
             valid_source = False
         if not valid_source:
             raise ValueError("task source must be a credential-free HTTP(S) URL")
-        if state not in TASK_STATES:
+        if not isinstance(state, str) or state not in TASK_STATES:
             raise ValueError(f"unsupported task state: {state}")
         identifier = task_id or str(uuid.uuid4())
         serialized = json.dumps(payload or {}, ensure_ascii=False, separators=(",", ":"))
@@ -290,7 +296,9 @@ class TaskStore:
             raise ValueError(f"unsupported task fields: {', '.join(sorted(unknown))}")
         if not changes:
             return
-        if "state" in changes and changes["state"] not in TASK_STATES:
+        if "state" in changes and (
+            not isinstance(changes["state"], str) or changes["state"] not in TASK_STATES
+        ):
             raise ValueError(f"unsupported task state: {changes['state']}")
         for key in ("bytes_received", "expected_bytes", "process_pid"):
             value = changes.get(key)
