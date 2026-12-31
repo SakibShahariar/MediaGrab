@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.33
+
+- Quarantine malformed history files instead of treating them as empty and overwriting them on the next download; fsync history-file replacements for stronger crash durability.
+
 ## 0.1.32
 
 - Distinguish completed downloads by a private SHA-256 source fingerprint, so different query/signed URLs no longer collapse together in duplicate checks; original query credentials remain redacted from history.
