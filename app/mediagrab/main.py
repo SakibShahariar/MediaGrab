@@ -4793,10 +4793,17 @@ class MediaGrabApplication(Adw.Application):
             # Persist resumable queue state before stopping active workers. A
             # normal window close hides the UI and does not reach this path;
             # this is for an actual application quit or system shutdown.
-            window._persist_queue()
-            window.stop_background_callbacks()
-            for row in list(window._active_downloads):
-                row.task.cancel()
+            try:
+                window._persist_queue()
+            except (OSError, ValueError) as exc:
+                _LOG.warning("Could not persist queue during application shutdown: %s", exc)
+            finally:
+                window.stop_background_callbacks()
+                for row in list(window._active_downloads):
+                    try:
+                        row.task.cancel()
+                    except Exception as exc:
+                        _LOG.warning("Could not cancel a download during application shutdown: %s", exc)
         log_event(_LOG, "application_shutdown", pid=os.getpid(), ppid=os.getppid())
 
     def _on_dbus_startup(self, _app: Adw.Application) -> None:
