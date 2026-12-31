@@ -166,6 +166,9 @@ def test_detected_candidates_probe_size_natively_before_review() -> None:
     assert "on_size=lambda size: file_size_row.set_subtitle(format_size(size))" in review
     assert "review_probe_task = create_download_task(" in review
     assert "size = review_probe_task.probe_size()" in review
+    assert "if isinstance(review_probe_task, DownloadTask):" in review
+    assert "probed_review_size = size" in review
+    assert "else probed_review_size" in review
     assert 'name="mediagrab-review-size-probe"' in review
     assert "resolved_expected_size = (" in review
     assert "candidate_row.expected_size" in review
