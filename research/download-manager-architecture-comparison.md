@@ -555,30 +555,33 @@ Do not enable SQLite-only restore or remove the legacy queue until these gates h
 - The service boundary is not complete: queue scheduling, transfer worker threads, and FFmpeg process ownership still remain in the GTK application process. A GUI crash can therefore still interrupt active transfers; the ledger is not yet a reconnectable transfer service.
 
 
-### 10.8 Independent transfer-service foundation (unreleased)
+### 10.8 Independent transfer-service integration (unreleased)
 
-The first service-side implementation has been added, but GTK has **not yet been migrated to use it**. This is a foundation milestone, not a claim that GUI-independent downloads are already working.
+The independent service is now connected to the GTK queue for new and retried transfers. This is an integration milestone, but it is not yet a release-ready claim that every shutdown/recovery path has been proven.
 
-#### Added
+#### Implemented
 
-- `app/mediagrab/transfer_service.py` implements a separate user-session process with a private Unix-domain socket, bounded newline-delimited JSON messages, protocol versioning, and a single-user runtime directory.
-- The service constructs and owns the existing HTTP or FFmpeg task object, runs it in a service-owned worker thread, and owns the FFmpeg child through the existing `MediaStreamTask` lifecycle.
-- `app/mediagrab/transfer_client.py` provides service startup, readiness probing, task submission, listing, pause, and cancellation operations.
-- The `mediagrab-service` command exposes the service entry point for diagnostics and packaging.
-- The service records task progress and terminal outcomes through the existing SQLite task manager. On acquiring its socket endpoint after a restart, it marks stale Running records Interrupted rather than assuming their previous workers survived.
-- IPC tests cover protocol-version rejection, oversized messages, command validation, private runtime-directory permissions, and orphaned Running-task recovery.
+- `app/mediagrab/transfer_service.py` owns HTTP and FFmpeg task objects in a separate user-session process. It uses a private Unix-domain socket, bounded newline-delimited JSON messages, protocol versioning, and a per-user runtime directory.
+- `app/mediagrab/transfer_client.py` starts or reconnects to the service and exposes task submission, listing, pause, and cancellation.
+- `app/mediagrab/transfer_bridge.py` serializes IPC on a worker thread, periodically publishes task snapshots, reconnects after transport loss, and distinguishes an ambiguous transport failure from an explicit service rejection.
+- GTK now submits new and retried tasks to the service rather than running their transfer workers in the GTK process. It projects service progress and terminal states into the existing queue rows and routes active pause/cancel operations through IPC.
+- GTK shutdown stops only its own bridge and callbacks; it does not cancel service-owned transfers. The service remains independent of the GTK process.
+- The service persists HTTP partial-file paths and source-failure metadata so the UI can retain partial-data cleanup and mirror failover behaviour.
+- SQLite queue snapshots no longer regress a live service-owned Running task or erase a terminal service result when the on-disk queue JSON contains an older Interrupted state.
+- CI tests now cover the HTTP service worker through IPC, a fresh client reconnecting to observe the same task, bridge dispatch/transport failures, task-ledger ownership preservation, protocol validation, and orphaned Running-task recovery.
 
-#### Not yet implemented or proven
+#### Still unproven or incomplete
 
-- GTK still starts its own transfer worker threads and does not submit transfers to `TransferClient`. The service is therefore not yet the active transfer authority.
-- The reconnecting GTK poll/event loop, service-owned pause/cancel wiring, and recovery of the visible queue are outstanding.
-- Process identity and FFmpeg child reconciliation are not implemented. A PID alone is not sufficient for adoption or signalling.
-- The service's runtime behaviour, transfer survival after GTK termination, and restart recovery still require CI and end-to-end integration evidence.
+- The current HTTP integration test reconnects a fresh service client; it does not yet launch and terminate two real GTK processes around a live transfer. A full GUI-process-exit/reopen test remains required.
+- GTK projection, window-close/quit behaviour, and service recovery still need runtime verification in a real GNOME session.
+- FFmpeg runs inside the service and its task owns the child process lifecycle, but the ledger still records the service PID rather than a separately verified FFmpeg PID/start identity/process tree.
+- Service-crash recovery during an active FFmpeg transfer, temporary-output reconciliation, and validation of any surviving partial data still need dedicated tests.
+- The old GTK-local worker method remains as unused legacy code and should be removed after the service-backed path has passed runtime and integration coverage.
 
 #### Next gates
 
-1. Route new and retried GTK downloads through `TransferClient`; remove GTK ownership of transfer worker threads only after progress and terminal-state projection are covered.
-2. Reconnect and rebuild the UI projection from service/SQLite state without submitting duplicate tasks.
-3. Add end-to-end tests proving that an HTTP transfer continues after the GTK process exits and can be observed by a newly launched GTK client.
-4. Add FFmpeg process-tree ownership, service-crash reconciliation, partial-file validation, and PID-reuse tests.
-5. Only after those gates pass, treat the service architecture as a completed feature and make a release-level version decision.
+1. Run a real HTTP download, terminate the GTK process (not just hide its window), relaunch GTK, and verify that the same task continues and reconnects without duplicate submission.
+2. Exercise pause, resume, cancel, mirror failover, completed-file history, and partial-data deletion through the service-backed UI.
+3. Add FFmpeg process-tree identity/reconciliation and service-crash tests, including safe cleanup of incomplete stream output.
+4. Verify the complete workflow in a real GNOME session and confirm the Fedora package installs/starts the service correctly.
+5. Only after those gates pass, consider the service architecture release-ready and make a release-level version decision.
