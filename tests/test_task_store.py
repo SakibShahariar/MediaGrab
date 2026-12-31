@@ -67,6 +67,10 @@ def test_invalid_states_and_mutable_fields_are_rejected(tmp_path: Path) -> None:
     task_id = store.create_task("https://example.test/file")
     with pytest.raises(ValueError, match="state"):
         store.update_task(task_id, state="Downloading")
+    with pytest.raises(ValueError, match="state"):
+        store.update_task(task_id, state=[])
+    with pytest.raises(ValueError, match="state"):
+        store.create_task("https://example.test/other", state=[])
     with pytest.raises(ValueError, match="unsupported task fields"):
         store.update_task(task_id, arbitrary="value")
     with pytest.raises(ValueError, match="bytes_received"):
@@ -83,6 +87,7 @@ def test_sqlite_constraints_and_private_permissions(tmp_path: Path) -> None:
     path = tmp_path / "private" / "tasks.sqlite3"
     TaskStore(path).create_task("https://example.test/file")
     assert path.stat().st_mode & 0o077 == 0
+    assert path.parent.stat().st_mode & 0o077 == 0
     with sqlite3.connect(path) as db:
         with pytest.raises(sqlite3.IntegrityError):
             db.execute(
