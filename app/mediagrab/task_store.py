@@ -256,10 +256,11 @@ class TaskStore:
                         max(0, int(entry.get("bytes_received", 0) or 0)),
                         entry.get("expected_bytes"), task_id,
                     ))
-                    db.execute(
-                        "INSERT INTO task_events(task_id, event, details_json) VALUES (?, 'queue_snapshot_updated', ?)",
-                        (task_id, json.dumps({"state": state})),
-                    )
+                    if existing["state"] != state:
+                        db.execute(
+                            "INSERT INTO task_events(task_id, event, details_json) VALUES (?, 'queue_snapshot_updated', ?)",
+                            (task_id, json.dumps({"state": state})),
+                        )
                 synced.append(task_id)
         return synced
 
