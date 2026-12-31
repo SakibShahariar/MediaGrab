@@ -113,3 +113,46 @@ def test_legacy_queue_import_is_idempotent_and_preserves_source(tmp_path: Path) 
     assert store.get_task(first[1])["state"] == "Interrupted"
     assert store.get_task(first[1])["output_path"] == "/downloads"
     assert [event["event"] for event in store.events(first[0])] == ["legacy_imported"]
+
+
+def test_queue_snapshot_sync_is_idempotent_and_tracks_live_state(tmp_path: Path) -> None:
+    store = TaskStore(tmp_path / "tasks.sqlite3")
+    entry = {
+        "url": "https://cdn.example.test/video.mp4?token=private",
+        "filename": "video.mp4",
+        "ledger_destination": "/downloads",
+        "ledger_state": "Running",
+        "bytes_received": 4096,
+        "expected_bytes": 16384,
+    }
+    first = store.sync_queue_snapshot([entry])
+    second = store.sync_queue_snapshot([entry])
+    assert first == second
+    assert len(store.list_tasks()) == 1
+    task = store.get_task(first[0])
+    assert task["state"] == "Running"
+    assert task["bytes_received"] == 4096
+    assert task["expected_bytes"] == 16384
+    assert task["output_path"] == "/downloads/video.mp4"
+    assert store.events(first[0])[0]["event"] == "queue_snapshot_created"
+
+    updated = dict(entry, ledger_state="Paused", bytes_received=8192)
+    assert store.sync_queue_snapshot([updated]) == first
+    task = store.get_task(first[0])
+    assert task["state"] == "Paused"
+    assert task["bytes_received"] == 8192
+    assert [event["event"] for event in store.events(first[0])] == [
+        "queue_snapshot_created", "queue_snapshot_updated"
+    ]
+
+
+def test_queue_snapshot_ignores_detected_candidates_and_invalid_urls(tmp_path: Path) -> None:
+    store = TaskStore(tmp_path / "tasks.sqlite3")
+    entries = [
+        {"url": "https://example.test/media.mp4", "candidate": True},
+        {"url": "file:///etc/passwd"},
+        {"url": "https://example.test/valid.bin", "ledger_state": "NotAState"},
+    ]
+    ids = store.sync_queue_snapshot(entries)
+    assert len(ids) == 1
+    assert store.get_task(ids[0])["state"] == "Interrupted"
