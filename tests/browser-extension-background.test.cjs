@@ -290,6 +290,28 @@ for (const browserName of ["firefox", "chromium"]) {
     assert.equal(requests[0].options.method, "HEAD");
   });
 
+  test(browserName + ": accepts full Content-Length when the CDN ignores Range", async () => {
+    const requests = [];
+    const h = loadBackground(browserName, async (url, options) => {
+      requests.push({method: options.method, credentials: options.credentials});
+      if (options.method === "HEAD") {
+        return {ok: true, status: 200, url, headers: {get: () => null}, body: {cancel() {}}};
+      }
+      return {ok: true, status: 200, url,
+        headers: {get(name) { return name.toLowerCase() === "content-length" ? "87654321" : null; }},
+        body: {cancel() {}}};
+    });
+    h.webRequestRegistration.listener({
+      url: "https://cdn.example.test/opaque-range-video",
+      tabId: 29, type: "media", statusCode: 200, responseHeaders: []
+    });
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    const item = h.session[STORAGE_KEY].find((candidate) => candidate.tabId === 29);
+    assert.equal(item.size, 87654321);
+    assert.deepEqual(requests.map((request) => request.method), ["HEAD", "HEAD", "GET"],
+      "the background probe retries session metadata before falling back to Range");
+  });
+
   test(browserName + ": labels preview resources separately from main video", async () => {
     const h = loadBackground(browserName);
     h.webRequestRegistration.listener({
