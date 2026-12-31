@@ -243,7 +243,7 @@ class TaskStore:
                 if existing is not None and existing["source_url"] != source_url:
                     task_id = fallback_id
                     existing = db.execute(
-                        "SELECT source_url, state, payload_json, output_path FROM tasks WHERE task_id = ?",
+                        "SELECT source_url, state, payload_json, output_path, process_pid FROM tasks WHERE task_id = ?",
                         (task_id,),
                     ).fetchone()
                 received = entry.get("bytes_received", 0)
