@@ -109,6 +109,9 @@ def test_popup_has_compact_layout_and_automatic_detection() -> None:
     assert "await expandHlsManifest(item.url, item, result)" in source
     assert 'credentials: "omit"' in source
     assert "function isSafeProbeUrl(rawUrl)" in source
+        assert "async function probeResourceSize(" not in source
+        assert "sizeProbePromise" not in source
+        assert "Checking source" not in source
     assert "async function expandHlsVariantTree(" in source
     assert "state.remaining <= 0 || depth >= 4" in source
     assert "function markExpandedHlsVariantUrlsAsGrouped(variants, hiddenUrls)" in source
@@ -238,7 +241,7 @@ def test_popup_prefers_server_filename_and_shows_only_declared_full_file_size() 
         background = (EXT / browser / "background.js").read_text(encoding="utf-8")
         assert 'displayTitle(url, item.kind, item.filename, item.language || "")' in js
         assert "Number.isSafeInteger(item.size)" in js
-        assert '"Size unavailable"' in js
+        assert '"Unknown size"' in js
         assert "filename*=UTF-8" not in background  # parser handles both RFC 5987 and plain filename headers
         assert 'get("content-disposition")' in background
         assert 'get("content-length")' in background
@@ -593,8 +596,10 @@ def test_both_browser_popups_forward_only_exact_direct_file_sizes() -> None:
         assert 'extra.kind !== "HLS playlist"' in handoff
         assert 'extra.kind !== "DASH manifest"' in handoff
         assert "size: item.size, estimatedSize: item.estimatedSize" in source
-        assert "item.sizeProbePromise = probeResourceSize(url, pageUrl)" in source
-        assert "if (item.sizeProbePromise) await item.sizeProbePromise;" in source
+        assert "probeResourceSize" not in source
+        assert "sizeProbePromise" not in source
+        assert "Size unavailable" not in source
+        assert "Unknown size" in source
 
 
 def test_extension_version_is_visible_in_popup_and_sidebar() -> None:
@@ -605,7 +610,7 @@ def test_extension_version_is_visible_in_popup_and_sidebar() -> None:
         sidebar = (directory / "sidebar.html").read_text(encoding="utf-8")
         script = (directory / "popup.js").read_text(encoding="utf-8")
         css = (directory / "popup.css").read_text(encoding="utf-8")
-        assert manifest["version"] == "0.1.5"
+        assert manifest["version"] == "0.1.17"
         assert 'id="extension-version"' in popup
         assert 'id="extension-version"' in sidebar
         assert 'api.runtime.getManifest().version' in script

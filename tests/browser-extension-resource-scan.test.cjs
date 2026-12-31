@@ -352,87 +352,6 @@ for (const browserName of EXTENSIONS) {
     assert.equal(details["Resource URL"], "https://cdn.example.com/video.mp4?token=abc");
   });
 
-  test(browserName + ": probes resource sizes with authenticated HEAD and exact range fallback", async () => {
-    const start = source.indexOf("async function probeResourceSize(");
-    const end = source.indexOf("\nfunction formatBytes(", start);
-    assert.notEqual(start, -1, "probeResourceSize exists");
-    assert.notEqual(end, -1, "probeResourceSize ends before formatBytes");
-    const safetyStart = source.indexOf("function isSafeProbeUrl(");
-    const code = source.slice(safetyStart, start) + source.slice(start, end) +
-      "\nthis.probeResourceSize = probeResourceSize;";
-    const calls = [];
-    const response = (status, headers = {}) => ({
-      status, ok: status >= 200 && status < 300,
-      headers: {get(name) { return headers[name.toLowerCase()] ?? null; }},
-      body: {cancel: async () => { calls.push("cancel"); }}
-    });
-    const context = {
-      URL, AbortSignal, isSafeProbeUrl: () => true,
-      fetch: async (url, options) => {
-        calls.push({method: options.method, credentials: options.credentials, referrer: options.referrer,
-          range: options.headers && options.headers.Range});
-        if (options.method === "HEAD") return response(200, {"content-length": "123456"});
-        throw new Error("unexpected range request");
-      }
-    };
-    vm.runInNewContext(code, context);
-    const head = await context.probeResourceSize("https://cdn.example.com/file.bin", "https://page.example.org/watch");
-    assert.equal(head.bytes, 123456);
-    assert.equal(head.estimated, false, "an identity-encoded HEAD length is a usable complete-resource size");
-    assert.equal(calls.length, 1);
-    const encodedContext = {
-      URL, AbortSignal,
-      fetch: async () => response(200, {"content-length": "123456", "content-encoding": "gzip"})
-    };
-    vm.runInNewContext(code, encodedContext);
-    const encodedHead = await encodedContext.probeResourceSize("https://cdn.example.com/compressed.bin");
-    assert.equal(encodedHead.bytes, 123456);
-    assert.equal(encodedHead.estimated, true, "compressed HEAD lengths remain estimates");
-    assert.equal(calls[0].credentials, "omit", "public CDN probes start without credentials");
-    assert.equal(calls[0].referrer, "https://page.example.org/watch");
-    const sanitizedReferrer = await context.probeResourceSize(
-      "https://cdn.example.com/file.bin", "https://page.example.org/watch?session=secret#player");
-    assert.equal(sanitizedReferrer.bytes, 123456);
-    assert.equal(calls[1].referrer, "https://page.example.org/watch",
-      "cross-origin size probes preserve the page path but strip query tokens and fragments");
-    assert.match(source, /referrerPolicy: "unsafe-url"/,
-      "the sanitized page referrer must not be reduced to origin-only on cross-origin requests");
-
-    const rangeCalls = [];
-    const rangeContext = {
-      URL, AbortSignal,
-      fetch: async (_url, options) => {
-        rangeCalls.push(options.method);
-        return options.method === "HEAD"
-          ? response(405)
-          : response(206, {"content-range": "bytes 0-0/987654"});
-      }
-    };
-    vm.runInNewContext(code, rangeContext);
-    const ranged = await rangeContext.probeResourceSize("https://cdn.example.com/private.pdf", "https://page.example.org/");
-    assert.equal(ranged.bytes, 987654);
-    assert.equal(ranged.estimated, false, "Content-Range total is authoritative for this representation");
-    assert.deepEqual(rangeCalls, ["HEAD", "HEAD", "GET"], "missing HEAD metadata retries with cookies before Range");
-
-    const ignoredContext = {
-      URL, AbortSignal,
-      fetch: async (_url, options) => options.method === "HEAD"
-        ? response(200)
-        : response(200, {"content-length": "4567"})
-    };
-    vm.runInNewContext(code, ignoredContext);
-    const ignored = await ignoredContext.probeResourceSize("https://cdn.example.com/legacy.zip");
-    assert.equal(ignored.bytes, 4567);
-    assert.equal(ignored.estimated, true, "a server ignoring Range remains an estimate");
-
-    let unsafeRequests = 0;
-    const unsafeContext = {URL, AbortSignal, fetch: async () => { unsafeRequests++; return response(200); }};
-    vm.runInNewContext(code, unsafeContext);
-    assert.equal(await unsafeContext.probeResourceSize("http://127.0.0.1/private"), null);
-    assert.equal(await unsafeContext.probeResourceSize("http://localhost/private"), null);
-    assert.equal(unsafeRequests, 0, "local endpoints are never probed");
-  });
-
   test(browserName + ": ignores storage metadata refreshes but rescans when resource identities change", () => {
     const code = functionSource(source, "candidateDedupKey", "candidateIdentityKey") +
       "\n" + functionSource(source, "candidateStorageChangeRequiresScan", "upsertCandidate") +
@@ -959,48 +878,9 @@ for (const browserName of EXTENSIONS) {
     assert.ok(requests.length <= 4, "playlist expansion remains bounded");
   });
 
-  test(browserName + ": probes public CDNs without cookies before authenticated fallback", async () => {
-    const start = source.indexOf("async function probeResourceSize(");
-    const end = source.indexOf("\nfunction formatBytes(", start);
-    const code = source.slice(start, end) + "\nthis.probeResourceSize = probeResourceSize;";
-    const calls = [];
-    const headers = values => ({get: name => values[name.toLowerCase()] || null});
-    const context = {
-      URL, AbortSignal, isSafeProbeUrl: () => true,
-      fetch: async (url, options) => {
-        calls.push(options.credentials);
-        if (options.method === "HEAD") {
-          return calls.length === 1
-            ? {status: 405, ok: false, headers: headers({}), body: null}
-            : {status: 200, ok: true, headers: headers({"content-length": "209715200"}), body: null};
-        }
-        return {status: 206, ok: true, headers: headers({"content-range": "bytes 0-0/209715200"}), body: {cancel: async () => {}}};
-      }
-    };
-    vm.runInNewContext(code, context);
-    const result = await context.probeResourceSize("https://cdn.example.net/video.mp4");
-    assert.deepEqual(calls, ["omit", "include"], "missing size headers trigger a credentialed retry");
-    assert.equal(result.bytes, 209715200);
-
-    calls.length = 0;
-    context.fetch = async (url, options) => {
-      calls.push(options.credentials);
-      if (calls.length === 1) return {status: 403, ok: false, headers: headers({}), body: null};
-      return {status: 200, ok: true, headers: headers({"content-length": "209715200"}), body: null};
-    };
-    const authenticated = await context.probeResourceSize("https://cdn.example.net/private.mp4");
-    assert.deepEqual(calls, ["omit", "include"]);
-    assert.equal(authenticated.bytes, 209715200);
-  });
-
-  test(browserName + ": probes direct video candidates even when mediaKind is direct", () => {
-    assert.match(source, /!hasKnownSize && !item\.estimatedSize && !isManifest &&\s+item\.kind !== "Media segment" && \(!item\.mediaKind \|\| item\.mediaKind === "direct"\)/,
-      "direct video candidates must run the same size probe as ordinary file candidates");
-  });
-
   test(browserName + ": bounds HLS inspection and reuses the public-host probe guard", () => {
     const start = source.indexOf("function isSafeProbeUrl(");
-    const end = source.indexOf("\nasync function probeResourceSize(", start);
+    const end = source.indexOf("\nasync function fetchHlsManifestText(", start);
     const code = source.slice(start, end) + "\nthis.isSafeProbeUrl = isSafeProbeUrl;";
     const context = {URL};
     vm.runInNewContext(code, context);
@@ -1009,6 +889,7 @@ for (const browserName of EXTENSIONS) {
     assert.equal(context.isSafeProbeUrl("http://localhost/master.m3u8"), false);
     assert.equal(context.isSafeProbeUrl("http://[::1]/master.m3u8"), false);
     assert.match(source, /credentials: "omit"/);
+    assert.doesNotMatch(source, /probeResourceSize|sizeProbePromise/);
     assert.match(source, /setTimeout\(\(\) => controller\.abort\(\), 6000\)/);
     assert.match(source, /total > 1024 \* 1024/);
     assert.match(source, /async function expandHlsVariantTree\(/);
@@ -1048,7 +929,7 @@ for (const browserName of EXTENSIONS) {
     assert.equal(group.variants[1].audioUrl, "https://media.example.org/audio/en.m3u8");
 
     const safeStart = source.indexOf("function isSafeProbeUrl(");
-    const safeEnd = source.indexOf("\nasync function probeResourceSize(", safeStart);
+    const safeEnd = source.indexOf("\nasync function fetchHlsManifestText(", safeStart);
     const fetchStart = source.indexOf("async function fetchHlsManifestText(");
     const fetchEnd = source.indexOf("\nfunction parseHlsAttributes(", fetchStart);
     const fetchCode = source.slice(safeStart, safeEnd) + "\n" +

@@ -300,124 +300,6 @@ function isSafeProbeUrl(rawUrl) {
     !/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host));
 }
 
-async function probeResourceSize(rawUrl, referer = "") {
-  let url;
-  try { url = new URL(rawUrl); } catch (error) {
-    console.info("[MediaGrab size-debug] probe skipped", {reason: "invalid-url"});
-    return null;
-  }
-  const host = url.hostname;
-  const log = (stage, details = {}) => console.info("[MediaGrab size-debug] probe", {host, stage, ...details});
-  if (!isSafeProbeUrl(url.href)) {
-    log("skipped-unsafe-host");
-    return null;
-  }
-  log("started", {protocol: url.protocol});
-
-  let pageReferrer = "";
-  try {
-    const parsedReferrer = new URL(referer);
-    if (/^https?:$/.test(parsedReferrer.protocol) && !parsedReferrer.username && !parsedReferrer.password) {
-      // Match the source-page context used by Clint Gecko without forwarding
-      // query tokens or fragments from the active page URL.
-      parsedReferrer.search = "";
-      parsedReferrer.hash = "";
-      pageReferrer = parsedReferrer.href;
-    }
-  } catch { /* The active tab may be a browser-internal page. */ }
-
-  const request = async (method, range = false) => {
-    const options = {
-      method,
-      redirect: "follow",
-      cache: "no-store",
-      referrer: pageReferrer || undefined,
-      referrerPolicy: "unsafe-url",
-      headers: range ? {Range: "bytes=0-0"} : {},
-      signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
-        ? AbortSignal.timeout(8000) : undefined
-    };
-    // Try public access first, but do not treat HTTP 200 without size headers
-    // as success. Some CDNs reveal metadata only with the active site's cookies.
-    let response = await fetch(url.href, {...options, credentials: "omit"});
-    const hasSizeHeader = (value) => Boolean(value && value.headers &&
-      (value.headers.get("content-length") || value.headers.get("content-range")));
-    log("response", {method, credentials: "omit", status: response.status,
-      contentLengthVisible: Boolean(response.headers && response.headers.get("content-length")),
-      contentRangeVisible: Boolean(response.headers && response.headers.get("content-range"))});
-    if (response.status === 401 || response.status === 403 || !hasSizeHeader(response)) {
-      const anonymousResponse = response;
-      try {
-        response = await fetch(url.href, {...options, credentials: "include"});
-        log("response", {method, credentials: "include", status: response.status,
-          contentLengthVisible: Boolean(response.headers && response.headers.get("content-length")),
-          contentRangeVisible: Boolean(response.headers && response.headers.get("content-range"))});
-        if (anonymousResponse.body && typeof anonymousResponse.body.cancel === "function") {
-          try { await anonymousResponse.body.cancel(); } catch { /* Already closed. */ }
-        }
-      } catch (error) {
-        // Credentialed CORS may be rejected even when the anonymous response
-        // is usable. Preserve the anonymous response rather than losing it.
-        log("cookie-retry-unavailable", {name: error && error.name});
-        response = anonymousResponse;
-      }
-    }
-    return response;
-  };
-  const declaredLength = (response) => {
-    const raw = response.headers && response.headers.get("content-length");
-    if (!raw || !/^\d+$/.test(raw)) return null;
-    const value = Number(raw);
-    return Number.isSafeInteger(value) && value > 0 ? value : null;
-  };
-  try {
-    try {
-      const head = await request("HEAD");
-      const size = head.ok ? declaredLength(head) : null;
-      const encoding = (head.headers && head.headers.get("content-encoding") || "").trim().toLowerCase();
-      if (size !== null) {
-        log("success", {source: "head", bytes: size});
-        return {bytes: size, estimated: Boolean(encoding && encoding !== "identity"), source: "head"};
-      }
-      log("head-no-size", {status: head.status, ok: head.ok,
-        contentLengthVisible: Boolean(head.headers && head.headers.get("content-length"))});
-    } catch (error) {
-      log("head-error", {name: error && error.name, message: String(error && error.message || error).slice(0, 180)});
-    }
-
-    const response = await request("GET", true);
-    try {
-      if (response.status === 206) {
-        const value = response.headers && response.headers.get("content-range");
-        const match = typeof value === "string" && value.match(/^bytes\s+0-0\/(\d+)$/i);
-        if (match) {
-          const size = Number(match[1]);
-          if (Number.isSafeInteger(size) && size > 0) {
-            log("success", {source: "content-range", bytes: size});
-            return {bytes: size, estimated: false, source: "content-range"};
-          }
-        }
-      } else if (response.status === 200) {
-        const size = declaredLength(response);
-        if (size !== null) {
-          log("success", {source: "range-ignored", bytes: size});
-          return {bytes: size, estimated: true, source: "range-ignored"};
-        }
-      }
-      log("no-size-header", {status: response.status,
-        contentLengthVisible: Boolean(response.headers && response.headers.get("content-length")),
-        contentRangeVisible: Boolean(response.headers && response.headers.get("content-range"))});
-      return null;
-    } finally {
-      if (response.body && typeof response.body.cancel === "function") {
-        try { await response.body.cancel(); } catch { /* The response may already be closed. */ }
-      }
-    }
-  } catch (error) {
-    log("range-error", {name: error && error.name, message: String(error && error.message || error).slice(0, 180)});
-    return null;
-  }
-}
 
 function formatBytes(bytes) {
   if (!Number.isFinite(bytes) || bytes < 0) return "Size unknown";
@@ -713,7 +595,6 @@ async function persistCandidateMetadataCache() {
     const entries = [...candidateMetadataCache.entries()].slice(-500).map(([key, item]) => {
       // Probe promises are transient runtime state and cannot be structured-cloned.
       const persistedItem = {...item};
-      delete persistedItem.sizeProbePromise;
       return {key, tabId: Number(String(key).split("|", 1)[0]), item: persistedItem};
     });
     await api.storage.session.set({[CANDIDATE_METADATA_CACHE_KEY]: entries});
@@ -1012,7 +893,6 @@ async function addSelectedCandidates() {
     // Skip entries already handed off individually or deselected in the meantime.
     if (!selectedCandidates.has(item.url)) continue;
     try {
-      if (item.sizeProbePromise) await item.sizeProbePromise;
       const filename = downloadFilename(item.url, item, displayTitle(item.url, item.kind, item.filename, item.language || ""), item.format || null);
       const response = await sendNative(item.url, "add-url", {
         filename, format: item.format || null, kind: item.kind, media_kind: item.mediaKind,
@@ -1825,44 +1705,11 @@ function addCandidate(url, item, tabId, pageUrl = "") {
   display.className = "url";
   const sizeLabel = Number.isSafeInteger(item.size) && item.size >= 0
     ? (item.estimatedSize ? "~" : "") + formatBytes(item.size)
-    : "Size unavailable";
+    : "Unknown size";
   const languageText = item.kind.includes("Subtitle")
     ? (item.language ? languageLabel(item.language.split(/[-_]/, 1)[0]) : (item.label || "")) : "";
   const durationLabel = formatDuration(item.duration || 0);
   display.textContent = [languageText, sizeLabel, durationLabel ? "Duration " + durationLabel : ""].filter(Boolean).join(" · ");
-  const hasKnownSize = Number.isSafeInteger(item.size) && item.size >= 0;
-  const shouldProbeSize = !hasKnownSize && !item.estimatedSize && !isManifest &&
-    item.kind !== "Media segment" && (!item.mediaKind || item.mediaKind === "direct");
-  console.info("[MediaGrab size-debug] candidate", {
-    kind: item.kind, mediaKind: item.mediaKind || null, knownSize: item.size ?? null,
-    estimatedSize: Boolean(item.estimatedSize), shouldProbeSize,
-    skipReason: shouldProbeSize ? null : (hasKnownSize ? "already-has-size" :
-      item.estimatedSize ? "already-estimated" : isManifest ? "manifest" :
-      item.kind === "Media segment" ? "media-segment" : "unsupported-media-kind")
-  });
-  if (shouldProbeSize) {
-    // Keep the in-flight probe on the candidate. The user may click Download
-    // before the network probe finishes; handoff must await this same promise.
-    item.sizeProbePromise = probeResourceSize(url, pageUrl).then((result) => {
-      if (!result) {
-        console.info("[MediaGrab size-debug] candidate probe finished without size", {kind: item.kind, mediaKind: item.mediaKind || null});
-        return null;
-      }
-      console.info("[MediaGrab size-debug] candidate size applied", {bytes: result.bytes, source: result.source});
-      item.size = result.bytes;
-      item.estimatedSize = result.estimated;
-      item.sizeSource = result.source;
-      if (!node.isConnected) return result;
-      const updatedSize = (result.estimated ? "~" : "") + formatBytes(result.bytes);
-      display.textContent = [languageText, updatedSize, durationLabel ? "Duration " + durationLabel : ""].filter(Boolean).join(" · ");
-      if (!detailsPanel.hidden) updateDetailsPanel();
-      applyCandidateFilter();
-      updateSelectionSummary();
-      const group = node.closest(".resource-group");
-      if (group) sortCandidateGroup(group);
-      return result;
-    }).catch(() => null);
-  }
 
   function makeAction(type, label, doneLabel, className) {
     const button = document.createElement("button");
@@ -1886,10 +1733,6 @@ function addCandidate(url, item, tabId, pageUrl = "") {
           return compatible.length === 1 ? compatible[0][1] : item;
         };
         let liveItem = findLiveItem();
-        if (item.sizeProbePromise) await item.sizeProbePromise;
-        if (liveItem.sizeProbePromise && liveItem.sizeProbePromise !== item.sizeProbePromise) {
-          await liveItem.sizeProbePromise;
-        }
         liveItem = findLiveItem();
         const filename = downloadFilename(activeUrl, liveItem, titleText, outputFormat);
         const thumbnailData = isVideoCandidate ? await capturePageThumbnail(liveItem.thumbnail) : null;
