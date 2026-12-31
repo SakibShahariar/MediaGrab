@@ -76,9 +76,9 @@ def test_application_extension_and_rpm_versions_are_aligned() -> None:
     )
     spec = (ROOT / "packaging/rpm/mediagrab.spec").read_text(encoding="utf-8")
     runtime_match = re.search(r'^__version__ = "([^"]+)"$', runtime, re.MULTILINE)
-    rpm_match = re.search(r"^Version:\\s+([^\\s]+)$", spec, re.MULTILINE)
+    rpm_match = re.search(r"^Version:\s+([^\s]+)$", spec, re.MULTILINE)
 
-    assert re.fullmatch(r"0\\.\\d+\\.\\d+", project_version)
+    assert re.fullmatch(r"0\.\\d+\.\\d+", project_version)
     assert runtime_match is not None
     assert rpm_match is not None
     assert {
