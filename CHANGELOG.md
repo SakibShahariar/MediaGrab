@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.50
+
+- Preserve the last known expected size when a later progress checkpoint has no new size value, just as temporary-path metadata is preserved.
+
+
 ## 0.1.49
 
 - Connect GTK queue lifecycle events to TaskManager's validated transitions for running, paused, completed, failed, cancelled, and retried tasks.
