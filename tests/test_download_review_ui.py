@@ -36,7 +36,8 @@ def test_direct_download_uses_a_separate_confirmation_step() -> None:
     assert '"Confirm download"' in source
     assert "path_preview.set_text(str(selected_folder / selected_name))" in source
     assert "path_preview.set_selectable(True)" in source
-    assert 'subtitle=format_size(expected_size) if expected_size is not None else "Checking source…"' in source
+    assert '"Checking source…"' in source
+    assert 'else "~" + format_size(resolved_estimate) if resolved_estimate is not None' in source
     assert "return self.add_download_url(" in source
 
 
@@ -159,7 +160,8 @@ def test_detected_candidates_probe_size_natively_before_review() -> None:
     assert '"mediagrab-candidate-size-probe"' in probe
     assert "self._start_candidate_size_probe(row)" in candidate
     assert "self._start_candidate_size_probe(row)" in extracted
-    assert 'subtitle=format_size(expected_size) if expected_size is not None else "Checking source…"' in review
+    assert 'else "~" + format_size(resolved_estimate) if resolved_estimate is not None' in review
+    assert 'if expected_size is None and resolved_estimate is None and candidate_row is not None:' in review
     assert "on_size=lambda size: file_size_row.set_subtitle(format_size(size))" in review
     assert "resolved_expected_size = (" in review
     assert "candidate_row.expected_size" in review
@@ -170,13 +172,17 @@ def test_browser_size_metadata_reaches_review_and_queue_rows() -> None:
     source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
     queue = source.split("def _queue_new_download(", 1)[1].split("def _enqueue_download(", 1)[0]
     assert "expected_size: int | None = None" in source
+    assert "estimated_size: int | None = None" in source
     assert "payload.get(\"expected_size\")" in source
+    assert "payload.get(\"estimated_size\")" in source
     assert '"add-url-metadata"' in source
     assert '"add-candidate-metadata"' in source
     assert '"review-url-metadata"' in source
     assert "expected_size=expected_size" in queue
     assert "expected_size=self.expected_size" in source
+    assert "estimated_size=self.estimated_size" in source
     assert '"expected_size": row.expected_size' in source
+    assert '"estimated_size": row.estimated_size' in source
 
     source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
     queue = source.split("def _queue_new_download(", 1)[1].split("def _enqueue_download(", 1)[0]
@@ -206,9 +212,22 @@ def test_unknown_queued_items_do_not_hide_known_active_download_eta() -> None:
 
 def test_hls_estimated_size_is_used_for_approximate_eta() -> None:
     source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
-    assert "self.estimated_size: int | None = None" in source
+    assert "self.estimated_size: int | None = estimated_size" in source
     assert "estimated_total = reported_total is None" in source
     assert "self.estimated_size = None" in source
     assert "estimated_size=variant.estimated_size_bytes if not variant.size_is_exact else None" in source
     assert '(_("Estimated ETA") if has_estimates else (' in source
     assert "row.estimated_size is not None" in source
+
+
+
+def test_extension_estimated_size_skips_confirmation_probe_and_reaches_download_row() -> None:
+    source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    review = source.split("def _show_download_review(", 1)[1].split("def inspect_media_url(", 1)[0]
+    candidate = source.split("def _on_candidate_action(", 1)[1].split("def _on_dismiss_candidate(", 1)[0]
+    assert "estimated_size=estimated_size" in review
+    assert "else candidate_row.estimated_size if candidate_row is not None else None" in review
+    assert 'else "~" + format_size(resolved_estimate)' in review
+    assert "if expected_size is None and resolved_estimate is None and candidate_row is not None:" in review
+    assert "estimated_size=self.estimated_size" in candidate
+    assert "estimated_size=estimated_size" in source.split("def add_download_url(", 1)[1].split("def _show_completed_duplicate_dialog(", 1)[0]
