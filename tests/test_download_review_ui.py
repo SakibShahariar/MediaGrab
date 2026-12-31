@@ -36,7 +36,7 @@ def test_direct_download_uses_a_separate_confirmation_step() -> None:
     assert '"Confirm download"' in source
     assert "path_preview.set_text(str(selected_folder / selected_name))" in source
     assert "path_preview.set_selectable(True)" in source
-    assert '"Checking source…"' in source
+    assert '"Size unavailable"' in source
     assert 'else "~" + format_size(resolved_estimate) if resolved_estimate is not None' in source
     assert "return self.add_download_url(" in source
 
