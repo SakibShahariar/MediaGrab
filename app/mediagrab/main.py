@@ -2866,8 +2866,19 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 ledger_entry["bytes_received"] = max(0, int(row.transferred_bytes))
                 ledger_entry["expected_bytes"] = row.expected_size
                 ledger_entry["ledger_destination"] = str(
-                    getattr(row.task, "destination", row.destination_override or self.download_directory)
+                    row.output_path.parent
+                    if state == "Completed" and row.output_path is not None
+                    else getattr(row.task, "destination", row.destination_override or self.download_directory)
                 )
+                if state == "Completed" and row.output_path is not None:
+                    ledger_entry["ledger_filename"] = row.output_path.name
+                    try:
+                        completed_size = row.output_path.stat().st_size
+                    except OSError:
+                        completed_size = None
+                    if completed_size is not None:
+                        ledger_entry["bytes_received"] = completed_size
+                        ledger_entry["expected_bytes"] = completed_size
                 ledger_entries.append(ledger_entry)
         try:
             save_queue(entries)
