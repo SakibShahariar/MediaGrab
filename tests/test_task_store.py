@@ -144,6 +144,10 @@ def test_queue_snapshot_sync_is_idempotent_and_tracks_live_state(tmp_path: Path)
     assert [event["event"] for event in store.events(first[0])] == [
         "queue_snapshot_created", "queue_snapshot_updated"
     ]
+    checkpoint = dict(updated, bytes_received=12288)
+    store.sync_queue_snapshot([checkpoint])
+    assert store.get_task(first[0])["bytes_received"] == 12288
+    assert len(store.events(first[0])) == 2
 
 
 def test_queue_snapshot_ignores_detected_candidates_and_invalid_urls(tmp_path: Path) -> None:
