@@ -1,5 +1,5 @@
 Name:           mediagrab
-Version:        0.1.13
+Version:        0.1.14
 Release:        1%{?dist}
 Summary:        Native Linux download manager with browser media capture
 License:        GPL-3.0-or-later
@@ -77,7 +77,7 @@ PYTHONPATH=app python3 -m pytest -q
 %{_datadir}/mediagrab/browser-extension/chromium/
 
 %changelog
-* Thu Dec 31 2026 MediaGrab contributors <noreply@github.com> - 0.1.13-1
+* Thu Dec 31 2026 MediaGrab contributors <noreply@github.com> - 0.1.14-1
 - Retain opaque browser media responses as video candidates and run background size discovery.
 * Thu Dec 31 2026 MediaGrab contributors <noreply@github.com> - 0.1.8-1
 - Use the latest merged candidate metadata when handing downloads to the desktop.
