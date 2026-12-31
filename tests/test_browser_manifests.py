@@ -1,7 +1,10 @@
 """Keep the shipped browser manifests aligned with the native host."""
 import json
 import re
+import tomllib
 from pathlib import Path
+
+from mediagrab import __version__
 
 from mediagrab.native_host import HOST_NAME
 
@@ -71,3 +74,12 @@ def test_browser_extensions_ship_the_shared_app_icon() -> None:
     for icon in expected.values():
         assert (ROOT / "browser-extension/chromium" / icon).is_file()
         assert (ROOT / "browser-extension/firefox" / icon).is_file()
+
+
+def test_desktop_version_sources_and_packaging_metadata_stay_aligned() -> None:
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    spec = (ROOT / "packaging/rpm/mediagrab.spec").read_text(encoding="utf-8")
+    assert project["project"]["version"] == __version__ == "0.1.1"
+    assert re.search(r"^Version:\\s+" + re.escape(__version__) + r"$", spec, re.MULTILINE)
+    workflow = (ROOT / ".github/workflows/fedora-rpm.yml").read_text(encoding="utf-8")
+    assert 'tomllib.load(open("pyproject.toml", "rb"))["project"]["version"]' in workflow
