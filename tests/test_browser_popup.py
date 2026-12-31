@@ -618,7 +618,7 @@ def test_estimated_video_size_is_not_dropped_for_muxed_streams_or_hidden_by_popu
         directory = EXT / browser
         source = (directory / "popup.js").read_text(encoding="utf-8")
         css = (directory / "popup.css").read_text(encoding="utf-8")
-        handoff = source.split("function sendNative(", 1)[1].split("\\n}", 1)[0]
+        handoff = source.split("function sendNative(", 1)[1].split("\n}", 1)[0]
         estimate_clause = handoff.split("estimated_size:", 1)[1]
         assert "extra.estimatedSize" in estimate_clause
         assert "!extra.audio_url" not in estimate_clause
