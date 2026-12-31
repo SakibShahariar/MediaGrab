@@ -6,7 +6,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from mediagrab.transfer_client import TransferClient
+from mediagrab.transfer_client import TransferClient, _exchange
 from mediagrab.transfer_service import TransferService
 
 
@@ -76,7 +76,7 @@ def test_http_transfer_runs_in_service_and_reconnects_over_ipc(
         assert observed["output_path"] == str(output)
     finally:
         try:
-            TransferClient(start=False)._exchange({"command": "shutdown"})
+            _exchange({"command": "shutdown"})
         except (OSError, RuntimeError):
             service._dispatch({"command": "shutdown"})
         service_thread.join(timeout=3)
