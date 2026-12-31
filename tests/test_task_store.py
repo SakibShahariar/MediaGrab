@@ -95,3 +95,21 @@ def test_database_path_respects_xdg_state_home(monkeypatch, tmp_path: Path) -> N
     from mediagrab.task_store import default_database_path
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     assert default_database_path() == tmp_path / "state" / "mediagrab" / "tasks.sqlite3"
+
+
+def test_legacy_queue_import_is_idempotent_and_preserves_source(tmp_path: Path) -> None:
+    store = TaskStore(tmp_path / "tasks.sqlite3")
+    legacy = [
+        {"url": "https://example.test/a.bin", "filename": "a.bin", "state": "Paused"},
+        {"url": "https://example.test/b.m3u8", "filename": "b.m3u8", "destination": "/downloads"},
+        {"url": "file:///etc/passwd"},
+    ]
+    first = store.import_legacy_queue(legacy)
+    second = store.import_legacy_queue(legacy)
+    assert first == second
+    assert len(first) == 2
+    assert store.get_task(first[0])["state"] == "Paused"
+    assert store.get_task(first[0])["payload"]["filename"] == "a.bin"
+    assert store.get_task(first[1])["state"] == "Interrupted"
+    assert store.get_task(first[1])["output_path"] == "/downloads"
+    assert [event["event"] for event in store.events(first[0])] == ["legacy_imported"]
