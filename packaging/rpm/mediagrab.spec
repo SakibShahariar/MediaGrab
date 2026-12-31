@@ -64,6 +64,7 @@ PYTHONPATH=app python3 -m pytest -q
 %{_bindir}/mediagrab
 %{_bindir}/mediagrab-inspect
 %{_bindir}/mediagrab-native-host
+%{_bindir}/mediagrab-service
 %license LICENSE
 %doc README.md docs/fedora-packaging.md
 %{_datadir}/applications/io.github.SakibShahariar.MediaGrab.desktop
