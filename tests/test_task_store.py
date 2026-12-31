@@ -1,0 +1,97 @@
+"""Tests for the SQLite-backed durable task ledger."""
+from __future__ import annotations
+
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from mediagrab.task_store import TaskStore
+
+
+def test_task_and_event_are_created_transactionally(tmp_path: Path) -> None:
+    store = TaskStore(tmp_path / "state" / "tasks.sqlite3")
+    task_id = store.create_task(
+        "https://cdn.example/video.mp4",
+        payload={"filename": "video.mp4", "connections": 4},
+        output_path="/downloads/video.mp4",
+        engine="http",
+    )
+    task = store.get_task(task_id)
+    assert task is not None
+    assert task["state"] == "Queued"
+    assert task["payload"] == {"filename": "video.mp4", "connections": 4}
+    assert task["output_path"] == "/downloads/video.mp4"
+    assert len(store.events(task_id)) == 1
+    assert store.events(task_id)[0]["event"] == "created"
+
+
+def test_updates_are_durable_and_recorded(tmp_path: Path) -> None:
+    path = tmp_path / "tasks.sqlite3"
+    task_id = TaskStore(path).create_task("https://example.test/file.bin")
+    store = TaskStore(path)
+    store.update_task(
+        task_id, state="Running", bytes_received=4096,
+        expected_bytes=8192, process_pid=1234, engine="http",
+    )
+    reopened = TaskStore(path)
+    task = reopened.get_task(task_id)
+    assert task is not None
+    assert task["state"] == "Running"
+    assert task["bytes_received"] == 4096
+    assert task["expected_bytes"] == 8192
+    assert task["process_pid"] == 1234
+    assert store.events(task_id)[-1]["details"]["bytes_received"] == 4096
+
+
+def test_state_filter_and_event_order(tmp_path: Path) -> None:
+    store = TaskStore(tmp_path / "tasks.sqlite3")
+    first = store.create_task("https://example.test/a")
+    second = store.create_task("https://example.test/b")
+    store.update_task(first, state="Paused")
+    store.update_task(second, state="Completed")
+    assert [row["task_id"] for row in store.list_tasks({"Paused"})] == [first]
+    assert {row["task_id"] for row in store.list_tasks()} == {first, second}
+    assert [event["event"] for event in store.events(first)] == ["created", "updated"]
+
+
+@pytest.mark.parametrize("url", ["file:///etc/passwd", "https://user:pass@example.test/a", "", None])
+def test_invalid_sources_are_rejected(tmp_path: Path, url) -> None:
+    store = TaskStore(tmp_path / "tasks.sqlite3")
+    with pytest.raises(ValueError):
+        store.create_task(url)
+
+
+def test_invalid_states_and_mutable_fields_are_rejected(tmp_path: Path) -> None:
+    store = TaskStore(tmp_path / "tasks.sqlite3")
+    task_id = store.create_task("https://example.test/file")
+    with pytest.raises(ValueError, match="state"):
+        store.update_task(task_id, state="Downloading")
+    with pytest.raises(ValueError, match="unsupported task fields"):
+        store.update_task(task_id, arbitrary="value")
+    with pytest.raises(ValueError, match="bytes_received"):
+        store.update_task(task_id, bytes_received=-1)
+
+
+def test_missing_task_update_raises_key_error(tmp_path: Path) -> None:
+    store = TaskStore(tmp_path / "tasks.sqlite3")
+    with pytest.raises(KeyError):
+        store.update_task("missing", state="Paused")
+
+
+def test_sqlite_constraints_and_private_permissions(tmp_path: Path) -> None:
+    path = tmp_path / "private" / "tasks.sqlite3"
+    TaskStore(path).create_task("https://example.test/file")
+    assert path.stat().st_mode & 0o077 == 0
+    with sqlite3.connect(path) as db:
+        with pytest.raises(sqlite3.IntegrityError):
+            db.execute(
+                "INSERT INTO tasks(task_id, source_url, source_fingerprint, state) VALUES (?, ?, ?, ?)",
+                ("bad", "https://example.test/x", "x", "invalid"),
+            )
+
+
+def test_database_path_respects_xdg_state_home(monkeypatch, tmp_path: Path) -> None:
+    from mediagrab.task_store import default_database_path
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    assert default_database_path() == tmp_path / "state" / "mediagrab" / "tasks.sqlite3"
