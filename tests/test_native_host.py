@@ -427,3 +427,32 @@ def test_estimated_size_is_forwarded_for_muxed_stream_review(monkeypatch) -> Non
     payload = json.loads(seen["args"][2])
     assert payload["estimated_size"] == 987654321
     assert payload["audio_url"] == message["audio_url"]
+
+
+def test_review_url_estimated_size_is_forwarded_to_desktop(monkeypatch):
+    seen = {}
+
+    class Result:
+        returncode = 0
+
+    def fake_run(args, **kwargs):
+        seen["args"] = args
+        return Result()
+
+    monkeypatch.setattr("mediagrab.native_host.subprocess.run", fake_run)
+    message = {
+        "version": 1,
+        "type": "review-url",
+        "url": "https://cdn.example.test/video.mp4?token=private",
+        "title": "Video.mp4",
+        "format": "mp4",
+        "estimated_size": 987654321,
+    }
+    assert handle_message(message) == {"version": 1, "ok": True}
+    assert seen["args"][:2] == ["mediagrab", "--review-url-metadata"]
+    assert json.loads(seen["args"][2]) == {
+        "url": message["url"],
+        "title": "Video.mp4",
+        "format": "mp4",
+        "estimated_size": 987654321,
+    }
