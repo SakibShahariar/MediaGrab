@@ -37,7 +37,7 @@ from mediagrab.metadata import extract_thumbnail, probe_media
 from mediagrab.capture import MediaKind, HLSVariant, classify_media, format_language_name
 from mediagrab.categories import CATEGORIES, categorize_url
 from mediagrab.task_factory import create_download_task
-from mediagrab.task_store import TaskStore
+from mediagrab.task_manager import TaskManager
 from mediagrab.queue_store import load_queue, save_queue
 from mediagrab.history_store import append_history, make_history_entry, make_interrupted_history_entry, load_history, save_history, clear_history
 
@@ -808,7 +808,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         # Session restore can remember a tiny geometry; keep the shell usable.
         self.set_size_request(560, 480)
         self._rows: list[DownloadRow] = []
-        self._task_store: TaskStore | None = None
+        self._task_manager: TaskManager | None = None
         self._shutdown_requested = False
         self._clipboard_source_id = 0
         self._schedule_source_id = 0
@@ -2887,9 +2887,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 Adw.Toast.new(f"Could not save queue state: {exc}")
             )
         try:
-            if self._task_store is None:
-                self._task_store = TaskStore()
-            self._task_store.sync_queue_snapshot(ledger_entries)
+            if self._task_manager is None:
+                self._task_manager = TaskManager()
+            self._task_manager.sync_queue_snapshot(ledger_entries)
         except Exception as exc:
             _LOG.warning("Could not synchronize durable task ledger: %s", exc)
 
