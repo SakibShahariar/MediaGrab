@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.37
+
+- Mirror live queue states, byte checkpoints, resolved output paths, and terminal completion into the SQLite task ledger.
+- Keep completed tasks in the durable ledger after they leave the active queue, with append-only lifecycle events.
+- Reuse one ledger instance per window and keep SQLite failures isolated from normal queue persistence.
+
 ## 0.1.36
 
 - Add a GTK-independent SQLite task ledger with transactional task updates, durable event history, process/engine ownership fields, validated state transitions, and private per-user storage. This establishes the persistence boundary for the upcoming service/reconnect work; the existing queue remains authoritative until the migration and service adapter are integrated.
