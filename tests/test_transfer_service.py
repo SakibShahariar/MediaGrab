@@ -80,6 +80,37 @@ def test_service_validates_transfer_options(tmp_path: Path) -> None:
     assert "unsupported transfer options" in response["error"]
 
 
+def test_service_refuses_duplicate_owner_when_process_identity_matches(monkeypatch, tmp_path: Path) -> None:
+    import threading
+
+    from mediagrab.task_manager import TaskManager
+
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    manager = TaskManager()
+    task_id = manager.submit("https://example.test/live.bin")
+    manager.transition(
+        task_id, "Running", process_pid=os.getpid(),
+        process_started=_process_start_identity(os.getpid()),
+    )
+    service = TransferService(tmp_path / "runtime" / "service.sock")
+    errors: list[BaseException] = []
+
+    def run_service() -> None:
+        try:
+            service.serve_forever()
+        except BaseException as exc:
+            errors.append(exc)
+
+    worker = threading.Thread(target=run_service, daemon=True)
+    worker.start()
+    worker.join(timeout=2)
+    assert not worker.is_alive()
+    assert errors and isinstance(errors[0], RuntimeError)
+    assert "second transfer owner" in str(errors[0])
+    assert not service.path.exists()
+    assert manager.get(task_id)["state"] == "Running"
+
+
 def test_service_startup_marks_orphaned_running_tasks_interrupted(monkeypatch, tmp_path: Path) -> None:
     import threading
     import time
