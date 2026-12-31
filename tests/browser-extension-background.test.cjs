@@ -150,12 +150,45 @@ for (const browserName of ["firefox", "chromium"]) {
     observe({...hls, tabId: 8});
     observe({...hls, url: "https://cdn.example.test/redirect.m3u8", statusCode: 302});
     observe({...hls, url: "https://user:pass@cdn.example.test/private.mp4"});
-    observe({...hls, url: "https://cdn.example.test/image.png", responseHeaders: [{name: "Content-Type", value: "image/png"}]});
+    observe({...hls, url: "https://cdn.example.test/image.png", responseHeaders: [
+      {name: "Content-Type", value: "image/png"}, {name: "Content-Length", value: "204800"}
+    ]});
+    observe({...hls, url: "https://cdn.example.test/manual.pdf", responseHeaders: [
+      {name: "Content-Type", value: "application/pdf"}, {name: "Content-Length", value: "512000"}
+    ]});
+    observe({...hls, url: "https://cdn.example.test/assets.tar.gz", responseHeaders: [
+      {name: "Content-Type", value: "application/gzip"}, {name: "Content-Length", value: "1048576"}
+    ]});
+    observe({...hls, url: "https://cdn.example.test/site.woff2", responseHeaders: [
+      {name: "Content-Type", value: "font/woff2"}, {name: "Content-Length", value: "32768"}
+    ]});
+    observe({...hls, url: "https://cdn.example.test/export.bin", responseHeaders: [
+      {name: "Content-Type", value: "application/octet-stream"},
+      {name: "Content-Disposition", value: 'attachment; filename="export.bin"'},
+      {name: "Content-Length", value: "4096"}
+    ]});
+    observe({...hls, url: "https://cdn.example.test/api/data.json", responseHeaders: [
+      {name: "Content-Type", value: "application/json"}, {name: "Content-Length", value: "8192"}
+    ]});
     observe({...hls, url: "https://cdn.example.test/private-window.mp4", incognito: true});
     await settle();
 
     const candidates = h.session[STORAGE_KEY];
-    assert.equal(candidates.length, 4, "private-window responses are observed when the browser runs the extension there");
+    assert.equal(candidates.length, 9, "known downloadable file types are observed, while unrelated JSON is ignored");
+    for (const [suffix, kind, size] of [
+      ["/image.png", "Image file", 204800],
+      ["/manual.pdf", "Document file", 512000],
+      ["/assets.tar.gz", "Archive file", 1048576],
+      ["/site.woff2", "Font file", 32768],
+      ["/export.bin", "Downloadable file", 4096]
+    ]) {
+      const item = candidates.find(candidate => candidate.url.endsWith(suffix));
+      assert.ok(item, suffix + " response is retained");
+      assert.equal(item.kind, kind);
+      assert.equal(item.size, size, suffix + " size comes from Content-Length");
+    }
+    assert.ok(!candidates.some(item => item.url.endsWith("/api/data.json")),
+      "ordinary JSON API responses are not treated as downloads");
     assert.equal(candidates.filter((item) => item.tabId === 7 && item.url === hls.url).length, 1);
     const captured = candidates.find((item) => item.tabId === 7 && item.url === hls.url);
     assert.equal(captured.filename, "episode one.m3u8");
