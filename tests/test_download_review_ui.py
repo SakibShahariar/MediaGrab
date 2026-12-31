@@ -157,7 +157,7 @@ def test_detected_candidates_probe_size_natively_before_review() -> None:
     assert '"mediagrab-candidate-size-probe"' in probe
     assert "self._start_candidate_size_probe(row)" in candidate
     assert "self._start_candidate_size_probe(row)" in extracted
-    assert 'subtitle="Checking source…"' in review
+    assert 'subtitle=format_size(expected_size) if expected_size is not None else "Checking source…"' in review
     assert "on_size=lambda size: file_size_row.set_subtitle(format_size(size))" in review
 
 
