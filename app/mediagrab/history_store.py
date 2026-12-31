@@ -1,11 +1,11 @@
 """Private, bounded local history for completed and interrupted downloads."""
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
 import re
-import hashlib
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
