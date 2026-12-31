@@ -251,11 +251,12 @@ class TaskStore:
                     db.execute("""
                         INSERT INTO tasks(
                             task_id, source_url, source_fingerprint, state,
-                            payload_json, output_path, engine
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                            payload_json, output_path, engine, bytes_received,
+                            expected_bytes
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """, (
                         task_id, source_url, self._fingerprint(source_url), state,
-                        payload, output_path, engine,
+                        payload, output_path, engine, received, expected,
                     ))
                     db.execute(
                         "INSERT INTO task_events(task_id, event, details_json) VALUES (?, 'queue_snapshot_created', ?)",
