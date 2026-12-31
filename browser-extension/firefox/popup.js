@@ -1811,12 +1811,21 @@ function addCandidate(url, item, tabId, pageUrl = "") {
         // Resolve its latest merged metadata at click time, then wait for any
         // probe attached to either snapshot before reading the final values.
         const metadataKey = String(tabId) + "|" + candidateIdentityKey(item);
-        let liveItem = candidateMetadataCache.get(metadataKey) || item;
+        const findLiveItem = () => {
+          const exact = candidateMetadataCache.get(metadataKey);
+          if (exact) return exact;
+          const compatible = [...candidateMetadataCache.entries()].filter(([key, cached]) =>
+            key.startsWith(String(tabId) + "|") &&
+            candidateDedupKey(cached.url) === candidateDedupKey(item.url) &&
+            candidateCanMerge(cached, item));
+          return compatible.length === 1 ? compatible[0][1] : item;
+        };
+        let liveItem = findLiveItem();
         if (item.sizeProbePromise) await item.sizeProbePromise;
         if (liveItem.sizeProbePromise && liveItem.sizeProbePromise !== item.sizeProbePromise) {
           await liveItem.sizeProbePromise;
         }
-        liveItem = candidateMetadataCache.get(metadataKey) || liveItem;
+        liveItem = findLiveItem();
         const filename = downloadFilename(activeUrl, liveItem, titleText, outputFormat);
         const thumbnailData = isVideoCandidate ? await capturePageThumbnail(liveItem.thumbnail) : null;
         console.info("[MediaGrab size-debug] extension click item", {
