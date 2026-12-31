@@ -902,10 +902,13 @@ for (const browserName of EXTENSIONS) {
     vm.runInNewContext(code, context);
     assert.deepEqual(
       JSON.parse(JSON.stringify(context.observedHlsPlaylistSize(playlist, observed))),
-      {size:6000,segmentCount:3}
+      {size:6000,segmentCount:3,estimated:false}
     );
-    assert.equal(context.observedHlsPlaylistSize(playlist, observed.slice(0,2)), null,
-      "partial segment observations must not be presented as a complete total");
+    assert.deepEqual(
+      JSON.parse(JSON.stringify(context.observedHlsPlaylistSize(playlist, observed.slice(0,2)))),
+      {size:4500,segmentCount:3,estimated:true,observedSegmentCount:2,observedDuration:12,totalDuration:18},
+      "partial observations should produce a clearly-marked duration-based estimate"
+    );
   });
 
   test(browserName + ": bounds HLS inspection and reuses the public-host probe guard", () => {
