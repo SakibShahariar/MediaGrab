@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.36
+
+- Add a GTK-independent SQLite task ledger with transactional task updates, durable event history, process/engine ownership fields, validated state transitions, and private per-user storage. This establishes the persistence boundary for the upcoming service/reconnect work; the existing queue remains authoritative until the migration and service adapter are integrated.
+
 ## 0.1.35
 
 - Track and disconnect recurring clipboard/scheduled-download callbacks and the network-monitor signal on actual application shutdown; persist resumable queue state and cancel active workers during a real quit.
