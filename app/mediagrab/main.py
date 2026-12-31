@@ -2701,17 +2701,12 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 if not target.is_file():
                     raise OSError("The completed output is not a regular file; it was not deleted.")
                 target.unlink()
-            try:
-                target_key = target.absolute()
-                save_history([
-                    entry for entry in load_history()
-                    if (Path(str(entry["destination"])) / str(entry["filename"])).absolute() != target_key
-                ])
-            except (OSError, ValueError) as exc:
-                self.toast_overlay.add_toast(Adw.Toast.new(
-                    f"File deleted, but its history record could not be updated: {exc}"
-                ))
-            return "Downloaded file deleted."
+            # Keep the completed history record when its output is deleted.
+            # History describes what was downloaded; it is not a live inventory
+            # of files. The history view and duplicate prompt can then explain
+            # that the original path is no longer present instead of forgetting
+            # the completed transfer entirely.
+            return "Downloaded file deleted. Its history entry was kept."
 
         partial = getattr(row.task, "partial_path", None)
         removed = 0
