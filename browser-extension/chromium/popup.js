@@ -308,7 +308,13 @@ async function probeResourceSize(rawUrl, referer = "") {
   let pageReferrer = "";
   try {
     const parsedReferrer = new URL(referer);
-    if (/^https?:$/.test(parsedReferrer.protocol)) pageReferrer = parsedReferrer.href;
+    if (/^https?:$/.test(parsedReferrer.protocol) && !parsedReferrer.username && !parsedReferrer.password) {
+      // Match the source-page context used by Clint Gecko without forwarding
+      // query tokens or fragments from the active page URL.
+      parsedReferrer.search = "";
+      parsedReferrer.hash = "";
+      pageReferrer = parsedReferrer.href;
+    }
   } catch { /* The active tab may be a browser-internal page. */ }
 
   const request = async (method, range = false) => {
@@ -318,7 +324,7 @@ async function probeResourceSize(rawUrl, referer = "") {
       redirect: "follow",
       cache: "no-store",
       referrer: pageReferrer || undefined,
-      referrerPolicy: "strict-origin-when-cross-origin",
+      referrerPolicy: "unsafe-url",
       headers: range ? {Range: "bytes=0-0"} : {},
       signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
         ? AbortSignal.timeout(8000) : undefined
