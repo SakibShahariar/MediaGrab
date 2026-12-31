@@ -281,9 +281,10 @@ class TaskStore:
                         and state in {"Queued", "Interrupted"}
                     ):
                         # A service may finish after GTK has exited. The old
-                        # queue JSON still says Interrupted on the next launch;
-                        # that stale snapshot must not erase the terminal result.
-                        state = existing["state"]
+                        # queue JSON must not overwrite its terminal result,
+                        # final output path, or final byte counts.
+                        synced.append(task_id)
+                        continue
                     if (
                         existing["state"] != state
                         or existing["payload_json"] != payload
