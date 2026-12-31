@@ -1,5 +1,5 @@
 Name:           mediagrab
-Version:        0.1.46
+Version:        0.1.47
 Release:        1%{?dist}
 Summary:        Native Linux download manager with browser media capture
 License:        GPL-3.0-or-later
@@ -77,6 +77,8 @@ PYTHONPATH=app python3 -m pytest -q
 %{_datadir}/mediagrab/browser-extension/chromium/
 
 %changelog
+* Thu Dec 31 2026 MediaGrab contributors <noreply@github.com> - 0.1.47-1
+- Add a GTK-independent task-manager lifecycle API with guarded transitions and quiet progress checkpoints.
 * Thu Dec 31 2026 MediaGrab contributors <noreply@github.com> - 0.1.46-1
 - Correct task-ledger regression expectations and retain completed-state queue semantics.
 * Thu Dec 31 2026 MediaGrab contributors <noreply@github.com> - 0.1.15-1
