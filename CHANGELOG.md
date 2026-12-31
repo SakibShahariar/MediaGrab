@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## v0.1.3 — 2026-12-31
+
+- Preserve estimated video sizes through muxed-stream review handoff and skip redundant native size probes when an estimate is available.
+- Keep the extension version badge below the product name and move popup actions onto a separate row at narrow widths.
+
 ## v0.1.2 — 2026-12-31
 
 - Fix the native-messaging bridge so estimated file sizes from the browser extension reach the desktop confirmation dialog instead of being discarded and triggering a redundant source check.
