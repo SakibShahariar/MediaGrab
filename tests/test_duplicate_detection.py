@@ -311,3 +311,19 @@ def test_deleted_completed_file_remains_in_url_history_and_is_described_as_missi
         "Previously downloaded · file not found",
         str(target),
     )
+
+
+def test_completed_url_duplicate_fingerprint_distinguishes_query_variants() -> None:
+    import hashlib
+
+    first_url = "https://example.test/video.mp4?token=first"
+    second_url = "https://example.test/video.mp4?token=second"
+    first = {
+        "source_url": "https://example.test/video.mp4?…",
+        "source_fingerprint": hashlib.sha256(first_url.encode()).hexdigest(),
+        "outcome": "Completed",
+        "filename": "video.mp4",
+    }
+
+    assert find_completed_url_duplicates(first_url, [first]) == [first]
+    assert find_completed_url_duplicates(second_url, [first]) == []
