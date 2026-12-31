@@ -337,18 +337,30 @@ async function probeResourceSize(rawUrl, referer = "") {
       signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
         ? AbortSignal.timeout(8000) : undefined
     };
-    // Public CDNs often allow wildcard CORS only for credential-free requests.
-    // Send the ordinary request first; use the browser's cookies only when the
-    // server explicitly requires authentication.
+    // Try public access first, but do not treat HTTP 200 without size headers
+    // as success. Some CDNs reveal metadata only with the active site's cookies.
     let response = await fetch(url.href, {...options, credentials: "omit"});
+    const hasSizeHeader = (value) => Boolean(value && value.headers &&
+      (value.headers.get("content-length") || value.headers.get("content-range")));
     log("response", {method, credentials: "omit", status: response.status,
       contentLengthVisible: Boolean(response.headers && response.headers.get("content-length")),
       contentRangeVisible: Boolean(response.headers && response.headers.get("content-range"))});
-    if (response.status === 401 || response.status === 403) {
-      response = await fetch(url.href, {...options, credentials: "include"});
-      log("response", {method, credentials: "include", status: response.status,
-        contentLengthVisible: Boolean(response.headers && response.headers.get("content-length")),
-        contentRangeVisible: Boolean(response.headers && response.headers.get("content-range"))});
+    if (response.status === 401 || response.status === 403 || !hasSizeHeader(response)) {
+      const anonymousResponse = response;
+      try {
+        response = await fetch(url.href, {...options, credentials: "include"});
+        log("response", {method, credentials: "include", status: response.status,
+          contentLengthVisible: Boolean(response.headers && response.headers.get("content-length")),
+          contentRangeVisible: Boolean(response.headers && response.headers.get("content-range"))});
+        if (anonymousResponse.body && typeof anonymousResponse.body.cancel === "function") {
+          try { await anonymousResponse.body.cancel(); } catch { /* Already closed. */ }
+        }
+      } catch (error) {
+        // Credentialed CORS may be rejected even when the anonymous response
+        // is usable. Preserve the anonymous response rather than losing it.
+        log("cookie-retry-unavailable", {name: error && error.name});
+        response = anonymousResponse;
+      }
     }
     return response;
   };
