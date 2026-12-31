@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## v0.1.14 — 2026-12-31
+
+- Retry media-size discovery with the browser's session cookies when anonymous HEAD/Range requests return no usable size, and accept a valid full-response Content-Length when a server ignores Range.
+- Align the desktop app, Firefox, Chromium, and RPM versions at 0.1.14.
+
 ## v0.1.13 — 2026-12-31
 
 - Keep browser-identified media responses as video candidates even when CDN URLs are opaque and response Content-Type is absent, allowing captured response metadata and background size discovery to reach the popup.
