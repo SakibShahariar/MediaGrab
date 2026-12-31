@@ -161,8 +161,12 @@ def test_detected_candidates_probe_size_natively_before_review() -> None:
     assert "self._start_candidate_size_probe(row)" in candidate
     assert "self._start_candidate_size_probe(row)" in extracted
     assert 'else "~" + format_size(resolved_estimate) if resolved_estimate is not None' in review
-    assert 'if expected_size is None and resolved_estimate is None and candidate_row is not None:' in review
+    assert "if expected_size is None and resolved_estimate is None:" in review
+    assert "if candidate_row is not None:" in review
     assert "on_size=lambda size: file_size_row.set_subtitle(format_size(size))" in review
+    assert "review_probe_task = create_download_task(" in review
+    assert "size = review_probe_task.probe_size()" in review
+    assert 'name="mediagrab-review-size-probe"' in review
     assert "resolved_expected_size = (" in review
     assert "candidate_row.expected_size" in review
     assert "expected_size=resolved_expected_size" in review
