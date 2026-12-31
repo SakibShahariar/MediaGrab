@@ -592,3 +592,5 @@ def test_both_browser_popups_forward_only_exact_direct_file_sizes() -> None:
         assert 'extra.kind !== "HLS playlist"' in handoff
         assert 'extra.kind !== "DASH manifest"' in handoff
         assert "size: item.size, estimatedSize: item.estimatedSize" in source
+        assert "item.sizeProbePromise = probeResourceSize(url, pageUrl)" in source
+        assert "if (item.sizeProbePromise) await item.sizeProbePromise;" in source
