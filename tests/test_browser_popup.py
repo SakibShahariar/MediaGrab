@@ -110,6 +110,9 @@ def test_popup_has_compact_layout_and_automatic_detection() -> None:
     assert 'credentials: "omit"' in source
     assert "function isSafeProbeUrl(rawUrl)" in source
     assert "async function probeResourceSize(" not in source
+    assert "estimateHlsPlaylist" not in source
+    assert 'method: "HEAD"' not in source
+    assert 'Range: "bytes=0-0"' not in source
     assert "[MediaGrab size-debug] popup received observed candidates" in source
     assert "[MediaGrab size-debug] final candidates before render" in source
     assert "sizeProbePromise" not in source
