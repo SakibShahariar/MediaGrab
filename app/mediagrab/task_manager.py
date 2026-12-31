@@ -1,7 +1,7 @@
-"""GTK-independent task lifecycle API.
+"""GTK-independent task lifecycle API shared by the UI and transfer service.
 
-This is the stable core boundary for task records. Transfer workers and the
-persistent service will be moved behind this API in later stages.
+The service owns active-transfer lifecycle transitions. GTK uses this API for
+queue projection and compatibility with older persisted queue records.
 """
 from __future__ import annotations
 
