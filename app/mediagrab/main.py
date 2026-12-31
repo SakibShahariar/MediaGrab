@@ -565,6 +565,7 @@ class DownloadRow(Adw.ActionRow):
             audio_url=self.audio_url,
             output_format=self.output_format,
             expected_size=self.expected_size,
+            estimated_size=self.estimated_size,
             candidate_row=self,
         )
 
@@ -4110,6 +4111,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     audio_only=audio_only,
                     speed_limit_kbps=speed_limit_kbps,
                     expected_size=expected_size,
+                    estimated_size=estimated_size,
                 )
                 if candidate_row is not None:
                     self.dismiss_candidate(candidate_row, notify=False)
