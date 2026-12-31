@@ -5,6 +5,8 @@ import json
 import re
 from pathlib import Path
 
+from mediagrab import __version__
+
 ROOT = Path(__file__).resolve().parents[1]
 EXT = ROOT / "browser-extension"
 
@@ -617,7 +619,7 @@ def test_extension_version_is_visible_in_popup_and_sidebar() -> None:
         sidebar = (directory / "sidebar.html").read_text(encoding="utf-8")
         script = (directory / "popup.js").read_text(encoding="utf-8")
         css = (directory / "popup.css").read_text(encoding="utf-8")
-        assert manifest["version"] == "0.1.18"
+        assert manifest["version"] == __version__
         assert 'id="extension-version"' in popup
         assert 'id="extension-version"' in sidebar
         assert 'api.runtime.getManifest().version' in script
