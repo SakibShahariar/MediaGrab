@@ -1186,44 +1186,6 @@ function parseHlsAttributes(value) {
   for (const match of value.matchAll(/([A-Z0-9-]+)=("(?:[^"\\]|\\.)*"|[^,]*)/g)) attrs[match[1]] = match[2].replace(/^"|"$/g, "");
   return attrs;
 }
-async function estimateHlsPlaylist(url, bandwidth = 0) {
-  try {
-    const result = await fetchManifestText(url);
-    const lines = result.text.split(/\r?\n/).map((line) => line.trim());
-    let duration = 0;
-    const segments = [];
-    let hasByteRanges = false;
-    for (const line of lines) {
-      if (line.startsWith("#EXT-X-BYTERANGE")) hasByteRanges = true;
-      if (line.startsWith("#EXT-X-MAP:")) {
-        const mapUri = line.match(/URI="([^"]+)"/);
-        if (mapUri) segments.push(new URL(mapUri[1], result.url).href);
-      } else if (line.startsWith("#EXTINF:")) {
-        const seconds = Number.parseFloat(line.slice(8).split(",", 1)[0]);
-        if (Number.isFinite(seconds) && seconds > 0) duration += seconds;
-      } else if (line && !line.startsWith("#")) segments.push(new URL(line, result.url).href);
-    }
-    let size = null;
-    if (!hasByteRanges && segments.length && segments.length <= 64) {
-      const sizes = await Promise.all(segments.map(async (segment) => {
-        try {
-          let response = await fetchMediaResource(segment, {method: "HEAD"});
-          let raw = response.headers.get("Content-Length");
-          if (response.ok && /^\d+$/.test(raw || "")) return Number(raw);
-          response = await fetchMediaResource(segment, {method: "GET", headers: {Range: "bytes=0-0"}});
-          const range = response.headers.get("Content-Range") || "";
-          const match = response.status === 206 && range.match(/^bytes\s+0-0\/(\d+)$/i);
-          response.body?.cancel();
-          return match ? Number(match[1]) : null;
-        } catch { return null; }
-      }));
-      if (sizes.every((value) => Number.isSafeInteger(value))) size = sizes.reduce((total, value) => total + value, 0);
-    }
-    const estimated = size === null && duration > 0 && bandwidth > 0;
-    if (estimated) size = Math.round(duration * bandwidth / 8);
-    return {duration: duration || null, size, estimated};
-  } catch { return {duration: null, size: null, estimated: false}; }
-}
 async function expandHlsManifest(url, sourceItem, result = null) {
   const playlist = result || await fetchHlsManifestText(url);
   if (!playlist.text.trimStart().startsWith("#EXTM3U")) return [];
