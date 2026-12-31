@@ -878,6 +878,36 @@ for (const browserName of EXTENSIONS) {
     assert.ok(requests.length <= 4, "playlist expansion remains bounded");
   });
 
+
+  test(browserName + ": totals HLS playlist size from observed segment response headers", () => {
+    const start = source.indexOf("function observedHlsPlaylistSize(");
+    const end = source.indexOf("\n    // Convert observed HLS segment response sizes", start);
+    assert.ok(start >= 0 && end > start, "HLS size aggregation helper is present");
+    const code = source.slice(start, end) +
+      "\nthis.observedHlsPlaylistSize = observedHlsPlaylistSize;";
+    const playlistUrl = "https://hls.example.net/video/1080p.m3u8";
+    const playlist = {url: playlistUrl, text: [
+      "#EXTM3U", "#EXT-X-TARGETDURATION:6",
+      "#EXTINF:6,", "seg-1.ts",
+      "#EXTINF:6,", "seg-2.ts",
+      "#EXTINF:6,", "seg-3.ts",
+      "#EXT-X-ENDLIST", ""
+    ].join("\n")};
+    const observed = [
+      {url:"https://hls.example.net/video/seg-1.ts",size:1000},
+      {url:"https://hls.example.net/video/seg-2.ts",size:2000},
+      {url:"https://hls.example.net/video/seg-3.ts",size:3000}
+    ];
+    const context = {URL, candidateDedupKey:value=>value};
+    vm.runInNewContext(code, context);
+    assert.deepEqual(
+      JSON.parse(JSON.stringify(context.observedHlsPlaylistSize(playlist, observed))),
+      {size:6000,segmentCount:3}
+    );
+    assert.equal(context.observedHlsPlaylistSize(playlist, observed.slice(0,2)), null,
+      "partial segment observations must not be presented as a complete total");
+  });
+
   test(browserName + ": bounds HLS inspection and reuses the public-host probe guard", () => {
     const start = source.indexOf("function isSafeProbeUrl(");
     const end = source.indexOf("\nfunction formatBytes(", start);
