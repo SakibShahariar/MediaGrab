@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.31
+
+- Preserve completed download history when the user deletes the downloaded file; history remains a record of the transfer and duplicate checks can identify the now-missing path.
+
 ## 0.1.30
 
 - Make FFmpeg lifecycle diagnostics tolerate process test doubles and wrappers that do not expose a PID, without affecting real subprocess tracking.
