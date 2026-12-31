@@ -35,7 +35,7 @@ def test_desktop_entry_matches_appstream_component_id() -> None:
 
 def test_rpm_spec_packages_every_console_entrypoint_and_native_host_installer() -> None:
     spec = (ROOT / "packaging/rpm/mediagrab.spec").read_text(encoding="utf-8")
-    for command in ("mediagrab", "mediagrab-inspect", "mediagrab-native-host"):
+    for command in ("mediagrab", "mediagrab-inspect", "mediagrab-native-host", "mediagrab-service"):
         assert f"%{{_bindir}}/{command}" in spec
     assert "%{_datadir}/mediagrab/install_native_host.py" in spec
     assert (ROOT / "scripts/install_native_host.py").is_file()
