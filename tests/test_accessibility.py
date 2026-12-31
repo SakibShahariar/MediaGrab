@@ -860,7 +860,7 @@ def test_scheduled_queue_entries_restore_without_interrupted_history() -> None:
     assert "append_history(make_interrupted_history_entry(" in restore
 
     persist = source.split("    def _persist_queue(", 1)[1].split("    def _make_empty_state(", 1)[0]
-    assert 'if state in {"Scheduled", "Paused", "Failed", "Cancelled"}:' in persist
+    assert 'if state in {"Scheduled", "Paused", "Failed", "Cancelled", "Completed"}:' in persist
     assert 'elif state != "Detected":' in persist
     assert 'entry["state"] = "Interrupted"' in persist
     assert 'entry["state"] = state' in persist
