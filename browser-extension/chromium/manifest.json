@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtgwmGhTTzsevtK24LD/VGbMBY+R7SeMW3kQyxS1nk/Klj7R+vtlw3ceKR5RaB2O8u+ENCqFF9lbafxrAJbwO3C6Ot8y8D6krl8Tj/9gceSNOgc0HdgW160rnNU7nI10k07J2MUKr8EjqBmW4Za29EP2Rx8DdxtPjq+3d0L8FsHckaO+IeBhct13OkKteJ0I+S/2a1J4C0FhA0VLVt5A+nY3fvZ9bQ8/9wVKan1vYSgPk+hiZ0uhQ1n87jevk7CjYb3CIDFkuQum2qkqeOMSoag/qkPZ73p0qLPCCYoxrr0U49pPjfrYFhwZVvMRGo/Q9SnM9jU0erM2XqC+5wdOONwIDAQAB",
   "name": "MediaGrab — Send to desktop",
-  "version": "0.1.44",
+  "version": "0.1.45",
   "description": "Send links to MediaGrab and discover downloadable resources on webpages.",
   "minimum_chrome_version": "141",
   "permissions": [
