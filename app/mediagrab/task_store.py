@@ -319,6 +319,90 @@ class TaskStore:
                 (task_id, json.dumps(changes, ensure_ascii=False, separators=(",", ":"))),
             )
 
+
+    def transition_task(
+        self, task_id: str, state: str, *, allowed_from: set[str],
+        **changes: Any,
+    ) -> None:
+        """Atomically validate and record a lifecycle transition."""
+        if not isinstance(state, str) or state not in TASK_STATES:
+            raise ValueError(f"unsupported task state: {state}")
+        if not isinstance(allowed_from, set) or not allowed_from or not allowed_from <= TASK_STATES:
+            raise ValueError("allowed_from must be a non-empty set of task states")
+        if "state" in changes:
+            raise ValueError("state must be supplied as the transition target")
+        unknown = set(changes) - _MUTABLE_FIELDS
+        if unknown:
+            raise ValueError(f"unsupported task fields: {', '.join(sorted(unknown))}")
+        for key in ("bytes_received", "expected_bytes", "process_pid"):
+            value = changes.get(key)
+            if value is not None and (
+                not isinstance(value, int) or isinstance(value, bool) or value < 0
+            ):
+                raise ValueError(f"{key} must be a non-negative integer or null")
+        assignments = ["state = ?"] + [f"{key} = ?" for key in changes]
+        values = [state, *changes.values()]
+        assignments.append("updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')")
+        with self._connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT state FROM tasks WHERE task_id = ?", (task_id,)
+            ).fetchone()
+            if row is None:
+                raise KeyError(task_id)
+            previous = row["state"]
+            if previous not in allowed_from:
+                raise ValueError(
+                    f"cannot transition task {task_id} from {previous} to {state}"
+                )
+            cursor = db.execute(
+                f"UPDATE tasks SET {', '.join(assignments)} "
+                "WHERE task_id = ? AND state = ?",
+                (*values, task_id, previous),
+            )
+            if cursor.rowcount != 1:
+                raise RuntimeError("task state changed during transition")
+            details = {"from": previous, "to": state, **changes}
+            db.execute(
+                "INSERT INTO task_events(task_id, event, details_json) "
+                "VALUES (?, 'state_transition', ?)",
+                (task_id, json.dumps(details, ensure_ascii=False, separators=(",", ":"))),
+            )
+
+    def checkpoint_task(
+        self, task_id: str, *, bytes_received: int,
+        expected_bytes: int | None = None,
+        temporary_path: str | None = None,
+    ) -> None:
+        """Persist transfer progress without adding an event per checkpoint."""
+        for key, value in (
+            ("bytes_received", bytes_received), ("expected_bytes", expected_bytes)
+        ):
+            if value is not None and (
+                not isinstance(value, int) or isinstance(value, bool) or value < 0
+            ):
+                raise ValueError(f"{key} must be a non-negative integer or null")
+        with self._connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT state FROM tasks WHERE task_id = ?", (task_id,)
+            ).fetchone()
+            if row is None:
+                raise KeyError(task_id)
+            if row["state"] not in {"Running", "Paused"}:
+                raise ValueError(
+                    f"cannot checkpoint task in {row['state']} state"
+                )
+            db.execute(
+                """
+                UPDATE tasks SET bytes_received = ?, expected_bytes = ?,
+                    temporary_path = ?,
+                    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                WHERE task_id = ?
+                """,
+                (bytes_received, expected_bytes, temporary_path, task_id),
+            )
+
     def get_task(self, task_id: str) -> dict[str, Any] | None:
         with self._connection() as db:
             row = db.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
