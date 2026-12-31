@@ -36,7 +36,7 @@ def test_popup_scan_is_user_triggered_and_redacts_secrets_in_display() -> None:
     source = (EXT / "chromium" / "popup.js").read_text(encoding="utf-8")
     assert "async function scanActiveTab(options = {})" in source
     assert "performance.getEntriesByType" in source
-    assert 'display.textContent = [languageText, updatedSize, durationLabel ? "Duration " + durationLabel : ""].filter(Boolean).join(" · ");' in source
+    assert 'display.textContent = [languageText, sizeLabel, durationLabel ? "Duration " + durationLabel : ""].filter(Boolean).join(" · ");' in source
     assert 'parsed.host + " · "' not in source
     assert "parsed.pathname" in source
     assert 'type = "add-candidate"' in source
@@ -120,7 +120,7 @@ def test_popup_has_compact_layout_and_automatic_detection() -> None:
     assert "sizeProbePromise" not in source
     assert "Checking source" not in source
     assert "function observedHlsPlaylistSize(playlist, observedCandidates)" in source
-    assert 'sizeSource = "observed-hls-segments"' in source
+    assert 'aggregate.estimated ? "observed-hls-segment-rate" : "observed-hls-segments"' in source
     assert "async function expandHlsVariantTree(" in source
     assert "state.remaining <= 0 || depth >= 4" in source
     assert "function markExpandedHlsVariantUrlsAsGrouped(variants, hiddenUrls)" in source
@@ -265,7 +265,7 @@ def test_popup_hands_off_server_or_generated_download_filename() -> None:
         js = (EXT / browser / "popup.js").read_text(encoding="utf-8")
         assert "function safeFilenamePart(value)" in js
         assert "function downloadFilename(url, item, titleText, outputFormat)" in js
-        assert 'const filename = downloadFilename(activeUrl, item, titleText, outputFormat);' in js
+        assert 'const filename = downloadFilename(activeUrl, liveItem, titleText, outputFormat);' in js
         assert 'sendNative(activeUrl, type, {' in js
         assert 'thumbnail_data: extra.thumbnailData || undefined' in js
         assert 'await capturePageThumbnail(item.thumbnail)' in js
@@ -395,8 +395,13 @@ def test_hls_fetch_supports_public_cors_and_authenticated_fallback() -> None:
         assert 'response.status !== 401 && response.status !== 403' in source
         assert 'credentials: "include"' in source
         assert "const response = await fetchMediaResource(url);" in source
-        assert 'fetchMediaResource(segment, {method: "HEAD"})' in source
-        assert 'fetchMediaResource(segment, {method: "GET", headers: {Range: "bytes=0-0"}})' in source
+        assert "async function fetchManifestText(url)" in source
+        assert "const response = await fetchMediaResource(url);" in source
+        # Segment-size probes are intentionally absent: MediaGrab uses
+        # observed response headers/manifest metadata, not post-selection HEAD
+        # or Range requests that delay the download review flow.
+        assert 'method: "HEAD"' not in source
+        assert 'Range: "bytes=0-0"' not in source
 
 
 def test_sidebar_header_controls_wrap_below_brand() -> None:
@@ -466,8 +471,8 @@ def test_recheck_ignores_stale_scan_results_and_finalizers() -> None:
         assert "await fetchHlsManifestText(item.url)" in scan
         assert "await expandHlsManifest(item.url, item, result)" in scan
         assert "await expandDashManifest(item.url, item)" in scan
-        assert "await probeVideoMetadata(tab.id, batch.map((item) => item.url));" in scan
-        assert scan.index("await probeVideoMetadata(tab.id, batch.map((item) => item.url));") < scan.rindex("if (scanSequence !== activeScanSequence) return;")
+        assert "const shared = await acquireSharedScan(tab, forceScan);" in scan
+        assert scan.index("const shared = await acquireSharedScan(tab, forceScan);") < scan.index("if (scanSequence !== activeScanSequence) return;", scan.index("const shared = await acquireSharedScan(tab, forceScan);"))
         assert scan.index("if (scanSequence !== activeScanSequence) return;") < scan.index("currentTabForCrawl = tab;")
         assert "if (scanSequence !== activeScanSequence) return;" in scan
         assert "if (scanSequence === activeScanSequence) {" in scan
@@ -633,9 +638,9 @@ def test_estimated_video_size_is_not_dropped_for_muxed_streams_or_hidden_by_popu
         source = (directory / "popup.js").read_text(encoding="utf-8")
         css = (directory / "popup.css").read_text(encoding="utf-8")
         handoff = source.split("function sendNative(", 1)[1].split("\n}", 1)[0]
-        estimate_clause = handoff.split("estimated_size:", 1)[1]
-        assert "extra.estimatedSize || extra.audio_url" in estimate_clause
-        assert "!extra.audio_url" not in estimate_clause
+        assert "(extra.estimatedSize || extra.audio_url)" in handoff
+        assert "estimated_size: estimatedSize" in handoff
+        assert "expected_size: expectedSize" in handoff
         assert ".brand-copy { display: flex;" in css
         assert "flex-direction: column" in css
         assert "body:not(.sidebar-page) .topbar-actions { width: 100%" in css
