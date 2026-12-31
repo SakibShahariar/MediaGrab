@@ -3281,7 +3281,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             subtitle=(
                 format_size(expected_size) if expected_size is not None
                 else "~" + format_size(resolved_estimate) if resolved_estimate is not None
-                else "Checking source…"
+                else "Size unavailable"
             ),
         )
         group.add(file_size_row)
