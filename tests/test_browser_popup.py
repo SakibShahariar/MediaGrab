@@ -637,3 +637,15 @@ def test_estimated_video_size_is_not_dropped_for_muxed_streams_or_hidden_by_popu
         assert ".brand-copy { display: flex;" in css
         assert "flex-direction: column" in css
         assert "body:not(.sidebar-page) .topbar-actions { width: 100%" in css
+
+
+def test_recheck_keeps_existing_candidate_tiles_visible_until_results_are_ready() -> None:
+    for browser in ("firefox", "chromium"):
+        source = (EXT / browser / "popup.js").read_text(encoding="utf-8")
+        scan = source[source.index("async function scanActiveTab(options = {})"):source.index("\n\nif (pinToggleButton)")]
+        assert 'const previousCandidateCount = list.querySelectorAll(".candidate").length;' in scan
+        assert 'statusNode.textContent = previousCandidateCount ? "Updating results…" : "Scanning…";' in scan
+        assert "list.replaceChildren();" not in scan.split("try {", 1)[0]
+        assert "resetCandidateListForReplacement();" in scan
+        assert 'Refresh failed; showing previous results.' in scan
+        assert "function resetCandidateListForReplacement()" in source
