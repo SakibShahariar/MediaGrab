@@ -545,3 +545,11 @@ The first implementation phase now exists in the repository. This is intentional
 5. Add integration tests for window recreation during HTTP transfer, UI restart while the service continues, service death with child survival, full process-tree termination, stale PID reuse, and interrupted finalization.
 
 Do not enable SQLite-only restore or remove the legacy queue until these gates have passing integration coverage and a reversible migration path.
+
+### 10.7 Core task-manager API (0.1.47)
+
+- `app/mediagrab/task_manager.py` introduces a GTK-independent API for task submission, guarded lifecycle transitions, byte checkpoints, queue snapshots, task lookup/listing, and event history.
+- State transitions are checked against an explicit transition graph and committed atomically with their lifecycle event. A stale or invalid transition is rejected instead of silently overwriting a newer state.
+- Progress checkpoints are restricted to Running/Paused tasks and update byte counts and temporary-path metadata without generating a lifecycle event for every checkpoint.
+- The GTK window now depends on `TaskManager` rather than constructing the SQLite store directly. At this stage it uses the manager to synchronize snapshots; queue scheduling, worker ownership, and transfer control still remain in the existing window/application process.
+- This is the first API seam for moving orchestration behind the core. It is not yet an independent service and does not claim GUI-process restart recovery.
