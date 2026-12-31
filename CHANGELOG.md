@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.39
+
+- Assign each download attempt its own persistent ID so a later download of the same URL does not overwrite the earlier completed task record.
+- Preserve task IDs through queue restore and queue snapshots, while retaining a deterministic fallback for older queue entries.
+- Continue periodic five-second byte checkpoints and retain completed task history independently of the active queue.
+
 ## 0.1.38
 
 - Checkpoint active transfer progress to the durable task ledger every five seconds, keeping restart metadata current without writing on every network chunk.
