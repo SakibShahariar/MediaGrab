@@ -465,7 +465,7 @@ def test_individual_handoff_clears_bulk_selection_and_disables_readd() -> None:
 def test_recheck_ignores_stale_scan_results_and_finalizers() -> None:
     for browser in ("chromium", "firefox"):
         source = (EXT / browser / "popup.js").read_text(encoding="utf-8")
-        scan = source.split("async function scanActiveTab(options = {}) {", 1)[1].split("\nfunction estimateHlsVariantSize", 1)[0]
+        scan = source.split("async function scanActiveTab(options = {}) {", 1)[1].split("\n\nif (pinToggleButton)", 1)[0]
         assert "const scanSequence = ++activeScanSequence;" in scan
         assert scan.count("if (scanSequence !== activeScanSequence) return;") >= 5
         assert "await fetchHlsManifestText(item.url)" in scan
