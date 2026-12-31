@@ -177,3 +177,21 @@ def test_completed_queue_item_is_retained_as_history(tmp_path: Path) -> None:
     # Removing it from the active queue must not erase the durable record.
     assert store.sync_queue_snapshot([]) == []
     assert store.get_task(task_id)["state"] == "Completed"
+
+
+def test_distinct_download_attempts_keep_separate_history(tmp_path: Path) -> None:
+    store = TaskStore(tmp_path / "tasks.sqlite3")
+    base = {
+        "url": "https://example.test/same.bin",
+        "filename": "same.bin",
+        "ledger_destination": "/downloads",
+        "ledger_state": "Completed",
+        "task_id": "attempt-one",
+    }
+    first = store.sync_queue_snapshot([base])[0]
+    second_entry = dict(base, task_id="attempt-two", ledger_state="Queued", bytes_received=0)
+    second = store.sync_queue_snapshot([second_entry])[0]
+    assert first != second
+    assert store.get_task(first)["state"] == "Completed"
+    assert store.get_task(second)["state"] == "Queued"
+    assert len(store.list_tasks()) == 2
