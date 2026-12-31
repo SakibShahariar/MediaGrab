@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.29
+
+- Keep the GTK application and GLib event loop held while downloads are active or queued, so a transient window loss cannot leave worker threads running without a responsive application.
+- Retain a strong reference to the live main window and reuse its in-memory queue on activation instead of rebuilding an interrupted queue from disk.
+
 ## 0.1.28
 
 - Add privacy-safe process lifecycle diagnostics for application/window activation, download worker threads, and FFmpeg child processes to investigate GUI disappearance and stale queue restoration.
