@@ -188,3 +188,16 @@ def test_browser_size_metadata_reaches_review_and_queue_rows() -> None:
     assert "expected_size=expected_size" in queue
     assert "expected_size=self.expected_size" in source
     assert '"expected_size": row.expected_size' in source
+
+
+
+def test_unknown_queued_items_do_not_hide_known_active_download_eta() -> None:
+    source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    summary = source.split("def _update_summary(", 1)[1].split(
+        "def _refresh_footer_visibility(", 1
+    )[0]
+    assert 'unknown_active = [row for row in active if row.expected_size is None]' in summary
+    assert 'if unknown_active:' in summary
+    assert '(_("Known remaining") if partial_estimate else _("Remaining"))' in summary
+    assert '(_("Known ETA") if partial_estimate else _("Estimated time"))' in summary
+    assert 'self.activity_stat_values["eta"].set_text(_("Unknown size"))' in summary
