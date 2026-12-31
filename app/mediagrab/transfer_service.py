@@ -44,6 +44,19 @@ def socket_path() -> Path:
     return runtime_dir() / "service.sock"
 
 
+def _process_start_identity(pid: int) -> str | None:
+    """Return Linux /proc start-time ticks, resistant to PID reuse."""
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
+        return None
+    try:
+        stat_line = Path(f"/proc/{pid}/stat").read_text(encoding="ascii")
+        # comm is parenthesized and may itself contain spaces or parentheses.
+        fields = stat_line[stat_line.rfind(")") + 2:].split()
+        return fields[19]  # field 22 overall: process start time since boot
+    except (OSError, IndexError, UnicodeError):
+        return None
+
+
 def _read_message(stream: socket.socket) -> dict[str, Any]:
     data = bytearray()
     while not data.endswith(b"\n"):
@@ -114,9 +127,22 @@ class TransferService:
         # authority. Any prior Running records belonged to a dead service;
         # they are retryable, not evidence of live workers.
         for stale in self.manager.list({"Running"}):
+            old_pid = stale.get("process_pid")
+            old_identity = stale.get("process_started")
+            if (
+                isinstance(old_pid, int) and old_pid != os.getpid()
+                and isinstance(old_identity, str) and old_identity
+                and _process_start_identity(old_pid) == old_identity
+            ):
+                server.close()
+                raise RuntimeError(
+                    "A previous MediaGrab service process still matches the recorded identity; "
+                    "refusing to start a second transfer owner"
+                )
             try:
                 self.manager.transition(
                     stale["task_id"], "Interrupted", process_pid=None,
+                    process_started=None,
                     error="Transfer service restarted; task requires reconciliation",
                 )
             except (KeyError, ValueError):
@@ -217,7 +243,10 @@ class TransferService:
             else:
                 if existing["state"] != "Queued":
                     self.manager.transition(task_id, "Queued", process_pid=None, error=None)
-            self.manager.transition(task_id, "Running", process_pid=os.getpid())
+            self.manager.transition(
+                task_id, "Running", process_pid=os.getpid(),
+                process_started=_process_start_identity(os.getpid()),
+            )
             self._tasks[task_id] = task
             self._progress[task_id] = {
                 "bytes_received": int(existing.get("bytes_received", 0)) if existing else 0,
@@ -270,7 +299,9 @@ class TransferService:
         finally:
             with _LOCK:
                 try:
-                    changes: dict[str, Any] = {"process_pid": None}
+                    changes: dict[str, Any] = {
+                        "process_pid": None, "process_started": None,
+                    }
                     if state == "Completed":
                         changes["output_path"] = detail
                     elif state == "Failed":
