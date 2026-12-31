@@ -201,3 +201,23 @@ def test_parse_browser_metadata_validates_media_kind() -> None:
     invalid = json.dumps({"url": "https://example.test/stream", "media_kind": "video"})
     with pytest.raises(ValueError, match="media_kind"):
         parse_command(["--add-candidate-metadata", invalid])
+
+
+def test_parse_browser_review_metadata_preserves_estimated_size():
+    payload = json.dumps({
+        "url": "https://cdn.example.test/video.mp4",
+        "title": "Video.mp4",
+        "format": "mp4",
+        "estimated_size": 987654321,
+    })
+    action, argument, title, output_format = parse_command(["--review-url-metadata", payload])
+    assert action == "review-url-metadata"
+    assert json.loads(argument) == json.loads(payload)
+    assert title is None and output_format is None
+
+
+@pytest.mark.parametrize("size", [True, 0, -1, 1.25, "100", 2**53])
+def test_parse_browser_metadata_rejects_invalid_estimated_size(size):
+    payload = json.dumps({"url": "https://example.test/file.mp4", "estimated_size": size})
+    with pytest.raises(ValueError, match="estimated_size"):
+        parse_command(["--review-url-metadata", payload])
