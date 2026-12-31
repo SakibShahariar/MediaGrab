@@ -231,3 +231,11 @@ def test_extension_estimated_size_skips_confirmation_probe_and_reaches_download_
     assert "if expected_size is None and resolved_estimate is None and candidate_row is not None:" in review
     assert "estimated_size=self.estimated_size" in candidate
     assert "estimated_size=estimated_size" in source.split("def add_download_url(", 1)[1].split("def _show_completed_duplicate_dialog(", 1)[0]
+
+
+def test_desktop_application_displays_its_build_version() -> None:
+    source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert "from mediagrab import __version__" in source
+    assert 'self.set_title(f"MediaGrab v{__version__}")' in source
+    assert 'subtitle=f"MediaGrab v{__version__}"' in source
+    assert 'subtitle=f"v{__version__}"' in source
