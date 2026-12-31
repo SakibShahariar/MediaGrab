@@ -220,3 +220,11 @@ def test_history_persists_url_fingerprint_without_storing_query_credentials(tmp_
     restored = load_history(path)
     assert restored[0]["source_fingerprint"] == entry["source_fingerprint"]
     assert "secret" not in path.read_text(encoding="utf-8")
+
+    # History edits (for example, removing another row from history) must not
+    # discard the fingerprint and silently weaken duplicate detection.
+    from mediagrab.history_store import save_history
+
+    rewritten = tmp_path / "rewritten-history.json"
+    save_history(restored, rewritten)
+    assert load_history(rewritten)[0]["source_fingerprint"] == entry["source_fingerprint"]
