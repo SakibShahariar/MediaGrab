@@ -19,6 +19,7 @@ test = ["pytest>=8"]
 mediagrab = "mediagrab.main:main"
 mediagrab-native-host = "mediagrab.native_host:main"
 mediagrab-inspect = "mediagrab.media_inspector:main"
+mediagrab-service = "mediagrab.transfer_service:main"
 
 [tool.setuptools.packages.find]
 where = ["app"]
