@@ -390,6 +390,13 @@ for (const browserName of EXTENSIONS) {
     assert.equal(encodedHead.estimated, true, "compressed HEAD lengths remain estimates");
     assert.equal(calls[0].credentials, "include", "probe uses the active browser cookie context");
     assert.equal(calls[0].referrer, "https://page.example.org/watch");
+    const sanitizedReferrer = await context.probeResourceSize(
+      "https://cdn.example.com/file.bin", "https://page.example.org/watch?session=secret#player");
+    assert.equal(sanitizedReferrer.bytes, 123456);
+    assert.equal(calls[1].referrer, "https://page.example.org/watch",
+      "cross-origin size probes preserve the page path but strip query tokens and fragments");
+    assert.match(source, /referrerPolicy: "unsafe-url"/,
+      "the sanitized page referrer must not be reduced to origin-only on cross-origin requests");
 
     const rangeCalls = [];
     const rangeContext = {
