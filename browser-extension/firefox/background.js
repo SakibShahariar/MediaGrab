@@ -158,14 +158,14 @@ async function probeResourceSize(url) {
       const length = response.headers.get("Content-Length") || "";
       if (options.method === "HEAD") {
         response.body?.cancel();
-        if (response.ok && /^\\d+$/.test(length)) {
+        if (response.ok && /^\d+$/.test(length)) {
           const size = Number(length);
           if (Number.isSafeInteger(size) && size >= 0) return size;
         }
         continue;
       }
       const range = response.headers.get("Content-Range") || "";
-      const match = response.status === 206 && range.match(/^bytes\\s+0-0\\/(\\d+)$/i);
+      const match = response.status === 206 && range.match(/^bytes\s+0-0\/(\d+)$/i);
       response.body?.cancel();
       if (match) {
         const size = Number(match[1]);
