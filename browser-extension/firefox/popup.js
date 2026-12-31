@@ -1758,11 +1758,14 @@ function addCandidate(url, item, tabId, pageUrl = "") {
   display.textContent = [languageText, sizeLabel, durationLabel ? "Duration " + durationLabel : ""].filter(Boolean).join(" · ");
   const hasKnownSize = Number.isSafeInteger(item.size) && item.size >= 0;
   if (!hasKnownSize && !item.estimatedSize && !isManifest && item.kind !== "Media segment" && !item.mediaKind) {
-    probeResourceSize(url, pageUrl).then((result) => {
-      if (!result || !node.isConnected) return;
+    // Keep the in-flight probe on the candidate. The user may click Download
+    // before the network probe finishes; handoff must await this same promise.
+    item.sizeProbePromise = probeResourceSize(url, pageUrl).then((result) => {
+      if (!result) return null;
       item.size = result.bytes;
       item.estimatedSize = result.estimated;
       item.sizeSource = result.source;
+      if (!node.isConnected) return result;
       const updatedSize = (result.estimated ? "~" : "") + formatBytes(result.bytes);
       display.textContent = [languageText, updatedSize, durationLabel ? "Duration " + durationLabel : ""].filter(Boolean).join(" · ");
       if (!detailsPanel.hidden) updateDetailsPanel();
@@ -1770,7 +1773,8 @@ function addCandidate(url, item, tabId, pageUrl = "") {
       updateSelectionSummary();
       const group = node.closest(".resource-group");
       if (group) sortCandidateGroup(group);
-    });
+      return result;
+    }).catch(() => null);
   }
 
   function makeAction(type, label, doneLabel, className) {
@@ -1781,6 +1785,10 @@ function addCandidate(url, item, tabId, pageUrl = "") {
       button.disabled = true;
       button.textContent = "Sending…";
       try {
+        // Never race the metadata handoff against the asynchronous size probe.
+        // If the server does not expose a usable length, the desktop can still
+        // perform its own transfer-side probe and report the actual total.
+        if (item.sizeProbePromise) await item.sizeProbePromise;
         const filename = downloadFilename(activeUrl, item, titleText, outputFormat);
         const thumbnailData = isVideoCandidate ? await capturePageThumbnail(item.thumbnail) : null;
         const response = await sendNative(activeUrl, type, {
