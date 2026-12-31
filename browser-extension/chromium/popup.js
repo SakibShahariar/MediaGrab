@@ -1,5 +1,11 @@
 /* Page scan + automatic per-session media response detection. */
 const api = typeof browser !== "undefined" ? browser : chrome;
+const extensionVersion = api.runtime.getManifest().version;
+const extensionVersionNode = document.getElementById("extension-version");
+if (extensionVersionNode) {
+  extensionVersionNode.textContent = "v" + extensionVersion;
+  extensionVersionNode.title = "Browser extension version " + extensionVersion;
+}
 const HOST_NAME = "io.github.sakibshahariar.mediagrab";
 const STORAGE_KEY = "mediagrabDetectedCandidates";
 
