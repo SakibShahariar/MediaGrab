@@ -39,16 +39,6 @@ from mediagrab.task_factory import create_download_task
 from mediagrab.queue_store import load_queue, save_queue
 from mediagrab.history_store import append_history, make_history_entry, make_interrupted_history_entry, load_history, save_history, clear_history
 
-def _log_size_handoff(stage: str, **fields: object) -> None:
-    """Write privacy-safe size-handoff diagnostics for troubleshooting."""
-    try:
-        path = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "mediagrab" / "size-handoff-debug.log"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("a", encoding="utf-8") as stream:
-            stream.write(json.dumps({"stage": stage, **fields}, separators=(",", ":")) + "\\n")
-    except OSError:
-        pass
-
 from mediagrab.history_filter import matches_history_entry, load_history_filter_preferences, save_history_filter_preferences
 from mediagrab.duplicate_detection import (
     has_pending_duplicate,
@@ -252,6 +242,17 @@ def format_size(value: int) -> str:
         amount /= 1024
     return f"{amount:.1f} TB"
 
+
+
+def _log_size_handoff(stage: str, **fields: object) -> None:
+    """Write privacy-safe size-handoff diagnostics for troubleshooting."""
+    try:
+        path = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "mediagrab" / "size-handoff-debug.log"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps({"stage": stage, **fields}, separators=(",", ":")) + "\n")
+    except OSError:
+        pass
 
 class DownloadRow(Adw.ActionRow):
     """One queue item, including progress, cancellation, and retry controls."""
