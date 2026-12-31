@@ -22,7 +22,7 @@ TASK_STATES = {
 _MUTABLE_FIELDS = {
     "state", "output_path", "temporary_path", "bytes_received",
     "expected_bytes", "engine", "process_pid", "process_started",
-    "error", "updated_at",
+    "error",
 }
 
 
@@ -231,9 +231,21 @@ class TaskStore:
                 payload = json.dumps(entry, ensure_ascii=False, separators=(",", ":"))
                 output_path = str(Path(destination) / filename) if destination and filename else None
                 existing = db.execute(
-                    "SELECT state, payload_json, output_path FROM tasks WHERE task_id = ?",
+                    "SELECT source_url, state, payload_json, output_path FROM tasks WHERE task_id = ?",
                     (task_id,),
                 ).fetchone()
+                if existing is not None and existing["source_url"] != source_url:
+                    task_id = fallback_id
+                    existing = db.execute(
+                        "SELECT source_url, state, payload_json, output_path FROM tasks WHERE task_id = ?",
+                        (task_id,),
+                    ).fetchone()
+                received = entry.get("bytes_received", 0)
+                if not isinstance(received, int) or isinstance(received, bool) or received < 0:
+                    received = 0
+                expected = entry.get("expected_bytes")
+                if not isinstance(expected, int) or isinstance(expected, bool) or expected < 0:
+                    expected = None
                 if existing is None:
                     engine = "ffmpeg" if str(source_url).lower().split("?", 1)[0].endswith((".m3u8", ".mpd")) else "http"
                     db.execute("""
@@ -261,8 +273,7 @@ class TaskStore:
                         WHERE task_id = ?
                     """, (
                         state, payload, output_path,
-                        max(0, int(entry.get("bytes_received", 0) or 0)),
-                        entry.get("expected_bytes"), task_id,
+                        received, expected, task_id,
                     ))
                     if existing["state"] != state:
                         db.execute(
