@@ -93,6 +93,11 @@ def parse_command(args: list[str]) -> tuple[str, str | None, str | None, str | N
             isinstance(size, bool) or not isinstance(size, int) or not 0 <= size <= 2**53 - 1
         ):
             raise ValueError("expected_size must be a non-negative safe integer")
+        estimate = payload.get("estimated_size")
+        if estimate is not None and (
+            isinstance(estimate, bool) or not isinstance(estimate, int) or not 1 <= estimate <= 2**53 - 1
+        ):
+            raise ValueError("estimated_size must be a positive safe integer")
         output_format = payload.get("format")
         if output_format is not None and output_format not in {"mkv", "mp4", "m4a", "vtt"}:
             raise ValueError("FORMAT must be mkv, mp4, m4a or vtt")
