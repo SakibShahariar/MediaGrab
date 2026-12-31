@@ -22,7 +22,7 @@ def test_task_and_event_are_created_transactionally(tmp_path: Path) -> None:
     assert task is not None
     assert task["state"] == "Queued"
     assert task["payload"] == {"filename": "video.mp4", "connections": 4}
-    assert task["output_path"] == "/published/final-video.mp4"
+    assert task["output_path"] == "/downloads/video.mp4"
     assert len(store.events(task_id)) == 1
     assert store.events(task_id)[0]["event"] == "created"
 
@@ -140,7 +140,7 @@ def test_queue_snapshot_sync_is_idempotent_and_tracks_live_state(tmp_path: Path)
     assert task["state"] == "Running"
     assert task["bytes_received"] == 4096
     assert task["expected_bytes"] == 16384
-    assert task["output_path"] == "/downloads/video.mp4"
+    assert task["output_path"] == "/published/final-video.mp4"
     assert store.events(first[0])[0]["event"] == "queue_snapshot_created"
 
     updated = dict(entry, ledger_state="Paused", bytes_received=8192)
