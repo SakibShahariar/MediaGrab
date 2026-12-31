@@ -61,8 +61,12 @@ def test_missing_corrupt_and_non_list_history_load_as_empty(tmp_path: Path) -> N
     assert load_history(path) == []
     path.write_text("{broken", encoding="utf-8")
     assert load_history(path) == []
+    assert not path.exists()
+    assert (tmp_path / "history.json.corrupt").read_text(encoding="utf-8") == "{broken"
     path.write_text(json.dumps({"not": "a list"}), encoding="utf-8")
     assert load_history(path) == []
+    assert not path.exists()
+    assert (tmp_path / "history.json.corrupt.1").is_file()
 
 
 def test_invalid_records_are_ignored_and_invalid_appends_rejected(tmp_path: Path) -> None:
