@@ -33,8 +33,10 @@ def _validated_size(message: dict[str, object], field: str) -> int | None:
     value = message.get(field)
     if value is None:
         return None
-    if isinstance(value, bool) or not isinstance(value, int) or not 0 < value <= 2**53 - 1:
-        raise ProtocolError(f"{field} must be a positive safe integer")
+    minimum = 0 if field == "expected_size" else 1
+    if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= 2**53 - 1:
+        qualifier = "non-negative" if minimum == 0 else "positive"
+        raise ProtocolError(f"{field} must be a {qualifier} safe integer")
     return value
 
 
