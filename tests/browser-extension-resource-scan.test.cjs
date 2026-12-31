@@ -921,7 +921,14 @@ for (const browserName of EXTENSIONS) {
       JSON.parse(JSON.stringify(bitrateContext.estimateHlsVariantSize({
         url:playlistUrl, text:["#EXTM3U","#EXTINF:60,","a.ts","#EXTINF:40,","b.ts"].join("\n")
       }, 1200000))),
-      {size:15000000,duration:100,estimated:true}
+      {size:12000000,duration:100,estimated:true}
+    );
+    assert.deepEqual(
+      JSON.parse(JSON.stringify(bitrateContext.estimateHlsVariantSize({
+        url:playlistUrl, text:["#EXTM3U","#EXTINF:197,","a.ts"].join("\n")
+      }, 1000000))),
+      {size:19700000,duration:197,estimated:true},
+      "peak bitrate fallback uses a conservative average-rate estimate"
     );
   });
 
