@@ -25,7 +25,7 @@ def test_manifest_review_remains_an_explicit_stream_selection_flow() -> None:
 def test_download_details_show_destination_and_size_context() -> None:
     source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
     assert '("Source host", source_host)' in source
-    assert '("Size", format_size(row.expected_size) if row.expected_size is not None else "Unknown")' in source
+    assert '("Size", format_size(row.expected_size) if row.expected_size is not None else "~" + format_size(row.estimated_size) if row.estimated_size is not None else "Unknown")' in source
     assert '("Destination", str(destination_path))' in source
     assert '("Output path", str(output_path))' in source
 
@@ -202,10 +202,12 @@ def test_unknown_queued_items_do_not_hide_known_active_download_eta() -> None:
     summary = source.split("def _update_summary(", 1)[1].split(
         "def _refresh_footer_visibility(", 1
     )[0]
-    assert 'unknown_active = [row for row in active if row.expected_size is None]' in summary
+    assert 'known_rows = [row for row in live_rows if row.expected_size is not None or row.estimated_size is not None]' in summary
+    assert 'unknown_active = [row for row in active if row.expected_size is None and row.estimated_size is None]' in summary
+    assert 'partial_estimate = bool(unknown_rows)' in summary
     assert 'if unknown_active:' in summary
-    assert '(_("Known remaining") if partial_estimate else _("Remaining"))' in summary
-    assert '(_("Known ETA") if partial_estimate else _("Estimated time"))' in summary
+    assert '_("Known remaining") if partial_estimate else (' in summary
+    assert '_("Known ETA") if partial_estimate else (' in summary
     assert 'self.activity_stat_values["eta"].set_text(_("Unknown size"))' in summary
 
 
@@ -216,7 +218,7 @@ def test_hls_estimated_size_is_used_for_approximate_eta() -> None:
     assert "estimated_total = reported_total is None" in source
     assert "self.estimated_size = None" in source
     assert "estimated_size=variant.estimated_size_bytes if not variant.size_is_exact else None" in source
-    assert '(_("Estimated ETA") if has_estimates else (' in source
+    assert '_("Estimated ETA") if has_estimates else (' in source
     assert "row.estimated_size is not None" in source
 
 
@@ -225,7 +227,7 @@ def test_extension_estimated_size_skips_confirmation_probe_and_reaches_download_
     source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
     review = source.split("def _show_download_review(", 1)[1].split("def inspect_media_url(", 1)[0]
     candidate = source.split("def _on_candidate_action(", 1)[1].split("def _on_dismiss_candidate(", 1)[0]
-    assert "estimated_size=estimated_size" in review
+    assert "estimated_size: int | None = None" in review
     assert "else candidate_row.estimated_size if candidate_row is not None else None" in review
     assert 'else "~" + format_size(resolved_estimate)' in review
     assert "if expected_size is None and resolved_estimate is None and candidate_row is not None:" in review
