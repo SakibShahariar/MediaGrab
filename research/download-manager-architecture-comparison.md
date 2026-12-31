@@ -553,3 +553,32 @@ Do not enable SQLite-only restore or remove the legacy queue until these gates h
 - Progress checkpoints are restricted to Running/Paused tasks and update byte counts and temporary-path metadata without generating a lifecycle event for every checkpoint. Omitted expected-size and temporary-path values preserve the last known metadata.
 - The GTK window reports task creation and lifecycle changes through `TaskManager`: worker start records the owning application PID; retry, pause, completion, failure, and cancellation are recorded through guarded transitions. Periodic JSON/SQLite snapshots remain as a compatibility mirror.
 - The service boundary is not complete: queue scheduling, transfer worker threads, and FFmpeg process ownership still remain in the GTK application process. A GUI crash can therefore still interrupt active transfers; the ledger is not yet a reconnectable transfer service.
+
+
+### 10.8 Independent transfer-service foundation (unreleased)
+
+The first service-side implementation has been added, but GTK has **not yet been migrated to use it**. This is a foundation milestone, not a claim that GUI-independent downloads are already working.
+
+#### Added
+
+- `app/mediagrab/transfer_service.py` implements a separate user-session process with a private Unix-domain socket, bounded newline-delimited JSON messages, protocol versioning, and a single-user runtime directory.
+- The service constructs and owns the existing HTTP or FFmpeg task object, runs it in a service-owned worker thread, and owns the FFmpeg child through the existing `MediaStreamTask` lifecycle.
+- `app/mediagrab/transfer_client.py` provides service startup, readiness probing, task submission, listing, pause, and cancellation operations.
+- The `mediagrab-service` command exposes the service entry point for diagnostics and packaging.
+- The service records task progress and terminal outcomes through the existing SQLite task manager. On acquiring its socket endpoint after a restart, it marks stale Running records Interrupted rather than assuming their previous workers survived.
+- IPC tests cover protocol-version rejection, oversized messages, command validation, private runtime-directory permissions, and orphaned Running-task recovery.
+
+#### Not yet implemented or proven
+
+- GTK still starts its own transfer worker threads and does not submit transfers to `TransferClient`. The service is therefore not yet the active transfer authority.
+- The reconnecting GTK poll/event loop, service-owned pause/cancel wiring, and recovery of the visible queue are outstanding.
+- Process identity and FFmpeg child reconciliation are not implemented. A PID alone is not sufficient for adoption or signalling.
+- The service's runtime behaviour, transfer survival after GTK termination, and restart recovery still require CI and end-to-end integration evidence.
+
+#### Next gates
+
+1. Route new and retried GTK downloads through `TransferClient`; remove GTK ownership of transfer worker threads only after progress and terminal-state projection are covered.
+2. Reconnect and rebuild the UI projection from service/SQLite state without submitting duplicate tasks.
+3. Add end-to-end tests proving that an HTTP transfer continues after the GTK process exits and can be observed by a newly launched GTK client.
+4. Add FFmpeg process-tree ownership, service-crash reconciliation, partial-file validation, and PID-reuse tests.
+5. Only after those gates pass, treat the service architecture as a completed feature and make a release-level version decision.
