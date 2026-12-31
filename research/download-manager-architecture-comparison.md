@@ -512,7 +512,7 @@ The useful patterns are not simply "add a pause button" or "store more queue fie
 **Priority recommendation:** borrow Motrix's ownership/reconciliation/finalization model, Persepolis's per-transfer checkpoint discipline and explicit remove-vs-delete distinction, and uGet's compact GTK queue/category interaction patterns. Do not copy Persepolis's "block app close while active" policy into MediaGrab: the more robust long-term target is for downloads to remain owned by a persistent core/service while the GTK window can close and reopen independently.
 
 
-### 10.6 MediaGrab implementation progress (0.1.42)
+### 10.6 MediaGrab implementation progress (0.1.46)
 
 The first implementation phase now exists in the repository. This is intentionally a **mirrored ledger**, not yet the authoritative task manager or a persistent transfer service.
 
