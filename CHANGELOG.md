@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.44
+
+- Restrict the MediaGrab task-state directory to the owning user where supported.
+- Reject non-string task states cleanly instead of leaking type errors from set membership checks.
+
 ## 0.1.43
 
 - Persist received and expected byte counts in the same transaction that first creates a queue-ledger task, not only on later checkpoints.
