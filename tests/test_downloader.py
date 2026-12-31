@@ -2689,3 +2689,58 @@ def test_split_segment_manifest_resumes_after_interrupted_recovery(
         server.shutdown()
         thread.join(timeout=2)
         server.server_close()
+
+
+def test_pause_interrupts_a_blocked_single_response_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from mediagrab.downloader import DownloadPaused
+
+    task = DownloadTask("https://example.test/file.bin", tmp_path, timeout=10)
+    read_started = threading.Event()
+    response_closed = threading.Event()
+
+    class BlockingResponse:
+        status = 200
+        headers = {"Content-Length": "4"}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def close(self):
+            response_closed.set()
+
+        def geturl(self):
+            return "https://example.test/file.bin"
+
+        def read(self, _size):
+            read_started.set()
+            if not response_closed.wait(timeout=2):
+                raise AssertionError("pause did not close the blocked response")
+            raise OSError("response closed by pause")
+
+    monkeypatch.setattr(task, "_open_with_retry", lambda _request: BlockingResponse())
+    errors: list[BaseException] = []
+
+    def run_download() -> None:
+        try:
+            task.run()
+        except BaseException as exc:
+            errors.append(exc)
+
+    worker = threading.Thread(target=run_download)
+    worker.start()
+    assert read_started.wait(timeout=1)
+    task.pause()
+    worker.join(timeout=2)
+
+    assert not worker.is_alive()
+    assert response_closed.is_set()
+    assert len(errors) == 1
+    assert isinstance(errors[0], DownloadPaused)
+    assert task.state == "paused"
+    assert (tmp_path / "file.bin.part").exists()
+    assert not (tmp_path / "file.bin").exists()
