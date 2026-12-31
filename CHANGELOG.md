@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.40
+
+- Harden task-ledger snapshots against malformed byte checkpoints and accidental task-ID collisions.
+- Make update timestamps store-managed rather than accepting caller-supplied values.
+- Preserve completed download attempts as independent records when the same URL is downloaded again.
+
 ## 0.1.39
 
 - Assign each download attempt its own persistent ID so a later download of the same URL does not overwrite the earlier completed task record.
