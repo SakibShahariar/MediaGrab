@@ -910,16 +910,16 @@ for (const browserName of EXTENSIONS) {
       "partial observations should produce a clearly-marked duration-based estimate"
     );
     const bitrateStart = source.indexOf("function estimateHlsVariantSize(");
-    const bitrateEnd = source.indexOf("\\nfunction observedHlsPlaylistSize(", bitrateStart);
+    const bitrateEnd = source.indexOf("\nfunction observedHlsPlaylistSize(", bitrateStart);
     assert.ok(bitrateStart >= 0 && bitrateEnd > bitrateStart,
       "unobserved quality fallback estimator is present");
     const bitrateCode = source.slice(bitrateStart, bitrateEnd) +
-      "\\nthis.estimateHlsVariantSize = estimateHlsVariantSize;";
+      "\nthis.estimateHlsVariantSize = estimateHlsVariantSize;";
     const bitrateContext = {URL};
     vm.runInNewContext(bitrateCode, bitrateContext);
     assert.deepEqual(
       JSON.parse(JSON.stringify(bitrateContext.estimateHlsVariantSize({
-        url:playlistUrl, text:["#EXTM3U","#EXTINF:60,","a.ts","#EXTINF:40,","b.ts"].join("\\n")
+        url:playlistUrl, text:["#EXTM3U","#EXTINF:60,","a.ts","#EXTINF:40,","b.ts"].join("\n")
       }, 1200000))),
       {size:15000000,duration:100,estimated:true}
     );
