@@ -3379,7 +3379,12 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 self.toast_overlay.add_toast(Adw.Toast.new("Choose an existing absolute destination folder."))
                 destination_row.grab_focus()
                 return False
-            if expected_size is not None:
+            resolved_expected_size = (
+                expected_size
+                if expected_size is not None
+                else candidate_row.expected_size if candidate_row is not None else None
+            )
+            if resolved_expected_size is not None:
                 try:
                     free_bytes = shutil.disk_usage(selected_folder).free
                 except OSError as exc:
@@ -3388,9 +3393,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     ))
                     destination_row.grab_focus()
                     return False
-                if expected_size > free_bytes:
+                if resolved_expected_size > free_bytes:
                     self.toast_overlay.add_toast(Adw.Toast.new(
-                        f"Not enough free space: {format_size(expected_size)} required, "
+                        f"Not enough free space: {format_size(resolved_expected_size)} required, "
                         f"{format_size(free_bytes)} available."
                     ))
                     destination_row.grab_focus()
@@ -3441,7 +3446,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 destination=str(selected_folder),
                 repeat=selected_repeat,
                 speed_limit_kbps=selected_speed_limit,
-                expected_size=expected_size,
+                expected_size=resolved_expected_size,
                 candidate_row=candidate_row,
             )
 
@@ -3677,9 +3682,17 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self, row: DetectedMediaRow, *, on_size: Callable[[int], None] | None = None
     ) -> None:
         """Resolve a candidate's size natively and update its row and any open review."""
-        if row.expected_size is not None or getattr(row, "_size_probe_started", False):
-            if row.expected_size is not None and on_size is not None:
+        if row.expected_size is not None:
+            if on_size is not None:
                 on_size(row.expected_size)
+            return
+        callbacks = getattr(row, "_size_probe_callbacks", None)
+        if callbacks is None:
+            callbacks = []
+            row._size_probe_callbacks = callbacks
+        if on_size is not None:
+            callbacks.append(on_size)
+        if getattr(row, "_size_probe_started", False):
             return
         if not isinstance(row.task, DownloadTask):
             return
@@ -3694,8 +3707,19 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 if row in self._rows and row.status_label.get_text() == "Detected":
                     row.set_expected_size(size)
                     self._persist_queue()
-                if on_size is not None:
-                    on_size(size)
+                else:
+                    queued = next((
+                        item for item in self._rows
+                        if item is not row and item.url == row.url
+                        and item.status_label.get_text() != "Detected"
+                        and isinstance(item.task, DownloadTask)
+                    ), None)
+                    if queued is not None:
+                        queued.set_expected_size(size)
+                        self._persist_queue()
+                for callback in tuple(getattr(row, "_size_probe_callbacks", ())):
+                    callback(size)
+                row._size_probe_callbacks = []
                 return GLib.SOURCE_REMOVE
 
             GLib.idle_add(apply_result)
