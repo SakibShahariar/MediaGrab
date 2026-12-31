@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## v0.1.11 — 2026-12-31
+
+- Fix cross-origin media-size probes to request public CDN resources without cookies first, avoiding wildcard-CORS failures; retry with browser cookies only when the server returns 401/403.
+- Align the desktop app, Firefox extension, Chromium extension, and RPM package at version 0.1.11.
+
 ## v0.1.10 — 2026-12-31
 
 - Restore file-size probing for detected direct-video candidates; the previous guard incorrectly skipped every candidate carrying `mediaKind: direct`, leaving size unavailable even when HEAD or Range could determine it.
