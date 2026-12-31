@@ -5,6 +5,10 @@
 
 # Changelog
 
+## 0.1.26
+
+- Keep download-row subtitles to a single line so changing file sizes, transfer progress, and ETA text cannot expand rows and shift the queue layout.
+
 ## Unreleased
 
 ## v0.1.16 — 2026-12-31
