@@ -1777,8 +1777,13 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 timing = f" · {duration}"
                 if isinstance(average, (int, float)) and average >= 0:
                     timing += f" · Avg {format_bytes(average)}"
+                file_state = ""
+                if item["outcome"] == "Completed":
+                    saved_path = Path(item["destination"]) / item["filename"]
+                    if not saved_path.is_file():
+                        file_state = " · File missing"
                 subtitle = (
-                    f'{item["outcome"]}{timing} · {item["timestamp"]} · '
+                    f'{item["outcome"]}{file_state}{timing} · {item["timestamp"]} · '
                     f'{item["source_url"]} · {item["destination"]}'
                 )
                 row = Adw.ActionRow(title=item["filename"], subtitle=subtitle)
@@ -4022,7 +4027,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 filename, history, expected_checksum=expected_checksum
             )
             duplicates = list(file_duplicates)
-            for entry in find_completed_url_duplicates(redact_url(url), history):
+            for entry in find_completed_url_duplicates(url, history):
                 if entry not in duplicates:
                     duplicates.append(entry)
             duplicates = deduplicate_duplicate_entries(duplicates)
@@ -4577,7 +4582,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 checksum_status = "incomplete"
             try:
                 append_history(make_history_entry(
-                    source_url=redact_url(row.url),
+                    source_url=row.url,
                     filename=filename,
                     destination=destination,
                     size=size,
