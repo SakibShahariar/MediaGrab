@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## v0.1.9 — 2026-12-31
+
+- Improve authenticated media-size probing by preserving the sanitized source-page path as the cross-origin referrer, matching Clint Gecko's session-aware probe behavior without forwarding query tokens or fragments.
+- Align the desktop app, Firefox extension, Chromium extension, and RPM package at version 0.1.9.
+
 ## v0.1.8 — 2026-12-31
 
 - Fix stale popup-row handlers handing off outdated candidate metadata by resolving the latest merged candidate at click time.
