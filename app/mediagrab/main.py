@@ -799,6 +799,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         # Session restore can remember a tiny geometry; keep the shell usable.
         self.set_size_request(560, 480)
         self._rows: list[DownloadRow] = []
+        self._task_store: TaskStore | None = None
         self._shutdown_requested = False
         self._clipboard_source_id = 0
         self._schedule_source_id = 0
@@ -2865,8 +2866,10 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 Adw.Toast.new(f"Could not save queue state: {exc}")
             )
         try:
-            TaskStore().sync_queue_snapshot(ledger_entries)
-        except (OSError, ValueError, TypeError, RuntimeError) as exc:
+            if self._task_store is None:
+                self._task_store = TaskStore()
+            self._task_store.sync_queue_snapshot(ledger_entries)
+        except Exception as exc:
             _LOG.warning("Could not synchronize durable task ledger: %s", exc)
 
     def _make_empty_state(self) -> Gtk.Widget:
