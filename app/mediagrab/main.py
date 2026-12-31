@@ -4581,6 +4581,10 @@ class MediaGrabWindow(Adw.ApplicationWindow):
 
             if state == "Interrupted":
                 was_service_owned = row.task_id in self._service_rows
+                needs_persist = (
+                    was_service_owned
+                    or row.status_label.get_text() != "Interrupted"
+                )
                 self._service_rows.discard(row.task_id)
                 self._service_submitting.discard(row.task_id)
                 self._active_downloads.discard(row)
@@ -4600,7 +4604,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                         _LOG.warning("Could not record interrupted download: %s", exc)
                     else:
                         row.interrupted_recorded = True
-                if was_service_owned or row.interrupted_recorded:
+                        needs_persist = True
+                if needs_persist:
                     self._persist_queue()
                     self._start_next_downloads()
                 continue
