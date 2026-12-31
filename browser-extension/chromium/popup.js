@@ -129,6 +129,20 @@ function sendNativeMessage(message) {
 }
 
 function sendNative(url, type = "add-candidate", extra = {}) {
+  const expectedSize = Number.isSafeInteger(extra.size) && extra.size >= 0
+    && !extra.estimatedSize && !extra.audio_url
+    && extra.kind !== "HLS playlist" && extra.kind !== "DASH manifest"
+    ? extra.size : undefined;
+  const estimatedSize = Number.isSafeInteger(extra.size) && extra.size > 0
+    && (extra.estimatedSize || extra.audio_url)
+    && extra.kind !== "HLS playlist" && extra.kind !== "DASH manifest"
+    ? extra.size : undefined;
+  // Deliberately log only numeric size metadata; never log media URLs or filenames.
+  console.info("[MediaGrab size-debug] extension outgoing", {
+    type, rawSize: extra.size ?? null, estimatedFlag: Boolean(extra.estimatedSize),
+    hasAudioTrack: Boolean(extra.audio_url), expected_size: expectedSize ?? null,
+    estimated_size: estimatedSize ?? null
+  });
   return sendNativeMessage({
     version: 1, type, url,
     title: safeFilenamePart(extra.filename || extra.title || pageMeta.title) || undefined,
@@ -139,15 +153,8 @@ function sendNative(url, type = "add-candidate", extra = {}) {
     duration_seconds: extra.duration || undefined,
     width: extra.width || undefined,
     height: extra.height || undefined,
-    expected_size: Number.isSafeInteger(extra.size) && extra.size >= 0
-      && !extra.estimatedSize && !extra.audio_url
-      && extra.kind !== "HLS playlist" && extra.kind !== "DASH manifest"
-      ? extra.size : undefined,
-    estimated_size: Number.isSafeInteger(extra.size) && extra.size > 0
-      // A video-only length is still useful as an estimate when audio is muxed separately.
-      && (extra.estimatedSize || extra.audio_url)
-      && extra.kind !== "HLS playlist" && extra.kind !== "DASH manifest"
-      ? extra.size : undefined
+    expected_size: expectedSize,
+    estimated_size: estimatedSize
   });
 }
 
@@ -1803,6 +1810,11 @@ function addCandidate(url, item, tabId, pageUrl = "") {
         if (item.sizeProbePromise) await item.sizeProbePromise;
         const filename = downloadFilename(activeUrl, item, titleText, outputFormat);
         const thumbnailData = isVideoCandidate ? await capturePageThumbnail(item.thumbnail) : null;
+        console.info("[MediaGrab size-debug] extension click item", {
+          rawSize: item.size ?? null, estimatedFlag: Boolean(item.estimatedSize),
+          sizeIsSafeInteger: Number.isSafeInteger(item.size),
+          hasAudioTrack: Boolean(activeAudioUrl)
+        });
         const response = await sendNative(activeUrl, type, {
           filename, format: outputFormat, kind: item.kind, media_kind: item.mediaKind,
           audio_url: activeAudioUrl, thumbnailData, duration: item.duration,
