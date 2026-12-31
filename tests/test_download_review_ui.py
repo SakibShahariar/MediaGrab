@@ -265,8 +265,27 @@ def test_direct_browser_review_probes_size_without_a_detected_candidate_row() ->
     assert "file_size_row.set_subtitle(format_size(size))" in review
 
 
-def test_download_rows_reserve_a_single_subtitle_line_to_prevent_layout_shifts() -> None:
+def test_download_rows_reserve_one_subtitle_line_at_every_window_width() -> None:
     source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
     row = source.split("class DownloadRow", 1)[1].split("class DetectedMediaRow", 1)[0]
     assert "self.set_subtitle_lines(1)" in row
     assert "self.set_subtitle_lines(2)" not in row
+    narrow_layout = row.split("def set_narrow_layout", 1)[1].split("def start_timing", 1)[0]
+    assert "self.set_subtitle_lines(1)" in narrow_layout
+    assert "self.status_label.set_max_width_chars(7 if narrow else 12)" in narrow_layout
+
+
+def test_closing_window_hides_it_without_stopping_background_downloads() -> None:
+    source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    close = source.split("def _on_close_request", 1)[1].split("class MediaGrabApplication", 1)[0]
+    assert "self._active_downloads or self._pending_downloads" in close
+    assert "self.set_visible(False)" in close
+    assert "row.task.cancel()" not in close
+    assert "self._shutdown_requested" not in source
+
+
+def test_reopening_background_downloads_reuses_the_hidden_main_window() -> None:
+    source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    helper = source.split("def _get_main_window", 1)[1].split("def _on_activate", 1)[0]
+    assert "self.get_windows()" in helper
+    assert "isinstance(window, MediaGrabWindow)" in helper
