@@ -241,8 +241,15 @@ class TransferService:
                 if not isinstance(expected, int) or expected < 0:
                     expected = None
                 with _LOCK:
+                    speed = getattr(value, "bytes_per_second", 0.0)
+                    try:
+                        speed = max(0.0, float(speed))
+                    except (TypeError, ValueError):
+                        speed = 0.0
                     self._progress[task_id] = {
-                        "bytes_received": received, "expected_bytes": expected,
+                        "bytes_received": received,
+                        "expected_bytes": expected,
+                        "bytes_per_second": speed,
                     }
                 try:
                     self.manager.checkpoint(
