@@ -201,3 +201,14 @@ def test_unknown_queued_items_do_not_hide_known_active_download_eta() -> None:
     assert '(_("Known remaining") if partial_estimate else _("Remaining"))' in summary
     assert '(_("Known ETA") if partial_estimate else _("Estimated time"))' in summary
     assert 'self.activity_stat_values["eta"].set_text(_("Unknown size"))' in summary
+
+
+
+def test_hls_estimated_size_is_used_for_approximate_eta() -> None:
+    source = (ROOT / "app/mediagrab/main.py").read_text(encoding="utf-8")
+    assert "self.estimated_size: int | None = None" in source
+    assert "estimated_total = reported_total is None" in source
+    assert "self.estimated_size = None" in source
+    assert "estimated_size=variant.estimated_size_bytes if not variant.size_is_exact else None" in source
+    assert '(_("Estimated ETA") if has_estimates else (' in source
+    assert "row.estimated_size is not None" in source
