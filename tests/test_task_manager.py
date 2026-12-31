@@ -65,6 +65,7 @@ def test_checkpoint_requires_live_or_paused_task_and_is_quiet(tmp_path: Path) ->
     )
     manager.checkpoint(task_id, bytes_received=20, expected_bytes=100)
     assert manager.get(task_id)["temporary_path"] == "/downloads/.file.bin.part"
+    assert manager.get(task_id)["expected_bytes"] == 100
     assert len(manager.events(task_id)) == before
 
 
