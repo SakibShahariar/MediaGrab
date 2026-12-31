@@ -234,7 +234,9 @@ def test_extension_estimated_size_skips_confirmation_probe_and_reaches_download_
     assert "estimated_size=self.estimated_size" in candidate
     probe = source.split("def _start_candidate_size_probe(", 1)[1].split("def add_candidate_url(", 1)[0]
     assert "if row.estimated_size is not None:" in probe
-    assert "estimated_size=payload.get(\"estimated_size\")" in source
+    metadata_dispatch = source.split('if action in {"add-url-metadata", "add-candidate-metadata", "review-url-metadata"}:', 1)[1].split('if action == "review-stream":', 1)[0]
+    assert 'estimated_size = payload.get("estimated_size")' in metadata_dispatch
+    assert "estimated_size=estimated_size" in metadata_dispatch
     assert "estimated_size=estimated_size" in source.split("def add_download_url(", 1)[1].split("def _show_completed_duplicate_dialog(", 1)[0]
 
 
