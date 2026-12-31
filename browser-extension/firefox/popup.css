@@ -372,5 +372,10 @@ body.sidebar-page .candidate.card { padding: 12px; }
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
 
-.brand-copy { display: flex; min-width: 0; align-items: baseline; gap: 6px; }
-.version-label { flex: 0 0 auto; padding: 2px 5px; border: 1px solid var(--border); border-radius: 6px; color: var(--muted); font-size: 9px; font-weight: 650; line-height: 1.25; letter-spacing: .1px; }
+.brand-copy { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 2px; }
+.version-label { display: inline-flex; flex: 0 0 auto; padding: 2px 5px; border: 1px solid var(--border); border-radius: 6px; color: var(--muted); font-size: 9px; font-weight: 650; line-height: 1.25; letter-spacing: .1px; }
+@media (max-width: 420px) {
+  body:not(.sidebar-page) .topbar { align-items: flex-start; flex-wrap: wrap; }
+  body:not(.sidebar-page) .brand { flex: 1 1 auto; }
+  body:not(.sidebar-page) .topbar-actions { width: 100%; flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-end; }
+}
