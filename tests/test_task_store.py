@@ -1,6 +1,7 @@
 """Tests for the SQLite-backed durable task ledger."""
 from __future__ import annotations
 
+import os
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -240,3 +241,32 @@ def test_concurrent_task_creation_uses_serializable_sqlite_transactions(tmp_path
     assert len(set(task_ids)) == 32
     assert len(TaskStore(path).list_tasks()) == 32
     assert all(len(TaskStore(path).events(task_id)) == 1 for task_id in task_ids)
+
+
+def test_queue_snapshot_cannot_regress_a_live_service_task(tmp_path: Path) -> None:
+    store = TaskStore(tmp_path / "tasks.sqlite3")
+    task_id = store.create_task("https://example.test/live.bin")
+    store.update_task(
+        task_id, state="Running", process_pid=os.getpid(),
+        process_started="live-process-identity",
+    )
+
+    store.sync_queue_snapshot([{
+        "task_id": task_id,
+        "url": "https://example.test/live.bin",
+        "filename": "live.bin",
+        "ledger_destination": str(tmp_path),
+        "ledger_state": "Interrupted",
+        "bytes_received": 128,
+    }])
+
+    task = store.get_task(task_id)
+    assert task is not None
+    assert task["state"] == "Running"
+    assert task["process_pid"] == os.getpid()
+    assert task["process_started"] == "live-process-identity"
+    assert not any(
+        event["event"] == "queue_snapshot_updated"
+        and event["details"].get("state") == "Interrupted"
+        for event in store.events(task_id)
+    )
