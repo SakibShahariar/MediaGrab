@@ -144,7 +144,8 @@ function sendNative(url, type = "add-candidate", extra = {}) {
       && extra.kind !== "HLS playlist" && extra.kind !== "DASH manifest"
       ? extra.size : undefined,
     estimated_size: Number.isSafeInteger(extra.size) && extra.size > 0
-      && extra.estimatedSize
+      // A video-only length is still useful as an estimate when audio is muxed separately.
+      && (extra.estimatedSize || extra.audio_url)
       && extra.kind !== "HLS playlist" && extra.kind !== "DASH manifest"
       ? extra.size : undefined
   });
