@@ -28,14 +28,44 @@ def default_history_path() -> Path:
     return state_home / "mediagrab" / "history.json"
 
 
+def _fsync_history_directory(directory: Path) -> None:
+    """Persist history-file renames and quarantine moves."""
+    descriptor = os.open(directory, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def _quarantine_corrupt_history(history_path: Path) -> Path | None:
+    """Preserve corrupt history for manual recovery before a later write."""
+    backup = history_path.with_name(history_path.name + ".corrupt")
+    index = 1
+    while backup.exists():
+        backup = history_path.with_name(f"{history_path.name}.corrupt.{index}")
+        index += 1
+    try:
+        os.replace(history_path, backup)
+        _fsync_history_directory(history_path.parent)
+    except OSError:
+        return None
+    return backup
+
+
 def load_history(path: str | Path | None = None) -> list[dict[str, Any]]:
-    """Load valid history records; missing or corrupt history is treated as empty."""
+    """Load valid history; quarantine malformed files instead of silently losing them."""
     history_path = Path(path) if path is not None else default_history_path()
     try:
         raw: Any = json.loads(history_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError):
+    except FileNotFoundError:
+        return []
+    except (UnicodeError, json.JSONDecodeError):
+        _quarantine_corrupt_history(history_path)
+        return []
+    except OSError:
         return []
     if not isinstance(raw, list):
+        _quarantine_corrupt_history(history_path)
         return []
     entries: list[dict[str, Any]] = []
     for item in raw[-MAX_HISTORY_ENTRIES:]:
@@ -235,6 +265,7 @@ def save_history(entries: list[dict[str, Any]], path: str | Path | None = None) 
             output.flush()
             os.fsync(output.fileno())
         os.replace(temporary, history_path)
+        _fsync_history_directory(history_path.parent)
     except Exception:
         temporary.unlink(missing_ok=True)
         raise
