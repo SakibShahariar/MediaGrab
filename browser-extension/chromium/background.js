@@ -115,7 +115,8 @@ function classifyResponse(details) {
   if (/\.(ts|m4s|cmfv|cmfa|mp4v)$/.test(path)) return "Media segment";
   // Browser media requests are authoritative evidence of playable media even when
   // a CDN uses an opaque URL and omits Content-Type. Treat them as video
-  // candidates so response-header metadata is retained.\n  if (details.type === "media") return "Video resource";
+  // candidates so response-header metadata is retained.
+  if (details.type === "media") return "Video resource";
   return null;
 }
 
