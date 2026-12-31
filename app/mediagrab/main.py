@@ -3508,11 +3508,42 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 candidate_row=candidate_row,
             )
 
-        if expected_size is None and resolved_estimate is None and candidate_row is not None:
-            self._start_candidate_size_probe(
-                candidate_row,
-                on_size=lambda size: file_size_row.set_subtitle(format_size(size)),
-            )
+        if expected_size is None and resolved_estimate is None:
+            # Browser CORS can hide Content-Length even when the media server
+            # exposes it to MediaGrab's native HTTP client. A direct
+            # review-url handoff has no DetectedMediaRow, so probe the URL here
+            # instead of leaving its confirmation dialog permanently unknown.
+            if candidate_row is not None:
+                self._start_candidate_size_probe(
+                    candidate_row,
+                    on_size=lambda size: file_size_row.set_subtitle(format_size(size)),
+                )
+            else:
+                try:
+                    review_probe_task = create_download_task(
+                        url, destination_path, filename=output_name,
+                        max_bytes_per_second=_rate_limit_bytes_per_second(),
+                        connections=_connections_per_download(),
+                        proxy_url=_proxy_url(),
+                    )
+                except (ValueError, OSError):
+                    review_probe_task = None
+                if review_probe_task is not None:
+                    def probe_review_size() -> None:
+                        size = review_probe_task.probe_size()
+
+                        def apply_review_size() -> bool:
+                            if size is not None and size >= 0:
+                                file_size_row.set_subtitle(format_size(size))
+                            return GLib.SOURCE_REMOVE
+
+                        GLib.idle_add(apply_review_size)
+
+                    threading.Thread(
+                        target=probe_review_size,
+                        daemon=True,
+                        name="mediagrab-review-size-probe",
+                    ).start()
         self._present_form_dialog(
             "Confirm download",
             [("cancel", "Cancel", None), ("download", "Download", "suggested")],
