@@ -975,7 +975,7 @@ def test_download_is_not_marked_completed_until_final_callback() -> None:
     assert 'row.status_label.get_text() != "Finalizing…"' in controls
 
 
-def test_window_close_waits_for_active_download_workers() -> None:
+def test_window_close_hides_while_background_downloads_continue() -> None:
     source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
     init = source.split("class MediaGrabWindow(", 1)[1].split("def _check_scheduled(", 1)[0]
     assert 'self.connect("close-request", self._on_close_request)' in init
@@ -985,13 +985,12 @@ def test_window_close_waits_for_active_download_workers() -> None:
     assert "daemon=False" in start
     close = source.split("    def _on_close_request(", 1)[1].split("class MediaGrabApplication(", 1)[0]
     assert "self._persist_queue()" in close
-    assert 'row.finish("Interrupted")' in close
-    assert "row.task.cancel()" in close
+    assert "self.set_visible(False)" in close
     assert "return True" in close
-    finished = source.split("    def _download_finished(", 1)[1].split("    def _on_close_request(", 1)[0]
-    assert "self._download_threads.pop(row, None)" in finished
-    assert "if not self._active_downloads:" in finished
-    assert "self.close()" in finished
+    assert "row.task.cancel()" not in close
+    assert 'row.finish("Interrupted")' not in close
+    assert "window.set_background_activity" not in close
+    assert "set_background_activity(" in source
 
 
 def test_shutdown_stops_schedule_network_and_retry_callbacks() -> None:
