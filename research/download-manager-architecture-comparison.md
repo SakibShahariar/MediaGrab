@@ -510,3 +510,36 @@ The useful patterns are not simply "add a pause button" or "store more queue fie
 9. **Test the transitions, not just helper methods.** Cover pause while writing, resume with changed ETag/Last-Modified, close with active tasks, force kill, restart, completion interrupted before rename/DB commit, externally deleted completed file, duplicate browser handoff, filename collision, and remove/delete during a race with an active worker.
 
 **Priority recommendation:** borrow Motrix's ownership/reconciliation/finalization model, Persepolis's per-transfer checkpoint discipline and explicit remove-vs-delete distinction, and uGet's compact GTK queue/category interaction patterns. Do not copy Persepolis's "block app close while active" policy into MediaGrab: the more robust long-term target is for downloads to remain owned by a persistent core/service while the GTK window can close and reopen independently.
+
+
+### 10.6 MediaGrab implementation progress (0.1.40)
+
+The first implementation phase now exists in the repository. This is intentionally a **mirrored ledger**, not yet the authoritative task manager or a persistent transfer service.
+
+#### Implemented
+
+- `app/mediagrab/task_store.py` provides a GTK-independent SQLite registry under `$XDG_STATE_HOME/mediagrab/tasks.sqlite3` (falling back to `~/.local/state/mediagrab/tasks.sqlite3`).
+- SQLite uses WAL, a 15-second busy timeout, foreign-key enforcement, a state constraint, private database-file permissions, and transactional task/event updates.
+- Every queue row receives a per-attempt task UUID. The ID is preserved in the existing queue JSON and restored with the row, so a later deliberate download of the same URL can have a distinct history record.
+- Queue snapshots mirror live states, resolved output paths, expected size, and received bytes into SQLite. Active rows are recorded as Running even though the legacy JSON queue continues to store them as Interrupted for safe restart behavior.
+- Progress is checkpointed at most once every five seconds rather than writing SQLite for every network chunk.
+- State transitions append lifecycle events. Progress-only checkpoint writes update the task row without flooding the event table.
+- Completed tasks are retained in SQLite after they leave the active queue. Removing a completed row from the queue does not erase its durable task record.
+- Older queue entries without task IDs receive a stable fallback identity. The legacy queue remains untouched during import/synchronization.
+
+#### Explicit limitations
+
+- The JSON queue remains authoritative for reconstructing the GTK list. SQLite is currently a durable mirror and recovery foundation.
+- No independent service owns HTTP workers or FFmpeg child processes yet. Closing/hiding the GTK window still relies on the current in-process application lifecycle.
+- A hard process kill can leave the last checkpoint several seconds behind the actual partial file. Resume still relies on the existing downloader's validator and file-integrity checks, not on blindly trusting the SQLite byte count.
+- The ledger does not yet attach to a surviving worker or FFmpeg process. PID fields are reserved for a future process-ownership layer; PID-only adoption would be unsafe because of PID reuse.
+
+#### Next implementation gates
+
+1. Move task creation, pause/resume/cancel, scheduling, and completion transitions behind a core task-manager API; GTK rows become projections of task state.
+2. Introduce a local service boundary and a reconnecting GTK client. Keep the service alive independently of the window.
+3. Add process identity stronger than PID (process start time plus executable/arguments and owned output paths) before attempting to adopt or terminate a child.
+4. Reconcile database state, live processes, partial files, final output publication, and history on service/UI restart.
+5. Add integration tests for window recreation during HTTP transfer, UI restart while the service continues, service death with child survival, full process-tree termination, stale PID reuse, and interrupted finalization.
+
+Do not enable SQLite-only restore or remove the legacy queue until these gates have passing integration coverage and a reversible migration path.
