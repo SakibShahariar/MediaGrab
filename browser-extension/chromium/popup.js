@@ -2372,8 +2372,9 @@ function observedHlsPlaylistSize(playlist, observedCandidates) {
       const aggregate = observedHlsPlaylistSize(playlist, observed);
       if (!aggregate) continue;
       item.size = aggregate.size;
-      item.estimatedSize = false;
-      item.sizeSource = "observed-hls-segments";
+      item.estimatedSize = aggregate.estimated === true;
+      item.sizeSource = aggregate.estimated
+        ? "observed-hls-segment-rate" : "observed-hls-segments";
     }
     console.info("[MediaGrab size-debug] final candidates before render", [...expanded.values()].map(item => {
       let parsed;
