@@ -553,11 +553,21 @@ function scanTab(tabId) {
 async function getObservedCandidates(tabId) {
   const stored = await api.storage.session.get(STORAGE_KEY);
   const now = Date.now();
-  return (Array.isArray(stored[STORAGE_KEY]) ? stored[STORAGE_KEY] : []).filter((item) =>
+  const items = (Array.isArray(stored[STORAGE_KEY]) ? stored[STORAGE_KEY] : []).filter((item) =>
     item && item.tabId === tabId && typeof item.url === "string" &&
     Number.isFinite(item.lastSeenAt) && now - item.lastSeenAt >= 0 &&
     now - item.lastSeenAt < 30 * 60 * 1000
   );
+  console.info("[MediaGrab size-debug] popup received observed candidates", items.map(item => {
+    let parsed;
+    try { parsed = new URL(item.url); } catch { parsed = null; }
+    return {
+      host: parsed ? parsed.host : "", path: parsed ? parsed.pathname : "",
+      kind: item.kind, size: item.size ?? null, sizeSource: item.sizeSource || null,
+      mimeType: item.mimeType || null
+    };
+  }));
+  return items;
 }
 
 async function removeObservedCandidate(tabId, url) {
@@ -1706,6 +1716,13 @@ function addCandidate(url, item, tabId, pageUrl = "") {
   const sizeLabel = Number.isSafeInteger(item.size) && item.size >= 0
     ? (item.estimatedSize ? "~" : "") + formatBytes(item.size)
     : "Unknown size";
+  if (item.kind && (item.kind.includes("Video") || item.kind.includes("Audio") || item.kind.includes("HLS"))) {
+    console.info("[MediaGrab size-debug] rendered candidate", {
+      host: parsed.host, path: parsed.pathname, kind: item.kind, mediaKind: item.mediaKind || null,
+      size: item.size ?? null, estimatedSize: Boolean(item.estimatedSize),
+      sizeSource: item.sizeSource || null
+    });
+  }
   const languageText = item.kind.includes("Subtitle")
     ? (item.language ? languageLabel(item.language.split(/[-_]/, 1)[0]) : (item.label || "")) : "";
   const durationLabel = formatDuration(item.duration || 0);
@@ -1720,8 +1737,7 @@ function addCandidate(url, item, tabId, pageUrl = "") {
       button.textContent = "Sending…";
       try {
         // A row can outlive the scan snapshot that created its click handler.
-        // Resolve its latest merged metadata at click time, then wait for any
-        // probe attached to either snapshot before reading the final values.
+        // Resolve its latest merged metadata at click time before handoff.
         const metadataKey = String(tabId) + "|" + candidateIdentityKey(item);
         const findLiveItem = () => {
           const exact = candidateMetadataCache.get(metadataKey);
@@ -2219,6 +2235,9 @@ async function scanActiveTab(options = {}) {
     ]);
     if (scanSequence !== activeScanSequence) return;
     pageMeta = meta || {title: "", thumbnail: "", duration: 0, width: 0, height: 0};
+    console.info("[MediaGrab size-debug] scan sources", {
+      tabId: tab.id, observedCount: observed.length, pageResourceCount: resources.length
+    });
     const found = new Map();
     for (const item of observed) {
       const kind = item.kind || classify(item.url);
@@ -2226,6 +2245,9 @@ async function scanActiveTab(options = {}) {
         url: item.url, kind, priority: priorityFor(kind), observed: true,
         filename: typeof item.filename === "string" ? item.filename : "",
         size: Number.isSafeInteger(item.size) ? item.size : null,
+        sizeSource: typeof item.sizeSource === "string" ? item.sizeSource : null,
+        mimeType: typeof item.mimeType === "string" ? item.mimeType : null,
+        estimatedSize: item.estimatedSize === true,
         language: typeof item.language === "string" ? item.language : null,
         label: typeof item.label === "string" ? item.label : "",
         duration: Number.isFinite(item.duration) ? item.duration : null,
@@ -2322,6 +2344,17 @@ async function scanActiveTab(options = {}) {
         } catch (error) { console.debug("MediaGrab manifest expansion unavailable:", error.message); }
       } else upsertCandidate(expanded, item);
     }
+    console.info("[MediaGrab size-debug] final candidates before render", [...expanded.values()].map(item => {
+      let parsed;
+      try { parsed = new URL(item.url); } catch { parsed = null; }
+      return {
+        host: parsed ? parsed.host : "", path: parsed ? parsed.pathname : "",
+        kind: item.kind, mediaKind: item.mediaKind || null,
+        size: item.size ?? null, estimatedSize: Boolean(item.estimatedSize),
+        sizeSource: item.sizeSource || null, mimeType: item.mimeType || null,
+        height: item.height || null, bandwidth: item.bandwidth || null
+      };
+    }));
     for (const item of expanded.values()) {
       const isVideo = /Video/.test(String(item.kind || "")) || item.kind === "Preview clip";
       const matchesLiveVideo = pageMeta.videoUrl &&
