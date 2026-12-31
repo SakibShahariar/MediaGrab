@@ -4697,16 +4697,18 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             # Close out this occurrence under its own task ID before the row
             # becomes the next scheduled occurrence.
             self._persist_queue()
-            row.task_id = str(uuid.uuid4())
             try:
-                row.start_at = next_occurrence(row.start_at, row.repeat)
+                next_start = next_occurrence(row.start_at, row.repeat)
+            except ValueError:
+                row.repeat = None
+            else:
+                row.task_id = str(uuid.uuid4())
+                row.start_at = next_start
                 # The previous occurrence remains a completed history item;
                 # this row now represents only the next scheduled occurrence.
                 row.output_path = None
                 row.metadata = {}
                 row.finish("Scheduled")
-            except ValueError:
-                row.repeat = None
         if row.remove_after_cancel:
             self._remove_queue_row(row, delete_files=row.delete_after_cancel)
         else:
