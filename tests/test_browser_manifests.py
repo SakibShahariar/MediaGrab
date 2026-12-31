@@ -79,7 +79,10 @@ def test_browser_extensions_ship_the_shared_app_icon() -> None:
 def test_desktop_version_sources_and_packaging_metadata_stay_aligned() -> None:
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     spec = (ROOT / "packaging/rpm/mediagrab.spec").read_text(encoding="utf-8")
-    assert project["project"]["version"] == __version__ == "0.1.5"
-    assert re.search(r"^Version:\\s+" + re.escape(__version__) + r"$", spec, re.MULTILINE)
+    firefox = json.loads((ROOT / "browser-extension/firefox/manifest.json").read_text(encoding="utf-8"))
+    chromium = json.loads((ROOT / "browser-extension/chromium/manifest.json").read_text(encoding="utf-8"))
+    assert project["project"]["version"] == __version__
+    assert firefox["version"] == chromium["version"] == __version__
+    assert re.search(r"^Version:\s+" + re.escape(__version__) + r"$", spec, re.MULTILINE)
     workflow = (ROOT / ".github/workflows/fedora-rpm.yml").read_text(encoding="utf-8")
     assert 'tomllib.load(open("pyproject.toml", "rb"))["project"]["version"]' in workflow
