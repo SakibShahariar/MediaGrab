@@ -230,6 +230,9 @@ def test_extension_estimated_size_skips_confirmation_probe_and_reaches_download_
     assert 'else "~" + format_size(resolved_estimate)' in review
     assert "if expected_size is None and resolved_estimate is None and candidate_row is not None:" in review
     assert "estimated_size=self.estimated_size" in candidate
+    probe = source.split("def _start_candidate_size_probe(", 1)[1].split("def add_candidate_url(", 1)[0]
+    assert "if row.estimated_size is not None:" in probe
+    assert "estimated_size=payload.get(\"estimated_size\")" in source
     assert "estimated_size=estimated_size" in source.split("def add_download_url(", 1)[1].split("def _show_completed_duplicate_dialog(", 1)[0]
 
 
