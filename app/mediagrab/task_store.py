@@ -1,0 +1,195 @@
+"""SQLite-backed durable task ledger for the MediaGrab transfer core.
+
+The ledger is deliberately independent of GTK and transfer implementations. It
+records ownership and checkpoints so a future service can reconcile live work
+with the filesystem before a UI reconnects.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import uuid
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any, Iterator
+
+SCHEMA_VERSION = 1
+TASK_STATES = {
+    "Queued", "Scheduled", "Running", "Paused", "Interrupted",
+    "Completed", "Failed", "Cancelled",
+}
+_MUTABLE_FIELDS = {
+    "state", "output_path", "temporary_path", "bytes_received",
+    "expected_bytes", "engine", "process_pid", "process_started",
+    "error", "updated_at",
+}
+
+
+def default_database_path() -> Path:
+    """Return the private per-user SQLite state location."""
+    configured = os.environ.get("XDG_STATE_HOME", "").strip()
+    base = Path(configured).expanduser() if configured else Path.home() / ".local" / "state"
+    if not base.is_absolute():
+        base = Path.home() / ".local" / "state"
+    return base / "mediagrab" / "tasks.sqlite3"
+
+
+class TaskStore:
+    """Transactional task registry shared by service and UI processes."""
+
+    def __init__(self, path: str | Path | None = None) -> None:
+        self.path = Path(path) if path is not None else default_database_path()
+        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self._initialize()
+
+    @contextmanager
+    def _connection(self) -> Iterator[sqlite3.Connection]:
+        connection = sqlite3.connect(self.path, timeout=15.0)
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute("PRAGMA busy_timeout = 15000")
+        try:
+            yield connection
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
+
+    def _initialize(self) -> None:
+        with self._connection() as db:
+            db.execute("PRAGMA journal_mode = WAL")
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS tasks (
+                    task_id TEXT PRIMARY KEY,
+                    source_url TEXT NOT NULL,
+                    source_fingerprint TEXT NOT NULL,
+                    state TEXT NOT NULL,
+                    payload_json TEXT NOT NULL DEFAULT '{}',
+                    output_path TEXT,
+                    temporary_path TEXT,
+                    bytes_received INTEGER NOT NULL DEFAULT 0 CHECK(bytes_received >= 0),
+                    expected_bytes INTEGER CHECK(expected_bytes IS NULL OR expected_bytes >= 0),
+                    engine TEXT,
+                    process_pid INTEGER,
+                    process_started TEXT,
+                    error TEXT,
+                    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+                )
+            """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS task_events (
+                    event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    task_id TEXT NOT NULL REFERENCES tasks(task_id) ON DELETE CASCADE,
+                    event TEXT NOT NULL,
+                    details_json TEXT NOT NULL DEFAULT '{}',
+                    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+                )
+            """)
+            db.execute("CREATE INDEX IF NOT EXISTS tasks_state_updated ON tasks(state, updated_at)")
+            db.execute("CREATE INDEX IF NOT EXISTS task_events_task_id ON task_events(task_id, event_id)")
+            db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        try:
+            self.path.chmod(0o600)
+            self.path.with_name(self.path.name + "-wal").chmod(0o600)
+            self.path.with_name(self.path.name + "-shm").chmod(0o600)
+        except FileNotFoundError:
+            pass
+
+    @staticmethod
+    def _fingerprint(source_url: str) -> str:
+        import hashlib
+        return hashlib.sha256(source_url.encode("utf-8")).hexdigest()
+
+    def create_task(
+        self, source_url: str, *, task_id: str | None = None,
+        state: str = "Queued", payload: dict[str, Any] | None = None,
+        output_path: str | None = None, engine: str | None = None,
+    ) -> str:
+        if not isinstance(source_url, str) or not source_url.startswith(("http://", "https://")):
+            raise ValueError("task source must be an HTTP(S) URL")
+        if state not in TASK_STATES:
+            raise ValueError(f"unsupported task state: {state}")
+        identifier = task_id or str(uuid.uuid4())
+        serialized = json.dumps(payload or {}, ensure_ascii=False, separators=(",", ":"))
+        with self._connection() as db:
+            db.execute("""
+                INSERT INTO tasks(task_id, source_url, source_fingerprint, state,
+                                  payload_json, output_path, engine)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, (identifier, source_url, self._fingerprint(source_url), state,
+                  serialized, output_path, engine))
+            db.execute(
+                "INSERT INTO task_events(task_id, event, details_json) VALUES (?, 'created', ?)",
+                (identifier, json.dumps({"state": state})),
+            )
+        return identifier
+
+    def update_task(self, task_id: str, **changes: Any) -> None:
+        unknown = set(changes) - _MUTABLE_FIELDS
+        if unknown:
+            raise ValueError(f"unsupported task fields: {', '.join(sorted(unknown))}")
+        if not changes:
+            return
+        if "state" in changes and changes["state"] not in TASK_STATES:
+            raise ValueError(f"unsupported task state: {changes['state']}")
+        for key in ("bytes_received", "expected_bytes", "process_pid"):
+            value = changes.get(key)
+            if value is not None and (not isinstance(value, int) or isinstance(value, bool) or value < 0):
+                raise ValueError(f"{key} must be a non-negative integer or null")
+        assignments = [f"{key} = ?" for key in changes]
+        values = list(changes.values())
+        assignments.append("updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')")
+        with self._connection() as db:
+            cursor = db.execute(
+                f"UPDATE tasks SET {', '.join(assignments)} WHERE task_id = ?",
+                (*values, task_id),
+            )
+            if cursor.rowcount != 1:
+                raise KeyError(task_id)
+            db.execute(
+                "INSERT INTO task_events(task_id, event, details_json) VALUES (?, 'updated', ?)",
+                (task_id, json.dumps(changes, ensure_ascii=False, separators=(",", ":"))),
+            )
+
+    def get_task(self, task_id: str) -> dict[str, Any] | None:
+        with self._connection() as db:
+            row = db.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
+        return self._decode(row) if row else None
+
+    def list_tasks(self, states: set[str] | None = None) -> list[dict[str, Any]]:
+        with self._connection() as db:
+            if states is None:
+                rows = db.execute("SELECT * FROM tasks ORDER BY created_at, task_id").fetchall()
+            else:
+                invalid = states - TASK_STATES
+                if invalid:
+                    raise ValueError(f"unsupported task states: {', '.join(sorted(invalid))}")
+                if not states:
+                    return []
+                marks = ",".join("?" for _ in states)
+                rows = db.execute(
+                    f"SELECT * FROM tasks WHERE state IN ({marks}) ORDER BY created_at, task_id",
+                    tuple(sorted(states)),
+                ).fetchall()
+        return [self._decode(row) for row in rows]
+
+    def events(self, task_id: str) -> list[dict[str, Any]]:
+        with self._connection() as db:
+            rows = db.execute(
+                "SELECT event, details_json, created_at FROM task_events WHERE task_id = ? ORDER BY event_id",
+                (task_id,),
+            ).fetchall()
+        return [
+            {"event": row["event"], "details": json.loads(row["details_json"]), "created_at": row["created_at"]}
+            for row in rows
+        ]
+
+    @staticmethod
+    def _decode(row: sqlite3.Row) -> dict[str, Any]:
+        result = dict(row)
+        result["payload"] = json.loads(result.pop("payload_json"))
+        return result
