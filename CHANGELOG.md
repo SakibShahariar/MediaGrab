@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## v0.1.13 — 2026-12-31
+
+- Keep browser-identified media responses as video candidates even when CDN URLs are opaque and response Content-Type is absent, allowing captured response metadata and background size discovery to reach the popup.
+- Align desktop, Firefox, Chromium, and RPM versions at 0.1.13.
+
 ## v0.1.12 — 2026-12-31
 
 - Add privacy-safe size-probe diagnostics for candidate eligibility, HEAD/Range status, CORS/network errors, visible size headers, and successful size application. Logs include CDN host only, never media URLs or filenames.
