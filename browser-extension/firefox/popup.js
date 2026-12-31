@@ -2308,7 +2308,7 @@ async function scanActiveTab(options = {}) {
     }
 function observedHlsPlaylistSize(playlist, observedCandidates) {
   if (!playlist || typeof playlist.text !== "string") return null;
-  const lines = playlist.text.split(/\\r?\\n/).map(line => line.trim());
+  const lines = playlist.text.split(/\r?\n/).map(line => line.trim());
   const segments = [];
   let hasByteRanges = false;
   for (const line of lines) {
