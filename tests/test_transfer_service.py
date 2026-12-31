@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from mediagrab.transfer_service import (
-    TransferService, _PROTOCOL_VERSION, _read_message, runtime_dir,
+    TransferService, _PROTOCOL_VERSION, _process_start_identity, _read_message, runtime_dir,
 )
 
 
@@ -21,6 +21,13 @@ def test_runtime_directory_is_private_and_user_owned(monkeypatch, tmp_path: Path
     assert path.is_dir()
     assert path.stat().st_uid == os.getuid()
     assert path.stat().st_mode & 0o077 == 0
+
+
+def test_process_start_identity_is_available_for_current_process() -> None:
+    identity = _process_start_identity(os.getpid())
+    assert isinstance(identity, str)
+    assert identity.isdigit()
+    assert _process_start_identity(999999999) is None
 
 
 def test_ipc_rejects_wrong_protocol_version() -> None:
