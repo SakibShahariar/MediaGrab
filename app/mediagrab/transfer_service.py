@@ -109,6 +109,17 @@ class TransferService:
         os.chmod(self.path, 0o600)
         server.listen(16)
         server.settimeout(0.5)
+        # A service that successfully acquired the endpoint is the new
+        # authority. Any prior Running records belonged to a dead service;
+        # they are retryable, not evidence of live workers.
+        for stale in self.manager.list({"Running"}):
+            try:
+                self.manager.transition(
+                    stale["task_id"], "Interrupted", process_pid=None,
+                    error="Transfer service restarted; task requires reconciliation",
+                )
+            except (KeyError, ValueError):
+                pass
         try:
             while not self._stop.is_set():
                 try:
