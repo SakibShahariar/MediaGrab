@@ -195,3 +195,24 @@ def test_distinct_download_attempts_keep_separate_history(tmp_path: Path) -> Non
     assert store.get_task(first)["state"] == "Completed"
     assert store.get_task(second)["state"] == "Queued"
     assert len(store.list_tasks()) == 2
+
+
+def test_snapshot_sanitizes_invalid_byte_checkpoints(tmp_path: Path) -> None:
+    store = TaskStore(tmp_path / "tasks.sqlite3")
+    task_id = store.sync_queue_snapshot([{
+        "url": "https://example.test/checkpoint.bin",
+        "task_id": "checkpoint",
+        "ledger_state": "Running",
+        "bytes_received": -10,
+        "expected_bytes": True,
+    }])[0]
+    task = store.get_task(task_id)
+    assert task["bytes_received"] == 0
+    assert task["expected_bytes"] is None
+
+
+def test_updated_timestamp_is_store_managed(tmp_path: Path) -> None:
+    store = TaskStore(tmp_path / "tasks.sqlite3")
+    task_id = store.create_task("https://example.test/file")
+    with pytest.raises(ValueError, match="unsupported task fields"):
+        store.update_task(task_id, updated_at="not-a-timestamp")
