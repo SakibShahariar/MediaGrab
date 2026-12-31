@@ -14,6 +14,11 @@
 
 - Keep download-row subtitles to a single line so changing file sizes, transfer progress, and ETA text cannot expand rows and shift the queue layout.
 
+## 0.1.25
+
+- Keep existing detected media tiles visible while a page recheck runs; replace them only after fresh results are ready.
+- Preserve the previous results if a refresh fails.
+
 ## Unreleased
 
 ## v0.1.16 — 2026-12-31
