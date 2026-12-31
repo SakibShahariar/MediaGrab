@@ -1,6 +1,10 @@
 """End-to-end tests for the independent transfer service IPC and worker path."""
 from __future__ import annotations
 
+import json
+import os
+import subprocess
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -45,39 +49,56 @@ def test_http_transfer_runs_in_service_and_reconnects_over_ipc(
         assert service.path.exists()
 
         deadline = time.monotonic() + 3
-        first_client = None
+        ready = False
         while time.monotonic() < deadline:
             try:
-                first_client = TransferClient(start=False)
+                TransferClient(start=False)
+                ready = True
                 break
             except OSError:
                 time.sleep(0.01)
-        assert first_client is not None
+        assert ready
         task_id = "service-http-integration"
-        submitted = first_client.submit(
-            task_id,
-            f"http://127.0.0.1:{http.server_port}/payload.bin",
-            str(destination),
-            {"filename": "payload.bin"},
+        url = f"http://127.0.0.1:{http.server_port}/payload.bin"
+
+        # Submit from a separate short-lived client process. Its exit must not
+        # own, cancel, or otherwise affect the service-side transfer worker.
+        submit_script = (
+            "import json\\n"
+            "from mediagrab.transfer_client import TransferClient\\n"
+            f"result = TransferClient(start=False).submit({task_id!r}, {url!r}, {str(destination)!r}, {{'filename': 'payload.bin'}})\\n"
+            "print(json.dumps(result))"
         )
-        assert submitted["ok"] is True
+        submitted = subprocess.run(
+            [sys.executable, "-c", submit_script],
+            check=True, capture_output=True, text=True,
+            env=os.environ.copy(), timeout=5,
+        )
+        assert json.loads(submitted.stdout)["ok"] is True
 
-        # A fresh client represents a newly opened GTK process. It must discover
-        # the existing service and see the same task instead of submitting a
-        # second transfer or depending on the first client's lifetime.
-        reconnected_client = TransferClient(start=False)
-        deadline = time.monotonic() + 10
-        observed = None
-        while time.monotonic() < deadline:
-            records = reconnected_client.list()
-            observed = next((item for item in records if item["task_id"] == task_id), None)
-            if observed and observed["state"] == "Completed":
-                break
-            if observed and observed["state"] == "Failed":
-                raise AssertionError(observed.get("error") or "service transfer failed")
-            time.sleep(0.05)
-
-        assert observed is not None
+        # A second process reconnects after the submitter has exited and waits
+        # for the exact same task to finish under service ownership.
+        observe_script = (
+            "import json, time\\n"
+            "from mediagrab.transfer_client import TransferClient\\n"
+            "client = TransferClient(start=False)\\n"
+            f"task_id = {task_id!r}\\n"
+            "deadline = time.monotonic() + 10\\n"
+            "while time.monotonic() < deadline:\\n"
+            "    record = next((item for item in client.list() if item['task_id'] == task_id), None)\\n"
+            "    if record and record['state'] in {'Completed', 'Failed'}:\\n"
+            "        print(json.dumps(record))\\n"
+            "        break\\n"
+            "    time.sleep(0.05)\\n"
+            "else:\\n"
+            "    raise SystemExit('service task did not reach a terminal state')"
+        )
+        observed_process = subprocess.run(
+            [sys.executable, "-c", observe_script],
+            check=True, capture_output=True, text=True,
+            env=os.environ.copy(), timeout=12,
+        )
+        observed = json.loads(observed_process.stdout)
         assert observed["state"] == "Completed"
         output = destination / "payload.bin"
         assert output.read_bytes() == _PAYLOAD
