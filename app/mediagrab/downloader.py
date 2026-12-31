@@ -352,6 +352,8 @@ class DownloadTask:
         self._cancel = threading.Event()
         self._pause = threading.Event()
         self._state_lock = threading.Lock()
+        self._single_response_lock = threading.Lock()
+        self._single_response_control: _RangeRequestControl | None = None
         self._started = False
         self._state = "queued"
 
@@ -360,12 +362,33 @@ class DownloadTask:
         with self._state_lock:
             return self._state
 
+    def _interrupt_single_response(self) -> None:
+        with self._single_response_lock:
+            control = self._single_response_control
+        if control is not None:
+            control.cancel()
+
+    @contextmanager
+    def _track_single_response(self, response):
+        control = _RangeRequestControl()
+        with self._single_response_lock:
+            self._single_response_control = control
+        try:
+            with control.track(response) as active_response:
+                yield active_response
+        finally:
+            with self._single_response_lock:
+                if self._single_response_control is control:
+                    self._single_response_control = None
+
     def cancel(self) -> None:
         self._cancel.set()
+        self._interrupt_single_response()
 
     def pause(self) -> None:
-        """Request a cooperative pause; the validated partial is kept for resume."""
+        """Pause promptly by interrupting a blocked read while keeping its partial."""
         self._pause.set()
+        self._interrupt_single_response()
 
     def _set_state(self, state: str) -> None:
         with self._state_lock:
@@ -1291,7 +1314,7 @@ class DownloadTask:
                             headers["If-Range"] = validator[1]
                     request = urllib.request.Request(self.url, headers=headers)
 
-                    with self._open_with_retry(request) as response:
+                    with self._track_single_response(self._open_with_retry(request)) as response:
                         get_final_url = getattr(response, "geturl", None)
                         final_url = get_final_url() if callable(get_final_url) else request.full_url
                         if final_url != request.full_url:
@@ -1433,6 +1456,17 @@ class DownloadTask:
                                         segment_received += len(pending)
                                     output.flush()
                                     os.fsync(output.fileno())
+                                    # A pause/cancel deliberately closes the active
+                                    # response to wake a blocked read. Preserve any
+                                    # bytes carried by the exception, then stop
+                                    # without treating the user action as a retryable
+                                    # network failure.
+                                    if self._pause.is_set():
+                                        self._set_state("paused")
+                                        raise DownloadPaused("Download paused") from exc
+                                    if self._cancel.is_set():
+                                        self._set_state("cancelled")
+                                        raise DownloadError("Download cancelled") from exc
                                     if body_retry_attempts >= 2:
                                         raise
                                     body_retry_attempts += 1
