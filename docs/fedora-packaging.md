@@ -14,12 +14,12 @@ The RPM depends on GTK 4, libadwaita, and PyGObject. FFmpeg is recommended for H
 
 ## Build the RPM
 
-The spec expects a source archive matching the `v0.1.0` tag:
+The spec expects a source archive matching the `v<version>` tag:
 
 ```fish
 mkdir -p ~/rpmbuild/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
 tar --exclude=.git --transform='s,^,MediaGrab-0.1.0/,' \
-  -czf ~/rpmbuild/SOURCES/v0.1.0.tar.gz .
+  -czf ~/rpmbuild/SOURCES/v<version>.tar.gz .
 cp packaging/rpm/mediagrab.spec ~/rpmbuild/SPECS/
 rpmbuild -ba --define "_topdir $HOME/rpmbuild" ~/rpmbuild/SPECS/mediagrab.spec
 ```
