@@ -11,6 +11,7 @@ import threading
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Callable
 from urllib.parse import urlparse
 
 import gi
