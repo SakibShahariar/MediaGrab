@@ -154,11 +154,16 @@ def test_detected_candidates_probe_size_natively_before_review() -> None:
     assert "row.task.probe_size()" in probe
     assert "row.set_expected_size(size)" in probe
     assert "on_size(size)" in probe
+    assert "_size_probe_callbacks" in probe
+    assert "queued.set_expected_size(size)" in probe
     assert '"mediagrab-candidate-size-probe"' in probe
     assert "self._start_candidate_size_probe(row)" in candidate
     assert "self._start_candidate_size_probe(row)" in extracted
     assert 'subtitle=format_size(expected_size) if expected_size is not None else "Checking source…"' in review
     assert "on_size=lambda size: file_size_row.set_subtitle(format_size(size))" in review
+    assert "resolved_expected_size = (" in review
+    assert "candidate_row.expected_size" in review
+    assert "expected_size=resolved_expected_size" in review
 
 
 def test_browser_size_metadata_reaches_review_and_queue_rows() -> None:
