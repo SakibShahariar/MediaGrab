@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## v0.1.15 — 2026-12-31
+
+- Fix incorrectly escaped size-validation patterns in the background media probe so numeric Content-Length and Content-Range headers are recognized.
+- Align desktop, Firefox, Chromium, and RPM versions at 0.1.15.
+
 ## v0.1.14 — 2026-12-31
 
 - Retry media-size discovery with the browser's session cookies when anonymous HEAD/Range requests return no usable size, and accept a valid full-response Content-Length when a server ignores Range.
