@@ -325,7 +325,7 @@ def test_queue_adapts_before_the_window_becomes_too_narrow() -> None:
     assert 'Adw.BreakpointCondition.parse("max-width: 760px")' in source
     assert "def set_narrow_layout(self, narrow: bool)" in source
     assert "self.type_chip.set_visible(not narrow and not self.is_stream_task)" in source
-    assert "self.progress.set_size_request(72 if narrow else 168, -1)" in source
+    assert "self.progress.set_size_request(72 if narrow else 144, -1)" in source
     assert source.index("self.speed_graph.set_draw_func") < source.index(
         'split.connect("notify::collapsed", self._on_split_collapsed)'
     )
@@ -624,7 +624,7 @@ def test_download_rows_constrain_long_filenames_and_overflow() -> None:
     assert "self.set_title_lines(1)" in row
     assert "self.set_hexpand(True)" in row
     assert "self.set_halign(Gtk.Align.FILL)" in row
-    assert "self.progress.set_size_request(72 if narrow else 168, -1)" in row
+    assert "self.progress.set_size_request(72 if narrow else 144, -1)" in row
     assert "scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)" in source
 
 
@@ -736,7 +736,7 @@ def test_detected_media_rows_have_a_separate_presentation_class() -> None:
     assert 'self.add_css_class("mg-detected-media-row")' in detected
     assert "DetectedMediaRow(self, url, task" in source
     assert "DetectedMediaRow(self, candidate.url, task)" in source
-    assert "window .mg-detected-media-row { min-height: 72px; }" in source
+    assert "window .mg-detected-media-row { min-height: 88px; }" in source
 
 
 def test_queue_context_menu_uses_button_anchor_and_gtk_placement() -> None:
@@ -1039,7 +1039,7 @@ def test_queue_rows_keep_subtitles_focused_on_transfer_information() -> None:
     narrow = row.split("def set_narrow_layout(", 1)[1].split("def start_timing(", 1)[0]
     assert "self.type_chip.set_visible(not narrow and not self.is_stream_task)" in narrow
     assert "self.status_label.set_width_chars(7 if narrow else 12)" in narrow
-    assert "self.progress.set_size_request(72 if narrow else 168, -1)" in narrow
+    assert "self.progress.set_size_request(72 if narrow else 144, -1)" in narrow
     assert 'self._progress_text = "Size unknown"' in row
     assert "self._progress_text = size_text" in row
     assert "self.file_type" not in row.split("def finish(", 1)[1].split("class DetectedMediaRow(", 1)[0]
