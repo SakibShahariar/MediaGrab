@@ -318,9 +318,8 @@ async function probeResourceSize(rawUrl, referer = "") {
   } catch { /* The active tab may be a browser-internal page. */ }
 
   const request = async (method, range = false) => {
-    const response = await fetch(url.href, {
+    const options = {
       method,
-      credentials: "include",
       redirect: "follow",
       cache: "no-store",
       referrer: pageReferrer || undefined,
@@ -328,7 +327,14 @@ async function probeResourceSize(rawUrl, referer = "") {
       headers: range ? {Range: "bytes=0-0"} : {},
       signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
         ? AbortSignal.timeout(8000) : undefined
-    });
+    };
+    // Public CDNs often allow wildcard CORS only for credential-free requests.
+    // Send the ordinary request first; use the browser's cookies only when the
+    // server explicitly requires authentication.
+    let response = await fetch(url.href, {...options, credentials: "omit"});
+    if (response.status === 401 || response.status === 403) {
+      response = await fetch(url.href, {...options, credentials: "include"});
+    }
     return response;
   };
   const declaredLength = (response) => {
