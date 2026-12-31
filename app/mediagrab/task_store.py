@@ -66,7 +66,7 @@ class TaskStore:
                     task_id TEXT PRIMARY KEY,
                     source_url TEXT NOT NULL,
                     source_fingerprint TEXT NOT NULL,
-                    state TEXT NOT NULL,
+                    state TEXT NOT NULL CHECK(state IN ('Queued','Scheduled','Running','Paused','Interrupted','Completed','Failed','Cancelled')),
                     payload_json TEXT NOT NULL DEFAULT '{}',
                     output_path TEXT,
                     temporary_path TEXT,
@@ -109,8 +109,20 @@ class TaskStore:
         state: str = "Queued", payload: dict[str, Any] | None = None,
         output_path: str | None = None, engine: str | None = None,
     ) -> str:
-        if not isinstance(source_url, str) or not source_url.startswith(("http://", "https://")):
-            raise ValueError("task source must be an HTTP(S) URL")
+        from urllib.parse import urlparse
+        try:
+            parsed = urlparse(source_url) if isinstance(source_url, str) else None
+            valid_source = (
+                parsed is not None
+                and parsed.scheme in {"http", "https"}
+                and bool(parsed.hostname)
+                and parsed.username is None
+                and parsed.password is None
+            )
+        except ValueError:
+            valid_source = False
+        if not valid_source:
+            raise ValueError("task source must be a credential-free HTTP(S) URL")
         if state not in TASK_STATES:
             raise ValueError(f"unsupported task state: {state}")
         identifier = task_id or str(uuid.uuid4())
