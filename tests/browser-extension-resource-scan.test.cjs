@@ -959,6 +959,11 @@ for (const browserName of EXTENSIONS) {
     assert.ok(requests.length <= 4, "playlist expansion remains bounded");
   });
 
+  test(browserName + ": probes direct video candidates even when mediaKind is direct", () => {
+    assert.match(source, /!isManifest && item\.kind !== "Media segment" && \(!item\.mediaKind \|\| item\.mediaKind === "direct"\)/,
+      "direct video candidates must run the same size probe as ordinary file candidates");
+  });
+
   test(browserName + ": bounds HLS inspection and reuses the public-host probe guard", () => {
     const start = source.indexOf("function isSafeProbeUrl(");
     const end = source.indexOf("\nasync function probeResourceSize(", start);
