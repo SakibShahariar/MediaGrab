@@ -33,6 +33,7 @@ def test_http_transfer_runs_in_service_and_reconnects_over_ipc(
     monkeypatch, tmp_path: Path,
 ) -> None:
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "runtime"))
     destination = tmp_path / "downloads"
     destination.mkdir()
     http = ThreadingHTTPServer(("127.0.0.1", 0), _PayloadHandler)
