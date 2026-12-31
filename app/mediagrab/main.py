@@ -2806,8 +2806,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         ledger_entries: list[dict[str, object]] = []
         for row in self._rows:
             state = row.status_label.get_text()
-            if state == "Completed":
-                continue
             entry: dict[str, str | bool] = {
                 "url": row.url,
                 **({"audio_url": row.audio_url} if row.audio_url else {}),
@@ -2831,7 +2829,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             }
             if state == "Detected":
                 entry["candidate"] = True
-            if state in {"Scheduled", "Paused", "Failed", "Cancelled"}:
+            if state in {"Scheduled", "Paused", "Failed", "Cancelled", "Completed"}:
                 entry["state"] = state
             elif state != "Detected":
                 # Any in-flight or queued attempt becomes Interrupted on restart.
@@ -2841,13 +2839,14 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             if row.replacement_target and row.replacement_signature:
                 entry["replacement_target"] = row.replacement_target
                 entry["replacement_signature"] = row.replacement_signature
-            entries.append(entry)
+            if state != "Completed":
+                entries.append(entry)
             if state != "Detected":
                 if row in self._active_downloads:
                     ledger_state = "Running"
                 elif row in self._pending_downloads:
                     ledger_state = "Queued"
-                elif state in {"Queued", "Scheduled", "Paused", "Interrupted", "Failed", "Cancelled"}:
+                elif state in {"Queued", "Scheduled", "Paused", "Interrupted", "Failed", "Cancelled", "Completed"}:
                     ledger_state = state
                 else:
                     ledger_state = "Interrupted"
