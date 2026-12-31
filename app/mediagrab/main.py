@@ -4470,9 +4470,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             for row in list(self._active_downloads):
                 self.pause_download(row)
 
-    def _on_service_connection(self, connected: bool, error: str | None = None) -> None:
+    def _on_service_connection(self, connected: bool, error: str | None = None) -> bool:
         if self._shutdown_requested:
-            return
+            return GLib.SOURCE_REMOVE
         self._service_connected = connected
         log_event(
             _LOG, "transfer_service_connection",
@@ -4482,6 +4482,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             self._start_next_downloads()
         elif error:
             _LOG.warning("Transfer service connection lost: %s", error)
+        return GLib.SOURCE_REMOVE
 
     def _service_control_finished(
         self, row: DownloadRow, action: str, response: dict[str, object]
