@@ -979,7 +979,7 @@ for (const browserName of EXTENSIONS) {
     };
     vm.runInNewContext(code, context);
     const result = await context.probeResourceSize("https://cdn.example.net/video.mp4");
-    assert.deepEqual(calls, ["omit"]);
+    assert.deepEqual(calls, ["omit", "omit"]);
     assert.equal(result.bytes, 209715200);
 
     calls.length = 0;
