@@ -3,6 +3,7 @@
 ## 0.1.34
 
 - Make Pause and Cancel interrupt a blocked direct HTTP response read immediately instead of waiting for the socket timeout; preserve any bytes delivered with the interrupted read before saving the partial.
+- Align the runtime version and regression checks with the desktop package, Firefox, Chromium, and RPM versions.
 
 ## 0.1.33
 
