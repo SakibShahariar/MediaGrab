@@ -217,7 +217,7 @@ class TaskStore:
                 if state not in TASK_STATES:
                     state = "Interrupted"
                 filename = str(entry.get("filename") or "")
-                destination = str(entry.get("destination") or "")
+                destination = str(entry.get("ledger_destination") or entry.get("destination") or "")
                 identity = "\\0".join((source_url, destination, filename))
                 task_id = "queue-" + hashlib.sha256(identity.encode("utf-8")).hexdigest()[:32]
                 payload = json.dumps(entry, ensure_ascii=False, separators=(",", ":"))
