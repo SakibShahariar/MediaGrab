@@ -38,6 +38,7 @@ from mediagrab.capture import MediaKind, HLSVariant, classify_media, format_lang
 from mediagrab.categories import CATEGORIES, categorize_url
 from mediagrab.task_factory import create_download_task
 from mediagrab.task_manager import TaskManager
+from mediagrab.transfer_bridge import TransferBridge
 from mediagrab.queue_store import load_queue, save_queue
 from mediagrab.history_store import append_history, make_history_entry, make_interrupted_history_entry, load_history, save_history, clear_history
 
@@ -820,6 +821,10 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self._pending_downloads: list[DownloadRow] = []
         self._active_downloads: set[DownloadRow] = set()
         self._download_threads: dict[DownloadRow, threading.Thread] = {}
+        self._service_bridge: TransferBridge | None = None
+        self._service_connected = False
+        self._service_rows: set[str] = set()
+        self._service_submitting: set[str] = set()
         self.connect("close-request", self._on_close_request)
         self.connect("notify::visible", self._on_visibility_changed)
         settings = load_settings()
@@ -1085,6 +1090,12 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self.add_breakpoint(narrow)
         self._restore_queue()
         log_event(_LOG, "window_queue_restored", pid=os.getpid(), rows=len(self._rows), active=len(self._active_downloads), pending=len(self._pending_downloads))
+        self._service_bridge = TransferBridge(
+            GLib.idle_add,
+            self._on_service_snapshot,
+            self._on_service_connection,
+        )
+        self._service_bridge.start()
 
     def stop_background_callbacks(self) -> None:
         """Disconnect recurring sources before the application shuts down."""
@@ -1102,6 +1113,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             except (TypeError, RuntimeError):
                 pass
             self._network_changed_handler_id = 0
+        if self._service_bridge is not None:
+            self._service_bridge.stop()
 
     def _check_scheduled(self) -> bool:
         if self._shutdown_requested:
@@ -2706,7 +2719,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             row.remove_button.set_sensitive(False)
             row.cancel_button.set_sensitive(False)
             row.status_label.set_text("Cancelling…")
-            row.task.cancel()
+            self.cancel_download(row)
             self.toast_overlay.add_toast(Adw.Toast.new(
                 "Stopping the download before removing it…"
             ))
@@ -4465,8 +4478,117 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             for row in list(self._active_downloads):
                 self.pause_download(row)
 
+    def _on_service_connection(self, connected: bool, error: str | None = None) -> None:
+        self._service_connected = connected
+        log_event(
+            _LOG, "transfer_service_connection",
+            connected=connected, error=error,
+        )
+        if connected:
+            self._start_next_downloads()
+        elif error:
+            _LOG.warning("Transfer service connection lost: %s", error)
+
+    def _service_submit_finished(
+        self, row: DownloadRow, response: dict[str, object]
+    ) -> bool:
+        self._service_submitting.discard(row.task_id)
+        if response.get("ok") is True:
+            self._service_rows.add(row.task_id)
+            log_event(_LOG, "service_transfer_submitted", task_id=row.task_id)
+            self._persist_queue()
+            return GLib.SOURCE_REMOVE
+        # A duplicate ID can mean the service accepted an earlier request but
+        # its reply was lost. Let the next snapshot reconcile it before failing.
+        error = str(response.get("error", "Transfer service rejected the task"))
+        if "task ID already exists" in error:
+            return GLib.SOURCE_REMOVE
+        self._service_rows.discard(row.task_id)
+        self._active_downloads.discard(row)
+        row.is_active = False
+        row.finish("Failed", error)
+        self._record_task_transition(row, "Failed", error=error, process_pid=None)
+        self._persist_queue()
+        self._start_next_downloads()
+        return GLib.SOURCE_REMOVE
+
+    def _on_service_snapshot(self, records: list[dict[str, object]]) -> bool:
+        by_id = {
+            str(record.get("task_id")): record
+            for record in records
+            if isinstance(record, dict) and record.get("task_id")
+        }
+        for row in list(self._rows):
+            record = by_id.get(row.task_id)
+            if record is None:
+                continue
+            state = str(record.get("state", ""))
+            progress = record.get("progress")
+            progress = progress if isinstance(progress, dict) else {}
+            if state == "Running":
+                self._service_submitting.discard(row.task_id)
+                self._service_rows.add(row.task_id)
+                if row in self._pending_downloads:
+                    self._pending_downloads.remove(row)
+                if row not in self._active_downloads:
+                    self._active_downloads.add(row)
+                    row.is_active = True
+                    row.start_timing()
+                    row.pause_button.set_visible(isinstance(row.task, DownloadTask))
+                    row.set_pause_presentation(False)
+                received = progress.get("bytes_received", record.get("bytes_received", 0))
+                total = progress.get("expected_bytes", record.get("expected_bytes"))
+                speed = progress.get("bytes_per_second", 0.0)
+                if isinstance(received, int) and not isinstance(received, bool):
+                    if total is not None and (
+                        not isinstance(total, int) or isinstance(total, bool) or total < 0
+                    ):
+                        total = None
+                    try:
+                        rate = max(0.0, float(speed))
+                    except (TypeError, ValueError):
+                        rate = 0.0
+                    row.update_progress(DownloadProgress(
+                        max(0, received), total, rate, "running",
+                    ))
+                elif row.status_label.get_text() in {"Interrupted", "Queued", "Starting…"}:
+                    row.status_label.set_text("Running")
+                continue
+
+            if state in {"Completed", "Failed", "Cancelled", "Paused"}:
+                if (
+                    row.task_id in self._service_rows
+                    or row.status_label.get_text() != state
+                ):
+                    self._service_submitting.discard(row.task_id)
+                    if row not in self._active_downloads:
+                        self._active_downloads.add(row)
+                        row.is_active = True
+                        row.start_timing()
+                    detail = (
+                        str(record.get("output_path") or "")
+                        if state == "Completed"
+                        else str(record.get("error") or progress.get("detail") or state)
+                    )
+                    self._download_finished(
+                        row, state, detail,
+                        bool(progress.get("source_failure")),
+                    )
+                continue
+
+            if state == "Interrupted" and row.task_id in self._service_rows:
+                self._service_rows.discard(row.task_id)
+                self._service_submitting.discard(row.task_id)
+                self._active_downloads.discard(row)
+                row.is_active = False
+                row.finish("Interrupted", str(record.get("error") or "Transfer service restarted"))
+                self._persist_queue()
+                self._start_next_downloads()
+        self._update_summary()
+        return GLib.SOURCE_REMOVE
+
     def _start_next_downloads(self) -> None:
-        if self._shutdown_requested:
+        if self._shutdown_requested or not self._service_connected or self._service_bridge is None:
             return
         if not self._network_is_usable():
             self.summary_label.set_text("Waiting for a network connection")
@@ -4481,22 +4603,43 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 row.finish("Scheduled")
                 self._persist_queue()
                 continue
+            if row.task_id in self._service_submitting or row.task_id in self._service_rows:
+                continue
             self._active_downloads.add(row)
-            self._record_task_transition(row, "Running", process_pid=os.getpid())
+            self._service_rows.add(row.task_id)
+            self._service_submitting.add(row.task_id)
             row.is_active = True
             row.start_timing()
             row.pause_button.set_visible(isinstance(row.task, DownloadTask))
             row.set_pause_presentation(False)
             row.status_label.set_text("Starting…")
-            worker = threading.Thread(
-                target=self._run_download,
-                args=(row.task, row),
-                daemon=False,
-                name="mediagrab-download",
+            options = {
+                "audio_url": row.audio_url,
+                "subtitle_url": row.subtitle_url,
+                "expected_checksum": row.expected_checksum,
+                "output_format": row.output_format,
+                "dash_video_stream_index": row.dash_video_stream_index,
+                "max_bytes_per_second": _effective_rate_limit(row.speed_limit_kbps),
+                "filename": row.filename,
+                "connections": _connections_per_download(),
+                "proxy_url": _proxy_url(),
+                "audio_only": row.audio_only,
+                "resume_urls": list(row.resume_urls),
+            }
+            log_event(
+                _LOG, "service_transfer_submit_requested",
+                task_id=row.task_id,
+                task_kind="media_stream" if isinstance(row.task, MediaStreamTask) else "direct_http",
+                active=len(self._active_downloads),
+                pending=len(self._pending_downloads),
+                url=row.url,
             )
-            self._download_threads[row] = worker
-            log_event(_LOG, "download_worker_spawned", pid=os.getpid(), task_kind="media_stream" if isinstance(row.task, MediaStreamTask) else "direct_http", thread_name=worker.name, active=len(self._active_downloads), pending=len(self._pending_downloads), url=row.url)
-            worker.start()
+            self._service_bridge.submit(
+                row.task_id, row.url,
+                str(row.destination_override or self.download_directory),
+                options,
+                callback=lambda response, item=row: self._service_submit_finished(item, response),
+            )
         self._update_summary()
 
     def pause_all_downloads(self) -> None:
@@ -4533,9 +4676,12 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             self.toast_overlay.add_toast(Adw.Toast.new("Queued download cancelled."))
             return
         if row in self._active_downloads:
-            row.task.cancel()
             row.status_label.set_text("Cancelling…")
             row.cancel_button.set_sensitive(False)
+            if row.task_id in self._service_rows and self._service_bridge is not None:
+                self._service_bridge.cancel(row.task_id)
+            else:
+                row.task.cancel()
 
     def pause_download(self, row: DownloadRow) -> None:
         """Pause a queued or active direct HTTP transfer without losing its partial."""
@@ -4552,10 +4698,13 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             self._start_next_downloads()
             return
         if row in self._active_downloads:
-            row.task.pause()
             row.status_label.set_text("Pausing…")
             row.pause_button.set_sensitive(False)
             row.cancel_button.set_sensitive(True)
+            if row.task_id in self._service_rows and self._service_bridge is not None:
+                self._service_bridge.pause(row.task_id)
+            else:
+                row.task.pause()
 
     def retry_download(self, row: DownloadRow) -> None:
         if self._shutdown_requested:
@@ -4642,6 +4791,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
     def _download_finished(
         self, row: DownloadRow, state: str, detail: str, source_failure: bool = False
     ) -> bool:
+        service_owned = row.task_id in self._service_rows
         if (
             state == "Failed" and source_failure
             and not row.remove_after_cancel and row.has_mirror()
@@ -4651,7 +4801,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             # active. Release this worker and settle its timer before retrying.
             row.is_active = False
             self._active_downloads.discard(row)
-            self._record_task_transition(row, "Failed", error=detail, process_pid=None)
+            if not service_owned:
+                self._record_task_transition(row, "Failed", error=detail, process_pid=None)
+            self._service_rows.discard(row.task_id)
             row.finish("Failed", detail)
             log_event(_LOG, "mirror_failover", url=mirror, attempt=row.mirror_index)
             self.toast_overlay.add_toast(Adw.Toast.new(
@@ -4679,7 +4831,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             transition_changes["output_path"] = detail
         elif state == "Failed":
             transition_changes["error"] = detail
-        self._record_task_transition(row, state, **transition_changes)
+        if not service_owned:
+            self._record_task_transition(row, state, **transition_changes)
+        self._service_rows.discard(row.task_id)
         row.finish(state, detail if state == "Failed" else None)
         if state in {"Completed", "Failed", "Cancelled", "Paused"}:
             if state == "Completed":
@@ -4907,6 +5061,10 @@ class MediaGrabApplication(Adw.Application):
             finally:
                 window.stop_background_callbacks()
                 for row in list(window._active_downloads):
+                    if row.task_id in window._service_rows:
+                        # The independent service owns this transfer. Exiting
+                        # GTK must not cancel its HTTP worker or FFmpeg child.
+                        continue
                     try:
                         row.task.cancel()
                     except Exception as exc:
