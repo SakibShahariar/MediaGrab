@@ -1,5 +1,5 @@
 Name:           mediagrab
-Version:        0.1.37
+Version:        0.1.38
 Release:        1%{?dist}
 Summary:        Native Linux download manager with browser media capture
 License:        GPL-3.0-or-later
