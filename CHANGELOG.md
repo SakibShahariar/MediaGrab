@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v0.1.4 — 2026-12-31
+
+- Harden browser-to-desktop review metadata validation and add regression coverage for estimated file-size handoff.
+
 ## v0.1.3 — 2026-12-31
 
 - Preserve estimated video sizes through muxed-stream review handoff and skip redundant native size probes when an estimate is available.
