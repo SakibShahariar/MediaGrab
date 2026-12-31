@@ -63,7 +63,7 @@ from mediagrab.settings_store import (
     ACCENTS, DENSITIES, export_settings, import_settings, load_settings,
     restore_settings_backup, save_settings,
 )
-from mediagrab.schedule import is_due, next_occurrence, parse_schedule, restored_queue_state, should_record_interrupted_history
+from mediagrab.schedule import is_due, next_occurrence, parse_schedule, restored_queue_state
 from mediagrab.diagnostics import configure_logging, get_logger, log_event, read_diagnostics
 from mediagrab.url_utils import is_valid_http_url, parse_mirrors, redact_url
 from mediagrab.cli import HELP_TEXT, parse_command
@@ -2614,15 +2614,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 persisted_state, candidate=is_candidate, start_at=row.start_at
             )
             row.finish(restored_state)
-            if should_record_interrupted_history(restored_state, row.interrupted_recorded):
-                try:
-                    append_history(make_interrupted_history_entry(
-                        entry, default_destination=str(self.download_directory)
-                    ))
-                except (OSError, ValueError) as exc:
-                    _LOG.warning("Could not record interrupted download: %s", exc)
-                else:
-                    row.interrupted_recorded = True
             self._rows.append(row)
             self.list_box.append(row)
         self._update_count()
@@ -4588,14 +4579,31 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     )
                 continue
 
-            if state == "Interrupted" and row.task_id in self._service_rows:
+            if state == "Interrupted":
+                was_service_owned = row.task_id in self._service_rows
                 self._service_rows.discard(row.task_id)
                 self._service_submitting.discard(row.task_id)
                 self._active_downloads.discard(row)
                 row.is_active = False
-                row.finish("Interrupted", str(record.get("error") or "Transfer service restarted"))
-                self._persist_queue()
-                self._start_next_downloads()
+                if row.status_label.get_text() != "Interrupted":
+                    row.finish("Interrupted", str(record.get("error") or "Transfer interrupted"))
+                if not row.interrupted_recorded:
+                    try:
+                        append_history(make_interrupted_history_entry({
+                            "url": row.url,
+                            "filename": row.filename,
+                            "destination": row.destination_override,
+                            "expected_checksum": row.expected_checksum,
+                            "category": row.category,
+                        }, default_destination=str(self.download_directory)))
+                    except (OSError, ValueError) as exc:
+                        _LOG.warning("Could not record interrupted download: %s", exc)
+                    else:
+                        row.interrupted_recorded = True
+                if was_service_owned or row.interrupted_recorded:
+                    self._persist_queue()
+                    self._start_next_downloads()
+                continue
         self._update_summary()
         return GLib.SOURCE_REMOVE
 
