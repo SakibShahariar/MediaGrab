@@ -798,6 +798,11 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         # Session restore can remember a tiny geometry; keep the shell usable.
         self.set_size_request(560, 480)
         self._rows: list[DownloadRow] = []
+        self._shutdown_requested = False
+        self._clipboard_source_id = 0
+        self._schedule_source_id = 0
+        self._network_monitor = None
+        self._network_changed_handler_id = 0
         self._narrow_layout = False
         self.batches: dict[str, list[DownloadRow]] = {}
         self._next_repeat: str | None = None
@@ -822,10 +827,12 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
             )
         self._apply_appearance(settings)
-        GLib.timeout_add_seconds(2, self._check_clipboard_link)
-        monitor = Gio.NetworkMonitor.get_default()
-        if monitor is not None:
-            monitor.connect("network-changed", self._on_network_changed)
+        self._clipboard_source_id = GLib.timeout_add_seconds(2, self._check_clipboard_link)
+        self._network_monitor = Gio.NetworkMonitor.get_default()
+        if self._network_monitor is not None:
+            self._network_changed_handler_id = self._network_monitor.connect(
+                "network-changed", self._on_network_changed
+            )
 
         # A persistent library/category sidebar plus a content sheet, matching
         # the layout used by modern download managers (Prism, Motrix, FDM).
@@ -909,7 +916,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         content.set_margin_start(self.content_margin)
         content.set_margin_end(self.content_margin)
         self.connect("notify::content-margin", self._on_content_margin_changed)
-        GLib.timeout_add_seconds(1, self._check_scheduled)
+        self._schedule_source_id = GLib.timeout_add_seconds(1, self._check_scheduled)
         self.toast_overlay.set_child(content)
 
         # Theme-native activity dashboard: hierarchy comes from Adwaita
@@ -1068,7 +1075,26 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self._restore_queue()
         log_event(_LOG, "window_queue_restored", pid=os.getpid(), rows=len(self._rows), active=len(self._active_downloads), pending=len(self._pending_downloads))
 
+    def stop_background_callbacks(self) -> None:
+        """Disconnect recurring sources before the application shuts down."""
+        if self._shutdown_requested:
+            return
+        self._shutdown_requested = True
+        for attribute in ("_clipboard_source_id", "_schedule_source_id"):
+            source_id = getattr(self, attribute, 0)
+            if source_id:
+                GLib.source_remove(source_id)
+                setattr(self, attribute, 0)
+        if self._network_monitor is not None and self._network_changed_handler_id:
+            try:
+                self._network_monitor.disconnect(self._network_changed_handler_id)
+            except (TypeError, RuntimeError):
+                pass
+            self._network_changed_handler_id = 0
+
     def _check_scheduled(self) -> bool:
+        if self._shutdown_requested:
+            return GLib.SOURCE_REMOVE
         for row in list(self._rows):
             if row.status_label.get_text() == "Scheduled" and row.start_at and is_due(row.start_at):
                 self.retry_download(row)
@@ -4294,6 +4320,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self._apply_window_mode()
 
     def _check_clipboard_link(self) -> bool:
+        if self._shutdown_requested:
+            return GLib.SOURCE_REMOVE
         if not self.monitor_clipboard:
             return True
         display = Gdk.Display.get_default()
@@ -4340,7 +4368,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         return bool(monitor.get_network_available()) and not bool(monitor.get_network_metered())
 
     def _on_network_changed(self, _monitor: Gio.NetworkMonitor, *_args: object) -> None:
-        if not self.network_aware:
+        if self._shutdown_requested or not self.network_aware:
             return
         if self._network_is_usable():
             self._start_next_downloads()
@@ -4349,6 +4377,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 self.pause_download(row)
 
     def _start_next_downloads(self) -> None:
+        if self._shutdown_requested:
+            return
         if not self._network_is_usable():
             self.summary_label.set_text("Waiting for a network connection")
             return
@@ -4435,6 +4465,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             row.cancel_button.set_sensitive(True)
 
     def retry_download(self, row: DownloadRow) -> None:
+        if self._shutdown_requested:
+            return
         if row in self._pending_downloads or row in self._active_downloads:
             return
         if row.status_label.get_text() == "Scheduled" and row.start_at and not is_due(row.start_at):
@@ -4756,6 +4788,15 @@ class MediaGrabApplication(Adw.Application):
         window.present()
 
     def _on_shutdown(self, _app: Adw.Application) -> None:
+        window = self._main_window
+        if isinstance(window, MediaGrabWindow):
+            # Persist resumable queue state before stopping active workers. A
+            # normal window close hides the UI and does not reach this path;
+            # this is for an actual application quit or system shutdown.
+            window._persist_queue()
+            window.stop_background_callbacks()
+            for row in list(window._active_downloads):
+                row.task.cancel()
         log_event(_LOG, "application_shutdown", pid=os.getpid(), ppid=os.getppid())
 
     def _on_dbus_startup(self, _app: Adw.Application) -> None:
