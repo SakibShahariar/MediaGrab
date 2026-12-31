@@ -3736,6 +3736,10 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             if on_size is not None:
                 on_size(row.expected_size)
             return
+        # An extension-provided estimate is already useful; don't replace it
+        # with a redundant probe or leave the review UI stuck on "Checking".
+        if row.estimated_size is not None:
+            return
         callbacks = getattr(row, "_size_probe_callbacks", None)
         if callbacks is None:
             callbacks = []
@@ -4765,6 +4769,7 @@ class MediaGrabApplication(Adw.Application):
                 payload["url"], filename=payload.get("title"),
                 audio_url=payload["audio_url"],
                 output_format=payload.get("format", "mp4"),
+                estimated_size=payload.get("estimated_size"),
             ):
                 raise ValueError("The stream download could not be opened for review.")
             return "Stream download confirmation opened."
@@ -4776,6 +4781,7 @@ class MediaGrabApplication(Adw.Application):
             accepted = window.add_download_url(
                 payload["url"], audio_url=payload["audio_url"],
                 filename=payload.get("title"), output_format=payload.get("format", "mp4"),
+                estimated_size=payload.get("estimated_size"),
             )
             if not accepted:
                 raise ValueError("The selected stream was rejected or is already queued.")
