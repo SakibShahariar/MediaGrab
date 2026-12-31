@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.32
+
+- Distinguish completed downloads by a private SHA-256 source fingerprint, so different query/signed URLs no longer collapse together in duplicate checks; original query credentials remain redacted from history.
+- Show when a completed history entry's file is missing, including after deletion.
+
 ## 0.1.31
 
 - Preserve completed download history when the user deletes the downloaded file; history remains a record of the transfer and duplicate checks can identify the now-missing path.
