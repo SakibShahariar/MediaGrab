@@ -1466,6 +1466,11 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         )
         self.speed_graph.queue_draw()
         self._refresh_footer_visibility()
+        application = self.get_application()
+        if isinstance(application, MediaGrabApplication):
+            application.set_background_activity(
+                bool(self._active_downloads or self._pending_downloads)
+            )
 
     def _refresh_footer_visibility(self) -> None:
         self._footer_box.set_visible(self.batch_label.get_visible())
@@ -4650,6 +4655,8 @@ class MediaGrabApplication(Adw.Application):
             application_id=APP_ID,
             flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE,
         )
+        self._main_window: MediaGrabWindow | None = None
+        self._background_activity_held = False
         try:
             configure_logging(load_settings()["diagnostics_level"])
         except OSError:
@@ -4715,8 +4722,32 @@ class MediaGrabApplication(Adw.Application):
             return active
         for window in self.get_windows():
             if isinstance(window, MediaGrabWindow):
+                self._main_window = window
                 return window
-        return MediaGrabWindow(application=self)
+        # Keep a strong reference to the live window. If GTK temporarily
+        # unregisters it while background workers are still alive, activation
+        # should reuse that same in-memory queue rather than restore stale JSON.
+        cached = getattr(self, "_main_window", None)
+        if isinstance(cached, MediaGrabWindow) and cached.get_application() is self:
+            return cached
+        window = MediaGrabWindow(application=self)
+        self._main_window = window
+        return window
+
+    def set_background_activity(self, active: bool) -> None:
+        """Keep the application/GLib loop alive while queued work exists."""
+        active = bool(active)
+        if active == self._background_activity_held:
+            return
+        self._background_activity_held = active
+        if active:
+            self.hold()
+        else:
+            self.release()
+        log_event(
+            _LOG, "application_background_hold_changed",
+            pid=os.getpid(), held=active,
+        )
 
     def _on_activate(self, app: Adw.Application) -> None:
         existing_windows = len(app.get_windows())
