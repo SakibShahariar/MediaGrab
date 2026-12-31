@@ -279,7 +279,7 @@ for (const browserName of ["firefox", "chromium"]) {
         body: {cancel() {}}};
     });
     h.webRequestRegistration.listener({
-      url: "https://mp4-cdn.example.test/opaque-stream?id=123",
+      url: "https://mp4-cdn.example.com/opaque-stream?id=123",
       tabId: 28, type: "media", statusCode: 200, responseHeaders: []
     });
     await new Promise((resolve) => setTimeout(resolve, 10));
@@ -302,7 +302,7 @@ for (const browserName of ["firefox", "chromium"]) {
         body: {cancel() {}}};
     });
     h.webRequestRegistration.listener({
-      url: "https://cdn.example.test/opaque-range-video",
+      url: "https://cdn.example.com/opaque-range-video",
       tabId: 29, type: "media", statusCode: 200, responseHeaders: []
     });
     await new Promise((resolve) => setTimeout(resolve, 15));
