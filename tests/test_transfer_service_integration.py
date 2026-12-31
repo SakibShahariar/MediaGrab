@@ -44,7 +44,15 @@ def test_http_transfer_runs_in_service_and_reconnects_over_ipc(
             time.sleep(0.01)
         assert service.path.exists()
 
-        first_client = TransferClient(start=False)
+        deadline = time.monotonic() + 3
+        first_client = None
+        while time.monotonic() < deadline:
+            try:
+                first_client = TransferClient(start=False)
+                break
+            except OSError:
+                time.sleep(0.01)
+        assert first_client is not None
         task_id = "service-http-integration"
         submitted = first_client.submit(
             task_id,
