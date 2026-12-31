@@ -393,15 +393,25 @@ class TaskStore:
                 raise ValueError(
                     f"cannot checkpoint task in {row['state']} state"
                 )
-            db.execute(
-                """
-                UPDATE tasks SET bytes_received = ?, expected_bytes = ?,
-                    temporary_path = ?,
-                    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
-                WHERE task_id = ?
-                """,
-                (bytes_received, expected_bytes, temporary_path, task_id),
-            )
+            if temporary_path is None:
+                db.execute(
+                    """
+                    UPDATE tasks SET bytes_received = ?, expected_bytes = ?,
+                        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                    WHERE task_id = ?
+                    """,
+                    (bytes_received, expected_bytes, task_id),
+                )
+            else:
+                db.execute(
+                    """
+                    UPDATE tasks SET bytes_received = ?, expected_bytes = ?,
+                        temporary_path = ?,
+                        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                    WHERE task_id = ?
+                    """,
+                    (bytes_received, expected_bytes, temporary_path, task_id),
+                )
 
     def get_task(self, task_id: str) -> dict[str, Any] | None:
         with self._connection() as db:
