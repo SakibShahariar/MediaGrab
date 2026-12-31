@@ -26,7 +26,7 @@ def _log_size_handoff(stage: str, **fields: object) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         record = {"stage": stage, **fields}
         with path.open("a", encoding="utf-8") as stream:
-            stream.write(json.dumps(record, separators=(",", ":")) + "\\n")
+            stream.write(json.dumps(record, separators=(",", ":")) + "\n")
     except OSError:
         pass
 
