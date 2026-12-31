@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.49
+
+- Connect GTK queue lifecycle events to TaskManager's validated transitions for running, paused, completed, failed, cancelled, and retried tasks.
+- Record worker-process ownership at transfer start and clear it on terminal or paused transitions.
+
+
 ## 0.1.48
 
 - Correct the progress-checkpoint regression test: set the temporary path explicitly, then verify later byte-only checkpoints preserve it.
