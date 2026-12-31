@@ -40,7 +40,7 @@ def write_pot(messages: set[str], destination: Path) -> None:
     lines = [
         'msgid ""',
         'msgstr ""',
-        '"Project-Id-Version: MediaGrab 0.1.1\\n"',
+        '"Project-Id-Version: MediaGrab 0.1.2\\n"',
         '"Content-Type: text/plain; charset=UTF-8\\n"',
         '"Content-Transfer-Encoding: 8bit\\n"',
         "",
