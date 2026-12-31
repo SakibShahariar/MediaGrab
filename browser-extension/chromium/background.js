@@ -124,101 +124,6 @@ function mutateCandidates(mutator) {
   return writeQueue;
 }
 
-function isSafeProbeUrl(url) {
-  let parsed;
-  try { parsed = new URL(url); } catch { return false; }
-  const host = parsed.hostname.toLowerCase();
-  // Size discovery is optional. Never probe local names or IP literals from
-  // the extension's privileged background context.
-  if (
-    !/^https?:$/.test(parsed.protocol) || parsed.username || parsed.password ||
-    host === "localhost" || host.endsWith(".localhost") ||
-    host.endsWith(".local") || host.endsWith(".internal") ||
-    host.endsWith(".lan") || host.startsWith("[") ||
-    /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)
-  ) return false;
-  return true;
-}
-
-async function probeResourceSize(url) {
-  if (!isSafeProbeUrl(url)) return null;
-  // Try anonymous requests first for CDNs that reject credentialed CORS requests.
-  // A 200 response without a size is not success: retry with the browser's
-  // cookie context because some media hosts only expose metadata to logged-in playback.
-  const attempts = [
-    {method: "HEAD", credentials: "omit", redirect: "error"},
-    {method: "HEAD", credentials: "include", redirect: "error"},
-    {method: "GET", credentials: "omit", redirect: "error", headers: {Range: "bytes=0-0"}},
-    {method: "GET", credentials: "include", redirect: "error", headers: {Range: "bytes=0-0"}}
-  ];
-  for (const options of attempts) {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 4000);
-    try {
-      const response = await fetch(url, {...options, signal: controller.signal});
-      const finalUrl = new URL(response.url || url);
-      if (!/^https?:$/.test(finalUrl.protocol) || finalUrl.username || finalUrl.password) {
-        response.body?.cancel();
-        return null;
-      }
-      const length = response.headers.get("Content-Length") || "";
-      if (options.method === "HEAD") {
-        response.body?.cancel();
-        if (response.ok && /^\d+$/.test(length)) {
-          const size = Number(length);
-          if (Number.isSafeInteger(size) && size >= 0) return size;
-        }
-        continue;
-      }
-      const range = response.headers.get("Content-Range") || "";
-      const match = response.status === 206 && range.match(/^bytes\s+0-0\/(\d+)$/i);
-      response.body?.cancel();
-      if (match) {
-        const size = Number(match[1]);
-        if (Number.isSafeInteger(size) && size >= 0) return size;
-      }
-      // Some servers ignore Range and answer 200 with the full representation
-      // length. The body is cancelled immediately, so no media is downloaded.
-      if (response.status === 200 && /^\d+$/.test(length)) {
-        const size = Number(length);
-        if (Number.isSafeInteger(size) && size >= 0) return size;
-      }
-    } catch {
-      // Continue to the next bounded anonymous/authenticated probe.
-    } finally {
-      clearTimeout(timeoutId);
-    }
-  }
-  return null;
-}
-
-const pendingSizeProbes = new Set();
-
-function probeCandidateSize(tabId, url) {
-  if (typeof fetch !== "function") return;
-  const probeKey = JSON.stringify([tabId, url]);
-  if (pendingSizeProbes.has(probeKey)) return;
-  pendingSizeProbes.add(probeKey);
-  api.storage.session.get(STORAGE_KEY).then((stored) => {
-    const candidates = Array.isArray(stored[STORAGE_KEY]) ? stored[STORAGE_KEY] : [];
-    const candidate = candidates.find((item) => item.tabId === tabId && item.url === url);
-    if (!candidate || candidate.size !== null) return null;
-    return probeResourceSize(url);
-  }).then((size) => {
-    if (size === null || !Number.isSafeInteger(size)) return;
-    return mutateCandidates((current) => {
-      const item = current.find((candidate) =>
-        candidate.tabId === tabId && candidate.url === url
-      );
-      if (item && item.size === null) item.size = size;
-      return current;
-    });
-  }).catch((error) => {
-    console.debug?.("MediaGrab size probe unavailable:", error.message);
-  }).finally(() => {
-    pendingSizeProbes.delete(probeKey);
-  });
-}
 
 function rememberCandidate(details) {
   if (!details) return;
@@ -232,7 +137,6 @@ function rememberCandidate(details) {
   if (kind === "HLS playlist" || kind === "DASH manifest" || kind === "Media segment") {
     metadata.size = null;
   }
-  let newlyObserved = false;
   const update = mutateCandidates((current, now) => {
     const existing = current.find((item) => item.tabId === details.tabId && item.url === details.url);
     if (existing) {
@@ -248,7 +152,6 @@ function rememberCandidate(details) {
       if (now - existing.lastSeenAt >= CANDIDATE_ACTIVITY_REFRESH_MS) existing.lastSeenAt = now;
       return current;
     }
-    newlyObserved = true;
     current.push({
       url: details.url, kind, ...metadata, tabId: details.tabId,
       requestId: typeof details.requestId === "string" ? details.requestId : null,
@@ -258,12 +161,7 @@ function rememberCandidate(details) {
     });
     return current;
   });
-if (metadata.size === null && (
-    kind === "Video resource" || kind === "Preview clip" || kind === "Audio resource" || kind === "Subtitle resource"
-  )) {
-    update.then(() => probeCandidateSize(details.tabId, details.url));
-  }
-  return update;
+return update;
 }
 
 function removeTabCandidates(tabId) {
