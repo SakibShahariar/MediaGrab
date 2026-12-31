@@ -148,7 +148,7 @@ function rememberCandidate(details) {
   if (Number.isInteger(details.statusCode) && (details.statusCode < 200 || details.statusCode >= 300)) return;
   const kind = classifyResponse(details);
   const metadata = responseMetadata(details);
-  if (details.type === "media" || (metadata.mimeType && /^(video|audio)\\//.test(metadata.mimeType))) {
+  if (details.type === "media" || (metadata.mimeType && /^(video|audio)\//.test(metadata.mimeType))) {
     console.info("[MediaGrab size-debug] background response", {
       ...sizeDebugUrl(details.url), tabId: details.tabId, requestType: details.type,
       status: details.statusCode, mimeType: metadata.mimeType,
