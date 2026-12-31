@@ -94,7 +94,9 @@ function classifyResponse(details) {
   }
   if (/\.(mp3|m4a|aac|ogg|opus|wav|flac|weba)$/.test(path) || mime.startsWith("audio/")) return "Audio resource";
   if (/\.(ts|m4s|cmfv|cmfa|mp4v)$/.test(path)) return "Media segment";
-  // Browser media requests are authoritative evidence of playable media even when\n  // a CDN uses an opaque URL and omits Content-Type. Treat them as video\n  // candidates so the response metadata (and background size probe) is retained.\n  if (details.type === "media") return "Video resource";
+  // Browser media requests are authoritative evidence of playable media even when
+  // a CDN uses an opaque URL and omits Content-Type. Treat them as video
+  // candidates so response-header metadata is retained.\n  if (details.type === "media") return "Video resource";
   return null;
 }
 
