@@ -216,7 +216,7 @@ class TaskStore:
                 state = entry.get("ledger_state", entry.get("state", "Interrupted"))
                 if state not in TASK_STATES:
                     state = "Interrupted"
-                filename = str(entry.get("filename") or "")
+                filename = str(entry.get("ledger_filename") or entry.get("filename") or "")
                 destination = str(entry.get("ledger_destination") or entry.get("destination") or "")
                 identity = "\\0".join((source_url, destination, filename))
                 fallback_id = "queue-" + hashlib.sha256(identity.encode("utf-8")).hexdigest()[:32]
