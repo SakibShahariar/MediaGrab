@@ -276,6 +276,14 @@ class TaskStore:
                     # ownership or regress that task's state.
                     if existing["state"] == "Running" and existing["process_pid"] is not None:
                         state = "Running"
+                    elif (
+                        existing["state"] in {"Completed", "Failed", "Cancelled", "Paused"}
+                        and state in {"Queued", "Interrupted"}
+                    ):
+                        # A service may finish after GTK has exited. The old
+                        # queue JSON still says Interrupted on the next launch;
+                        # that stale snapshot must not erase the terminal result.
+                        state = existing["state"]
                     if (
                         existing["state"] != state
                         or existing["payload_json"] != payload
