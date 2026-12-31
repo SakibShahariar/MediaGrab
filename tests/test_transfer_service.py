@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import socket
+import threading
 from pathlib import Path
 
 import pytest
@@ -90,7 +91,11 @@ def test_service_startup_marks_orphaned_running_tasks_interrupted(monkeypatch, t
         while not service.path.exists() and time.monotonic() < deadline:
             time.sleep(0.01)
         assert service.path.exists()
+        deadline = time.monotonic() + 2
         recovered = manager.get(task_id)
+        while recovered is not None and recovered["state"] == "Running" and time.monotonic() < deadline:
+            time.sleep(0.01)
+            recovered = manager.get(task_id)
         assert recovered is not None
         assert recovered["state"] == "Interrupted"
         assert recovered["process_pid"] is None
