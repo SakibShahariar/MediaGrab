@@ -56,5 +56,5 @@ def test_rpm_source_archive_name_matches_fedora_workflow_and_docs() -> None:
     docs = (ROOT / "docs/fedora-packaging.md").read_text(encoding="utf-8")
 
     assert "refs/tags/v%{version}.tar.gz" in spec
-    assert f"SOURCES/v{version}.tar.gz" in workflow
-    assert f"SOURCES/v{version}.tar.gz" in docs
+    assert "SOURCES/v${VERSION}.tar.gz" in workflow
+    assert "SOURCES/v<version>.tar.gz" in docs
