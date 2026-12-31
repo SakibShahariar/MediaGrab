@@ -9,6 +9,7 @@ import shutil
 import sys
 import threading
 import time
+import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable
@@ -258,8 +259,9 @@ def _log_size_handoff(stage: str, **fields: object) -> None:
 class DownloadRow(Adw.ActionRow):
     """One queue item, including progress, cancellation, and retry controls."""
 
-    def __init__(self, window: "MediaGrabWindow", url: str, task: DownloadTask, *, audio_url: str | None = None, subtitle_url: str | None = None, expected_checksum: str | None = None, replacement_target: str | None = None, replacement_signature: dict[str, int] | None = None, filename: str | None = None, expected_size: int | None = None, estimated_size: int | None = None, category: str | None = None, start_at: str | None = None, mirrors: list[str] | None = None, destination: str | None = None, speed_limit_kbps: int | None = None) -> None:
+    def __init__(self, window: "MediaGrabWindow", url: str, task: DownloadTask, *, audio_url: str | None = None, subtitle_url: str | None = None, expected_checksum: str | None = None, replacement_target: str | None = None, replacement_signature: dict[str, int] | None = None, filename: str | None = None, expected_size: int | None = None, estimated_size: int | None = None, category: str | None = None, start_at: str | None = None, mirrors: list[str] | None = None, destination: str | None = None, speed_limit_kbps: int | None = None, task_id: str | None = None) -> None:
         parsed = urlparse(url)
+        self.task_id = task_id if isinstance(task_id, str) and task_id else str(uuid.uuid4())
         self.filename = safe_output_filename(filename or media_title_from_url(url))
         title = self.filename
         self.start_at = start_at
@@ -2583,6 +2585,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 start_at=entry.get("start_at"),
                 mirrors=entry.get("mirrors"),
                 destination=entry.get("destination"),
+                task_id=entry.get("task_id"),
             )
             row.mirror_index = int(entry.get("mirror_index", 0))
             row.speed_limit_kbps = entry.get("speed_limit_kbps")
@@ -2814,6 +2817,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         for row in self._rows:
             state = row.status_label.get_text()
             entry: dict[str, str | bool] = {
+                "task_id": row.task_id,
                 "url": row.url,
                 **({"audio_url": row.audio_url} if row.audio_url else {}),
                 **({"subtitle_url": row.subtitle_url} if row.subtitle_url else {}),
