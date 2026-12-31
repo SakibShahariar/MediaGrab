@@ -880,7 +880,7 @@ for (const browserName of EXTENSIONS) {
 
   test(browserName + ": bounds HLS inspection and reuses the public-host probe guard", () => {
     const start = source.indexOf("function isSafeProbeUrl(");
-    const end = source.indexOf("\nasync function fetchHlsManifestText(", start);
+    const end = source.indexOf("\nfunction formatBytes(", start);
     const code = source.slice(start, end) + "\nthis.isSafeProbeUrl = isSafeProbeUrl;";
     const context = {URL};
     vm.runInNewContext(code, context);
@@ -929,7 +929,7 @@ for (const browserName of EXTENSIONS) {
     assert.equal(group.variants[1].audioUrl, "https://media.example.org/audio/en.m3u8");
 
     const safeStart = source.indexOf("function isSafeProbeUrl(");
-    const safeEnd = source.indexOf("\nasync function fetchHlsManifestText(", safeStart);
+    const safeEnd = source.indexOf("\nfunction formatBytes(", safeStart);
     const fetchStart = source.indexOf("async function fetchHlsManifestText(");
     const fetchEnd = source.indexOf("\nfunction parseHlsAttributes(", fetchStart);
     const fetchCode = source.slice(safeStart, safeEnd) + "\n" +
