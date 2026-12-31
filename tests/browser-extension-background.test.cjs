@@ -92,96 +92,30 @@ async function settle() {
 }
 
 for (const browserName of ["firefox", "chromium"]) {
-  test(browserName + ": metadata probes omit credentials and reject local targets", async () => {
-    const requests = [];
-    const fetchImpl = async (url, options) => {
-      requests.push({url, options});
-      return {
-        ok: true,
-        status: 200,
-        url,
-        headers: {get(name) { return name.toLowerCase() === "content-length" ? "1234" : null; }},
-        body: {cancel() {}}
-      };
-    };
-    const h = loadBackground(browserName, fetchImpl);
+  test(browserName + ": uses only response-header size metadata and never makes follow-up requests", async () => {
+    let requests = 0;
+    const h = loadBackground(browserName, async () => { requests++; throw new Error("unexpected fetch"); });
     const observe = h.webRequestRegistration.listener;
-    const videoResponse = {
-      url: "https://cdn.example.test/video.mp4",
-      tabId: 4,
-      type: "media",
-      statusCode: 200,
-      responseHeaders: [{name: "Content-Type", value: "video/mp4"}]
-    };
-    observe(videoResponse);
-    observe(videoResponse);
-    await settle();
-    await settle();
-    assert.equal(requests.length, 1, "duplicate response events share one in-flight size probe");
-    observe(videoResponse);
-    await settle();
-    await settle();
-    assert.equal(requests.length, 1, "a successful size probe is not repeated for a known-size candidate");
-    const writesAfterInitialDetection = h.storageWrites;
-    observe(videoResponse);
-    await settle();
-    await settle();
-    assert.equal(h.storageWrites, writesAfterInitialDetection,
-      "repeated responses for a fully recorded resource must not rewrite session storage");
-    assert.equal(requests[0].options.method, "HEAD");
-    assert.equal(requests[0].options.credentials, "omit");
-    assert.equal(requests[0].options.redirect, "error");
-
     observe({
-      url: "http://127.0.0.1/private.mp4",
-      tabId: 4,
-      type: "media",
-      statusCode: 200,
-      responseHeaders: [{name: "Content-Type", value: "video/mp4"}]
+      url: "https://cdn.example.test/known.mp4", tabId: 28, type: "media", statusCode: 200,
+      responseHeaders: [
+        {name: "Content-Type", value: "video/mp4"},
+        {name: "Content-Length", value: "7340032"}
+      ]
     });
     observe({
-      url: "http://printer.local/firmware.mp4",
-      tabId: 4,
-      type: "media",
-      statusCode: 200,
-      responseHeaders: [{name: "Content-Type", value: "video/mp4"}]
+      url: "https://cdn.example.test/opaque-stream", tabId: 29, type: "media", statusCode: 200,
+      responseHeaders: []
     });
     await settle();
-    await settle();
-    assert.equal(requests.length, 1, "local hosts and IP literals are never probed");
-  });
-
-  test(browserName + ": late size probes cannot restore candidates after tab removal", async () => {
-    let resolveFetch;
-    const fetchImpl = () => new Promise((resolve) => { resolveFetch = resolve; });
-    const h = loadBackground(browserName, fetchImpl);
-    h.webRequestRegistration.listener({
-      url: "https://cdn.example.test/late.mp4",
-      tabId: 17,
-      type: "media",
-      statusCode: 200,
-      responseHeaders: [{name: "Content-Type", value: "video/mp4"}]
-    });
-    await settle();
-    await settle();
-    assert.equal(typeof resolveFetch, "function", "the metadata probe has started");
-    assert.equal(h.session[STORAGE_KEY].length, 1);
-
-    h.tabsRemoved.fire(17);
-    await settle();
-    assert.equal(h.session[STORAGE_KEY].length, 0);
-
-    resolveFetch({
-      ok: true,
-      status: 200,
-      url: "https://cdn.example.test/late.mp4",
-      headers: {get(name) { return name.toLowerCase() === "content-length" ? "1234" : null; }},
-      body: {cancel() {}}
-    });
-    await settle();
-    await settle();
-    await settle();
-    assert.equal(h.session[STORAGE_KEY].length, 0, "a late probe must not recreate a removed tab candidate");
+    const candidates = h.session[STORAGE_KEY] || [];
+    const known = candidates.find((candidate) => candidate.tabId === 28);
+    const opaque = candidates.find((candidate) => candidate.tabId === 29);
+    assert.ok(known, "media response is retained");
+    assert.equal(known.size, 7340032, "size is taken directly from response headers");
+    assert.ok(opaque, "opaque media response is retained without a size");
+    assert.equal(opaque.size, null, "missing response size remains unknown");
+    assert.equal(requests, 0, "the extension never performs a follow-up size request");
   });
 
   test(browserName + ": observes and deduplicates media responses per tab", async () => {
@@ -270,48 +204,6 @@ for (const browserName of ["firefox", "chromium"]) {
     assert.equal(h.session[STORAGE_KEY].length, 0);
   });
 
-  test(browserName + ": retains opaque browser media responses as size-probeable video candidates", async () => {
-    const requests = [];
-    const h = loadBackground(browserName, async (url, options) => {
-      requests.push({url, options});
-      return {ok: true, status: 200, url,
-        headers: {get(name) { return name.toLowerCase() === "content-length" ? "7340032" : null; }},
-        body: {cancel() {}}};
-    });
-    h.webRequestRegistration.listener({
-      url: "https://mp4-cdn.example.com/opaque-stream?id=123",
-      tabId: 28, type: "media", statusCode: 200, responseHeaders: []
-    });
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    const item = h.session[STORAGE_KEY].find((candidate) => candidate.tabId === 28);
-    assert.ok(item, "opaque media URL must not be discarded");
-    assert.equal(item.kind, "Video resource");
-    assert.equal(item.size, 7340032, "opaque media response must run the background size probe");
-    assert.equal(requests[0].options.method, "HEAD");
-  });
-
-  test(browserName + ": accepts full Content-Length when the CDN ignores Range", async () => {
-    const requests = [];
-    const h = loadBackground(browserName, async (url, options) => {
-      requests.push({method: options.method, credentials: options.credentials});
-      if (options.method === "HEAD") {
-        return {ok: true, status: 200, url, headers: {get: () => null}, body: {cancel() {}}};
-      }
-      return {ok: true, status: 200, url,
-        headers: {get(name) { return name.toLowerCase() === "content-length" ? "87654321" : null; }},
-        body: {cancel() {}}};
-    });
-    h.webRequestRegistration.listener({
-      url: "https://cdn.example.com/opaque-range-video",
-      tabId: 29, type: "media", statusCode: 200, responseHeaders: []
-    });
-    await new Promise((resolve) => setTimeout(resolve, 15));
-    const item = h.session[STORAGE_KEY].find((candidate) => candidate.tabId === 29);
-    assert.equal(item.size, 87654321);
-    assert.deepEqual(requests.map((request) => request.method), ["HEAD", "HEAD", "GET"],
-      "the background probe retries session metadata before falling back to Range");
-  });
-
   test(browserName + ": labels preview resources separately from main video", async () => {
     const h = loadBackground(browserName);
     h.webRequestRegistration.listener({
@@ -324,26 +216,6 @@ for (const browserName of ["firefox", "chromium"]) {
     await settle();
     const item = h.session[STORAGE_KEY].find((candidate) => candidate.tabId === 15);
     assert.equal(item.kind, "Preview clip");
-  });
-
-  test(browserName + ": probes missing direct-media size in browser context", async () => {
-    const h = loadBackground(browserName, async (_url, options) => ({
-      ok: options.method === "HEAD",
-      status: 200,
-      url: _url,
-      headers: {get(name) { return name.toLowerCase() === "content-length" ? "4096" : null; }},
-      body: {cancel() {}}
-    }));
-    h.webRequestRegistration.listener({
-      url: "https://cdn.example.test/episode.mp4",
-      tabId: 12,
-      type: "media",
-      statusCode: 200,
-      responseHeaders: [{name: "Content-Type", value: "video/mp4"}]
-    });
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    const item = h.session[STORAGE_KEY].find((candidate) => candidate.tabId === 12);
-    assert.equal(item.size, 4096);
   });
 
   test(browserName + ": preserves explicit context-menu native handoff", async () => {
