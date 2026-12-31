@@ -775,7 +775,16 @@ async function publishSharedScanSnapshot(tab, candidates, metadata) {
   );
 }
 
+function resetCandidateListForReplacement() {
+  list.replaceChildren();
+  candidateGroups.clear();
+  selectedCandidates.clear();
+  updateSelectionSummary();
+  renderedCandidateUrls.clear();
+}
+
 function renderSharedScanSnapshot(snapshot, tab) {
+  resetCandidateListForReplacement();
   pageMeta = snapshot.pageMeta || {title: "", thumbnail: "", videoUrl: "", duration: 0, width: 0, height: 0};
   for (const item of snapshot.candidates || []) {
     if (item && typeof item.url === "string") addCandidate(item.url, item, tab.id, tab.url);
@@ -2166,15 +2175,11 @@ async function scanActiveTab(options = {}) {
   const scanSequence = ++activeScanSequence;
   if (crawlController) crawlController.abort();
   if (recheckButton) { recheckButton.disabled = true; recheckButton.textContent = "Checking…"; }
-  list.replaceChildren();
-  candidateGroups.clear();
-  selectedCandidates.clear();
-  updateSelectionSummary();
-  renderedCandidateUrls.clear();
+  const previousCandidateCount = list.querySelectorAll(".candidate").length;
   currentTabForCrawl = null;
   if (crawlStartButton) crawlStartButton.disabled = true;
   if (crawlStatusNode) crawlStatusNode.textContent = "";
-  statusNode.textContent = "Scanning…";
+  statusNode.textContent = previousCandidateCount ? "Updating results…" : "Scanning…";
   try {
     const [tab] = await api.tabs.query({active: true, currentWindow: true});
     if (scanSequence !== activeScanSequence) return;
@@ -2461,6 +2466,7 @@ function observedHlsPlaylistSize(playlist, observedCandidates) {
     });
     await publishSharedScanSnapshot(tab, snapshotCandidates, pageMeta);
     if (scanSequence !== activeScanSequence) return;
+    resetCandidateListForReplacement();
     for (const item of snapshotCandidates) addCandidate(item.url, item, tab.id, tab.url);
     await persistCandidateMetadataCache();
     if (scanSequence !== activeScanSequence) return;
@@ -2469,7 +2475,9 @@ function observedHlsPlaylistSize(playlist, observedCandidates) {
     if (crawlStartButton) crawlStartButton.disabled = !isSafeCrawlPageUrl(tab.url, tab.url);
   } catch (error) {
     if (scanSequence === activeScanSequence) {
-      statusNode.textContent = "Scan unavailable on this page.";
+      statusNode.textContent = list.querySelector(".candidate")
+        ? "Refresh failed; showing previous results."
+        : "Scan unavailable on this page.";
       console.error("MediaGrab scan failed:", error.message);
     }
   } finally {
