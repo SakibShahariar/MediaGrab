@@ -919,7 +919,7 @@ def test_completed_row_remove_from_history_keeps_the_downloaded_file() -> None:
 
 def test_main_header_does_not_repeat_the_downloads_page_title() -> None:
     source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
-    assert 'header.set_title_widget(Adw.WindowTitle(title=_("Downloads")))' in source
+    assert 'header.set_title_widget(Adw.WindowTitle(title=_("Downloads"), subtitle=f"MediaGrab v{__version__}"))' in source
     assert 'Adw.WindowTitle(title="MediaGrab", subtitle=_("Downloads"))' not in source
     assert 'title = Gtk.Label(label=_("Downloads"))' not in source
     assert 'self.count_label = Gtk.Label(label="0 items")' in source
@@ -1040,7 +1040,8 @@ def test_queue_rows_keep_subtitles_focused_on_transfer_information() -> None:
     assert "self.type_chip.set_visible(not narrow and not self.is_stream_task)" in narrow
     assert "self.status_label.set_width_chars(7 if narrow else 12)" in narrow
     assert "self.progress.set_size_request(72 if narrow else 144, -1)" in narrow
-    assert 'self._progress_text = "Size unknown"' in row
+    assert 'else "Size unknown"' in row
+    assert "format_size(expected_size) if expected_size is not None" in row
     assert "self._progress_text = size_text" in row
     assert "self.file_type" not in row.split("def finish(", 1)[1].split("class DetectedMediaRow(", 1)[0]
 
