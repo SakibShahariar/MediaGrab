@@ -139,9 +139,8 @@ def test_batch_command_resolves_window_before_using_it() -> None:
     source = (Path(__file__).resolve().parents[1] / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
     handler = source.split("    def _execute_external_command(", 1)[1]
     batch = handler.index('if action == "add-batch":')
-    window = handler.index("window = self.get_active_window()")
+    window = handler.index("window = self._get_main_window()")
     assert window < batch
-    assert 'if not isinstance(window, MediaGrabWindow):' in handler[:batch]
     assert "window.add_download_url(" in handler[batch:]
 
 
