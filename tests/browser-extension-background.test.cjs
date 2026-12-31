@@ -105,7 +105,7 @@ for (const browserName of ["firefox", "chromium"]) {
     });
     observe({
       url: "https://cdn.example.test/opaque-stream", tabId: 29, type: "media", statusCode: 200,
-      responseHeaders: []
+      responseHeaders: [{name: "Content-Type", value: "video/mp4"}]
     });
     await settle();
     const candidates = h.session[STORAGE_KEY] || [];
