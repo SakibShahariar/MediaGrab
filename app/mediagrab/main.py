@@ -36,6 +36,7 @@ from mediagrab.metadata import extract_thumbnail, probe_media
 from mediagrab.capture import MediaKind, HLSVariant, classify_media, format_language_name
 from mediagrab.categories import CATEGORIES, categorize_url
 from mediagrab.task_factory import create_download_task
+from mediagrab.task_store import TaskStore
 from mediagrab.queue_store import load_queue, save_queue
 from mediagrab.history_store import append_history, make_history_entry, make_interrupted_history_entry, load_history, save_history, clear_history
 
@@ -2801,6 +2802,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
     def _persist_queue(self) -> None:
         # Completed items are history only; unfinished items are restored as retryable.
         entries: list[dict[str, str | bool | int]] = []
+        ledger_entries: list[dict[str, object]] = []
         for row in self._rows:
             state = row.status_label.get_text()
             if state == "Completed":
@@ -2839,12 +2841,33 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 entry["replacement_target"] = row.replacement_target
                 entry["replacement_signature"] = row.replacement_signature
             entries.append(entry)
+            if state != "Detected":
+                if row in self._active_downloads:
+                    ledger_state = "Running"
+                elif row in self._pending_downloads:
+                    ledger_state = "Queued"
+                elif state in {"Queued", "Scheduled", "Paused", "Interrupted", "Failed", "Cancelled"}:
+                    ledger_state = state
+                else:
+                    ledger_state = "Interrupted"
+                ledger_entry: dict[str, object] = dict(entry)
+                ledger_entry["ledger_state"] = ledger_state
+                ledger_entry["bytes_received"] = max(0, int(row.transferred_bytes))
+                ledger_entry["expected_bytes"] = row.expected_size
+                ledger_entry["ledger_destination"] = str(
+                    getattr(row.task, "destination", row.destination_override or self.download_directory)
+                )
+                ledger_entries.append(ledger_entry)
         try:
             save_queue(entries)
         except OSError as exc:
             self.toast_overlay.add_toast(
                 Adw.Toast.new(f"Could not save queue state: {exc}")
             )
+        try:
+            TaskStore().sync_queue_snapshot(ledger_entries)
+        except (OSError, ValueError, TypeError, RuntimeError) as exc:
+            _LOG.warning("Could not synchronize durable task ledger: %s", exc)
 
     def _make_empty_state(self) -> Gtk.Widget:
         page = Adw.StatusPage()
