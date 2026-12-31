@@ -7,6 +7,7 @@ import pytest
 
 from mediagrab.duplicate_detection import (
     capture_replace_signature,
+    describe_duplicate_entry,
     find_completed_file_duplicates,
     find_completed_url_duplicates,
     has_pending_duplicate,
@@ -288,3 +289,25 @@ def test_finds_completed_history_entries_for_same_redacted_url() -> None:
         "https://example.test/video.mp4?…", history
     ) == [completed]
     assert find_completed_url_duplicates("", history) == []
+
+
+def test_deleted_completed_file_remains_in_url_history_and_is_described_as_missing(tmp_path: Path) -> None:
+    target = tmp_path / "video.mp4"
+    target.write_bytes(b"downloaded video")
+    completed = {
+        "source_url": "https://example.test/video.mp4?…",
+        "outcome": "Completed",
+        "filename": target.name,
+        "destination": str(tmp_path),
+        "size": target.stat().st_size,
+    }
+
+    target.unlink()
+
+    # Deleting the payload must not erase the fact that this URL was
+    # successfully downloaded; the UI can accurately report the old path.
+    assert find_completed_url_duplicates(completed["source_url"], [completed]) == [completed]
+    assert describe_duplicate_entry(completed) == (
+        "Previously downloaded · file not found",
+        str(target),
+    )
