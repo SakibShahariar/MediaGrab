@@ -1,8 +1,8 @@
-"""SQLite-backed durable task ledger for the MediaGrab transfer core.
+"""SQLite-backed durable task ledger shared by GTK and the transfer service.
 
-The ledger is deliberately independent of GTK and transfer implementations. It
-records ownership and checkpoints so a future service can reconcile live work
-with the filesystem before a UI reconnects.
+The ledger is independent of GTK and transfer implementations. The service
+records active ownership and checkpoints; GTK projects its queue without
+regressing service-owned lifecycle state.
 """
 from __future__ import annotations
 
