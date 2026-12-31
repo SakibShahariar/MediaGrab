@@ -61,3 +61,32 @@ def test_service_validates_transfer_options(tmp_path: Path) -> None:
     })
     assert response["ok"] is False
     assert "unsupported transfer options" in response["error"]
+
+
+def test_service_startup_marks_orphaned_running_tasks_interrupted(monkeypatch, tmp_path: Path) -> None:
+    import threading
+    import time
+
+    from mediagrab.task_manager import TaskManager
+
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    manager = TaskManager()
+    task_id = manager.submit("https://example.test/orphan.bin")
+    manager.transition(task_id, "Running", process_pid=999999)
+    service = TransferService(tmp_path / "runtime" / "service.sock")
+    worker = threading.Thread(target=service.serve_forever, daemon=True)
+    worker.start()
+    try:
+        deadline = time.monotonic() + 2
+        while not service.path.exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert service.path.exists()
+        recovered = manager.get(task_id)
+        assert recovered is not None
+        assert recovered["state"] == "Interrupted"
+        assert recovered["process_pid"] is None
+        assert "service restarted" in recovered["error"].lower()
+    finally:
+        service._dispatch({"command": "shutdown"})
+        worker.join(timeout=2)
+        assert not worker.is_alive()
