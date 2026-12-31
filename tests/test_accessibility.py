@@ -423,7 +423,8 @@ def test_network_aware_scheduling_is_wired() -> None:
     for expression in (
         'title="Network-aware downloads"',
         '"network_aware": network_aware_row.get_active(),',
-        "monitor.connect(\"network-changed\", self._on_network_changed)",
+        'self._network_monitor = Gio.NetworkMonitor.get_default()',
+        '"network-changed", self._on_network_changed',
         "def _on_network_changed",
         "def _network_is_usable",
         "Waiting for a network connection",
