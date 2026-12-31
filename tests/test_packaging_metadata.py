@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import configparser
+import json
+import re
 import tomllib
 from pathlib import Path
 from xml.etree import ElementTree
@@ -58,3 +60,31 @@ def test_rpm_source_archive_name_matches_fedora_workflow_and_docs() -> None:
     assert "refs/tags/v%{version}.tar.gz" in spec
     assert "SOURCES/v${VERSION}.tar.gz" in workflow
     assert "SOURCES/v<version>.tar.gz" in docs
+
+
+
+def test_application_extension_and_rpm_versions_are_aligned() -> None:
+    project_version = tomllib.loads(
+        (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    )["project"]["version"]
+    runtime = (ROOT / "app/mediagrab/__init__.py").read_text(encoding="utf-8")
+    firefox = json.loads(
+        (ROOT / "browser-extension/firefox/manifest.json").read_text(encoding="utf-8")
+    )
+    chromium = json.loads(
+        (ROOT / "browser-extension/chromium/manifest.json").read_text(encoding="utf-8")
+    )
+    spec = (ROOT / "packaging/rpm/mediagrab.spec").read_text(encoding="utf-8")
+    runtime_match = re.search(r'^__version__ = "([^"]+)"$', runtime, re.MULTILINE)
+    rpm_match = re.search(r"^Version:\\s+([^\\s]+)$", spec, re.MULTILINE)
+
+    assert re.fullmatch(r"0\\.\\d+\\.\\d+", project_version)
+    assert runtime_match is not None
+    assert rpm_match is not None
+    assert {
+        project_version,
+        runtime_match.group(1),
+        firefox["version"],
+        chromium["version"],
+        rpm_match.group(1),
+    } == {project_version}
