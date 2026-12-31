@@ -173,7 +173,7 @@ async function probeResourceSize(url) {
       }
       // Some servers ignore Range and answer 200 with the full representation
       // length. The body is cancelled immediately, so no media is downloaded.
-      if (response.status === 200 && /^\\d+$/.test(length)) {
+      if (response.status === 200 && /^\d+$/.test(length)) {
         const size = Number(length);
         if (Number.isSafeInteger(size) && size >= 0) return size;
       }
