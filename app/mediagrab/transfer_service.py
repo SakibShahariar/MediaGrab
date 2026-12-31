@@ -5,6 +5,7 @@ communicates over a private Unix-domain socket and may exit independently.
 """
 from __future__ import annotations
 
+import errno
 import json
 import os
 import signal
@@ -84,7 +85,7 @@ class TransferService:
         try:
             server.bind(str(self.path))
         except OSError as exc:
-            if exc.errno != getattr(__import__("errno"), "EADDRINUSE"):
+            if exc.errno != errno.EADDRINUSE:
                 server.close()
                 raise
             probe = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -154,7 +155,10 @@ class TransferService:
         if command == "ping":
             return {"ok": True, "pid": os.getpid(), "version": _PROTOCOL_VERSION}
         if command == "submit":
-            return self._submit(request)
+            try:
+                return self._submit(request)
+            except (TypeError, ValueError) as exc:
+                return {"ok": False, "error": str(exc)}
         if command == "list":
             with _LOCK:
                 rows = self.manager.list()
