@@ -36,13 +36,22 @@ def test_ipc_rejects_wrong_protocol_version() -> None:
 def test_ipc_rejects_oversized_message() -> None:
     from mediagrab.transfer_service import _MAX_MESSAGE
     left, right = socket.socketpair()
+    def send_oversized() -> None:
+        try:
+            left.sendall(b"x" * (_MAX_MESSAGE + 1) + b"\\n")
+        except OSError:
+            # The reader closes as soon as it crosses the protocol limit.
+            pass
+
+    writer = threading.Thread(target=send_oversized, daemon=True)
     try:
-        left.sendall(b"x" * (_MAX_MESSAGE + 1))
+        writer.start()
         with pytest.raises(ValueError, match="size limit"):
             _read_message(right)
     finally:
         left.close()
         right.close()
+        writer.join(timeout=1)
 
 
 def test_service_rejects_unknown_command(tmp_path: Path) -> None:
