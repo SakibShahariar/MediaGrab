@@ -285,9 +285,14 @@ class TransferService:
                         "expected_bytes": expected,
                         "bytes_per_second": speed,
                     }
+                temporary = getattr(task, "partial_path", None)
+                temporary_path = str(temporary) if isinstance(temporary, Path) else None
+                with _LOCK:
+                    self._progress[task_id]["temporary_path"] = temporary_path
                 try:
                     self.manager.checkpoint(
                         task_id, bytes_received=received, expected_bytes=expected,
+                        temporary_path=temporary_path,
                     )
                 except (KeyError, ValueError):
                     pass
@@ -312,6 +317,7 @@ class TransferService:
                     }
                     if state == "Completed":
                         changes["output_path"] = detail
+                        changes["temporary_path"] = None
                     elif state == "Failed":
                         changes["error"] = detail
                     self.manager.transition(task_id, state, **changes)
