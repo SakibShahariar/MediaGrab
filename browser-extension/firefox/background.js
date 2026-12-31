@@ -42,6 +42,13 @@ const STORAGE_KEY = "mediagrabDetectedCandidates";
 const MAX_CANDIDATES = 100;
 const CANDIDATE_TTL_MS = 30 * 60 * 1000;
 const CANDIDATE_ACTIVITY_REFRESH_MS = 5 * 60 * 1000;
+
+function sizeDebugUrl(rawUrl) {
+  try {
+    const url = new URL(rawUrl);
+    return {host: url.host, path: url.pathname};
+  } catch { return {host: "", path: ""}; }
+}
 const OPTIONAL_ORIGIN = "*://*/*";
 let writeQueue = Promise.resolve();
 
@@ -76,7 +83,13 @@ function responseMetadata(details) {
   }
   const size = /^\d+$/.test(rawLength) ? Number(rawLength) : null;
   const language = get("content-language").split(",")[0].trim().toLowerCase() || null;
-  return {filename: filename || null, size: Number.isSafeInteger(size) && size >= 0 ? size : null, language};
+  const mimeType = get("content-type").split(";", 1)[0].trim().toLowerCase() || null;
+  return {
+    filename: filename || null,
+    size: Number.isSafeInteger(size) && size >= 0 ? size : null,
+    sizeSource: size !== null ? (details.statusCode === 206 ? "content-range" : "content-length") : null,
+    language, mimeType
+  };
 }
 
 function classifyResponse(details) {
@@ -127,8 +140,17 @@ function rememberCandidate(details) {
   if (typeof details.url !== "string") return;
   if (Number.isInteger(details.statusCode) && (details.statusCode < 200 || details.statusCode >= 300)) return;
   const kind = classifyResponse(details);
-  if (!kind) return;
   const metadata = responseMetadata(details);
+  if (details.type === "media" || (metadata.mimeType && /^(video|audio)\\//.test(metadata.mimeType))) {
+    console.info("[MediaGrab size-debug] background response", {
+      ...sizeDebugUrl(details.url), tabId: details.tabId, requestType: details.type,
+      status: details.statusCode, mimeType: metadata.mimeType,
+      contentLength: (details.responseHeaders || []).find(h => h && h.name && h.name.toLowerCase() === "content-length")?.value || null,
+      contentRange: (details.responseHeaders || []).find(h => h && h.name && h.name.toLowerCase() === "content-range")?.value || null,
+      classifiedAs: kind, parsedSize: metadata.size, sizeSource: metadata.sizeSource
+    });
+  }
+  if (!kind) return;
   // A manifest or segment is only one component of a stream, not the final file.
   if (kind === "HLS playlist" || kind === "DASH manifest" || kind === "Media segment") {
     metadata.size = null;
@@ -143,7 +165,10 @@ function rememberCandidate(details) {
       if (!Number.isInteger(existing.frameId) && Number.isInteger(details.frameId)) existing.frameId = details.frameId;
       if (!existing.initiator && typeof details.initiator === "string") existing.initiator = details.initiator;
       // A later response must not replace an already-known size with weaker data.
-      if (existing.size === null && metadata.size !== null) existing.size = metadata.size;
+      if (existing.size === null && metadata.size !== null) {
+        existing.size = metadata.size;
+        existing.sizeSource = metadata.sizeSource;
+      }
       // Keep active resources alive without writing session storage for every segment/request.
       if (now - existing.lastSeenAt >= CANDIDATE_ACTIVITY_REFRESH_MS) existing.lastSeenAt = now;
       return current;
