@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.35
+
+- Track and disconnect recurring clipboard/scheduled-download callbacks and the network-monitor signal on actual application shutdown; persist resumable queue state and cancel active workers during a real quit.
+
 ## 0.1.34
 
 - Make Pause and Cancel interrupt a blocked direct HTTP response read immediately instead of waiting for the socket timeout; preserve any bytes delivered with the interrupted read before saving the partial.
