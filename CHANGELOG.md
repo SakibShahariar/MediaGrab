@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.42
+
+- Give each recurring scheduled occurrence a fresh task ID after the prior completed or failed occurrence has been committed to the durable ledger.
+- Preserve the previous occurrence's record and avoid changing its identity if the next schedule calculation fails.
+
 ## 0.1.41
 
 - Store the actual published filename and destination for completed downloads, including collision-renamed output paths.
