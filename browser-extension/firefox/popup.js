@@ -939,6 +939,7 @@ async function addSelectedCandidates() {
     // Skip entries already handed off individually or deselected in the meantime.
     if (!selectedCandidates.has(item.url)) continue;
     try {
+      if (item.sizeProbePromise) await item.sizeProbePromise;
       const filename = downloadFilename(item.url, item, displayTitle(item.url, item.kind, item.filename, item.language || ""), item.format || null);
       const response = await sendNative(item.url, "add-url", {
         filename, format: item.format || null, kind: item.kind, media_kind: item.mediaKind,
