@@ -594,3 +594,36 @@ def test_concurrent_stream_tasks_reserve_distinct_temporary_and_final_paths(
     assert len(set(temporary_paths)) == 2
     assert all(path.is_file() and path.stat().st_size > 0 for path in results)
     assert not list(tmp_path.glob("*.mediagrab-part.*"))
+
+
+def test_ffmpeg_process_lifecycle_is_recorded_in_diagnostics(tmp_path: Path, monkeypatch) -> None:
+    import json
+
+    from mediagrab.diagnostics import configure_logging, shutdown_logging
+
+    log_path = tmp_path / "diagnostics.jsonl"
+    configure_logging("DEBUG", log_path)
+    task = MediaStreamTask(
+        "https://cdn.example/master.m3u8?token=private",
+        tmp_path / "downloads",
+        ffmpeg_path="/fake/ffmpeg",
+    )
+
+    def popen(command, **kwargs):
+        Path(command[-1]).parent.mkdir(parents=True, exist_ok=True)
+        Path(command[-1]).write_bytes(b"stream")
+        process = FakeProcess("progress=end\\n", 0)
+        process.pid = 43210
+        return process
+
+    monkeypatch.setattr("mediagrab.media_stream.subprocess.Popen", popen)
+    try:
+        task.run()
+        records = [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines()]
+    finally:
+        shutdown_logging()
+
+    events = {record["event"]: record for record in records}
+    assert events["ffmpeg_process_started"]["fields"]["ffmpeg_pid"] == 43210
+    assert events["ffmpeg_process_exited"]["fields"]["return_code"] == 0
+    assert "private" not in log_path.read_text(encoding="utf-8")
