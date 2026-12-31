@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## v0.1.16 — 2026-12-31
+
+- Probe direct browser-to-desktop review URLs with MediaGrab’s native HTTP client when the extension cannot expose a size through browser CORS, and update the open confirmation dialog when the size is resolved.
+- Align desktop, Firefox, Chromium, and RPM versions at 0.1.16.
+
 ## v0.1.15 — 2026-12-31
 
 - Fix incorrectly escaped size-validation patterns in the background media probe so numeric Content-Length and Content-Range headers are recognized.
