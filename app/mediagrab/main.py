@@ -330,6 +330,8 @@ class DownloadRow(Adw.ActionRow):
 
         self.status_label = Gtk.Label(label="Queued")
         self.status_label.set_width_chars(12)
+        self.status_label.set_max_width_chars(12)
+        self.status_label.set_ellipsize(Pango.EllipsizeMode.END)
         self.status_label.set_xalign(1)
         self.status_label.add_css_class("mg-download-speed")
         self.status_label.set_valign(Gtk.Align.CENTER)
@@ -512,10 +514,11 @@ class DownloadRow(Adw.ActionRow):
         """Reduce secondary row chrome before the queue becomes horizontally cramped."""
         self.type_chip.set_visible(not narrow and not self.is_stream_task)
         self.status_label.set_width_chars(7 if narrow else 12)
+        self.status_label.set_max_width_chars(7 if narrow else 12)
         self.progress.set_size_request(72 if narrow else 144, -1)
         # Keep the subtitle focused on transfer progress; protocol details
         # belong in the download details view, not the primary queue row.
-        self.set_subtitle_lines(2)
+        self.set_subtitle_lines(1)
         if narrow:
             self.add_css_class("mg-compact-row")
         else:
@@ -800,7 +803,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self._pending_downloads: list[DownloadRow] = []
         self._active_downloads: set[DownloadRow] = set()
         self._download_threads: dict[DownloadRow, threading.Thread] = {}
-        self._shutdown_requested = False
         self.connect("close-request", self._on_close_request)
         settings = load_settings()
         self.download_directory = Path(settings["download_directory"])
@@ -925,6 +927,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self.activity_speed_label.add_css_class("title-1")
         self.activity_speed_label.add_css_class("numeric")
         self.activity_speed_label.set_xalign(0)
+        self.activity_speed_label.set_size_request(124, -1)
+        self.activity_speed_label.set_ellipsize(Pango.EllipsizeMode.END)
         set_accessible_label(self.activity_speed_label, "Combined live download speed")
         speed_column.append(speed_caption)
         speed_column.append(self.activity_speed_label)
@@ -955,6 +959,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             value.add_css_class("title-3")
             value.add_css_class("numeric")
             value.set_xalign(0)
+            value.set_size_request(104, -1)
+            value.set_ellipsize(Pango.EllipsizeMode.END)
             detail = Gtk.Label(label=caption)
             detail.add_css_class("dim-label")
             detail.set_xalign(0)
@@ -1060,8 +1066,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self._restore_queue()
 
     def _check_scheduled(self) -> bool:
-        if self._shutdown_requested:
-            return GLib.SOURCE_REMOVE
         for row in list(self._rows):
             if row.status_label.get_text() == "Scheduled" and row.start_at and is_due(row.start_at):
                 self.retry_download(row)
@@ -4328,7 +4332,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         return bool(monitor.get_network_available()) and not bool(monitor.get_network_metered())
 
     def _on_network_changed(self, _monitor: Gio.NetworkMonitor, *_args: object) -> None:
-        if self._shutdown_requested or not self.network_aware:
+        if not self.network_aware:
             return
         if self._network_is_usable():
             self._start_next_downloads()
@@ -4337,8 +4341,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 self.pause_download(row)
 
     def _start_next_downloads(self) -> None:
-        if self._shutdown_requested:
-            return
         if not self._network_is_usable():
             self.summary_label.set_text("Waiting for a network connection")
             return
@@ -4424,8 +4426,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             row.cancel_button.set_sensitive(True)
 
     def retry_download(self, row: DownloadRow) -> None:
-        if self._shutdown_requested:
-            return
         if row in self._pending_downloads or row in self._active_downloads:
             return
         if row.status_label.get_text() == "Scheduled" and row.start_at and not is_due(row.start_at):
@@ -4505,8 +4505,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self, row: DownloadRow, state: str, detail: str, source_failure: bool = False
     ) -> bool:
         if (
-            not self._shutdown_requested
-            and state == "Failed" and source_failure
+            state == "Failed" and source_failure
             and not row.remove_after_cancel and row.has_mirror()
         ):
             mirror = row.use_next_mirror()
@@ -4617,34 +4616,21 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             self._remove_queue_row(row, delete_files=row.delete_after_cancel)
         else:
             self._persist_queue()
-        if self._shutdown_requested:
-            if not self._active_downloads:
-                self.close()
-        else:
-            self._start_next_downloads()
+        self._start_next_downloads()
         return GLib.SOURCE_REMOVE
 
     def _on_close_request(self, *_args: object) -> bool:
-        """Keep the GTK loop alive until active workers have settled on close."""
-        if self._shutdown_requested:
-            return bool(self._active_downloads)
-        self._persist_queue()
-        if not self._active_downloads:
-            return False
-
-        self._shutdown_requested = True
-        for row in list(self._pending_downloads):
-            row.finish("Interrupted")
-        self._pending_downloads.clear()
-        for row in list(self._active_downloads):
-            if row.status_label.get_text() != "Finalizing…":
-                row.task.cancel()
-                row.status_label.set_text("Cancelling…")
-                row.cancel_button.set_sensitive(False)
-                row.pause_button.set_sensitive(False)
-        self._persist_queue()
-        self.summary_label.set_text("Stopping downloads…")
-        return True
+        """Hide the window while downloads continue in the application."""
+        if self._active_downloads or self._pending_downloads:
+            self._persist_queue()
+            self.set_visible(False)
+            log_event(
+                _LOG, "window_hidden_for_background_downloads",
+                active=len(self._active_downloads),
+                pending=len(self._pending_downloads),
+            )
+            return True
+        return False
 
 
 class MediaGrabApplication(Adw.Application):
@@ -4709,10 +4695,18 @@ class MediaGrabApplication(Adw.Application):
         except GLib.Error as exc:
             _LOG.warning("Could not open completed download: %s", exc)
 
+    def _get_main_window(self) -> MediaGrabWindow:
+        """Reuse the existing window, including when it is hidden for downloads."""
+        active = self.get_active_window()
+        if isinstance(active, MediaGrabWindow):
+            return active
+        for window in self.get_windows():
+            if isinstance(window, MediaGrabWindow):
+                return window
+        return MediaGrabWindow(application=self)
+
     def _on_activate(self, app: Adw.Application) -> None:
-        window = app.get_active_window()
-        if window is None:
-            window = MediaGrabWindow(application=app)
+        window = app._get_main_window()
         window.present()
 
     def _on_dbus_startup(self, _app: Adw.Application) -> None:
@@ -4731,9 +4725,7 @@ class MediaGrabApplication(Adw.Application):
 
         if action not in {"list", "status", "progress"}:
             self._on_activate(self)
-        window = self.get_active_window()
-        if not isinstance(window, MediaGrabWindow):
-            window = MediaGrabWindow(application=self)
+        window = self._get_main_window()
 
         if action == "add-batch":
             if argument is None:
