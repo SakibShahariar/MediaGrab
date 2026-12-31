@@ -79,13 +79,33 @@ class TransferService:
 
     def serve_forever(self) -> None:
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        try:
-            self.path.unlink()
-        except FileNotFoundError:
-            pass
         server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self._server = server
-        server.bind(str(self.path))
+        try:
+            server.bind(str(self.path))
+        except OSError as exc:
+            if exc.errno != getattr(__import__("errno"), "EADDRINUSE"):
+                server.close()
+                raise
+            probe = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            try:
+                probe.settimeout(0.25)
+                probe.connect(str(self.path))
+            except OSError:
+                # Only remove a stale socket owned by this user. Never unlink
+                # an active service endpoint merely because a second client
+                # attempted startup at the same time.
+                metadata = self.path.lstat()
+                if not stat.S_ISSOCK(metadata.st_mode) or metadata.st_uid != os.getuid():
+                    server.close()
+                    raise PermissionError("refusing to replace an unowned service endpoint")
+                self.path.unlink()
+                server.bind(str(self.path))
+            else:
+                server.close()
+                raise RuntimeError("MediaGrab transfer service is already running")
+            finally:
+                probe.close()
         os.chmod(self.path, 0o600)
         server.listen(16)
         server.settimeout(0.5)
