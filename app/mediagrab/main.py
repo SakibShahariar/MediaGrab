@@ -277,6 +277,7 @@ class DownloadRow(Adw.ActionRow):
         self._elapsed_source_id = 0
         self.elapsed_seconds = 0.0
         self.transferred_bytes = 0
+        self._last_queue_checkpoint = 0.0
         self.expected_size: int | None = expected_size
         self.estimated_size: int | None = estimated_size
         self.category = category or categorize_url(url, is_stream_task=not isinstance(task, DownloadTask))
@@ -660,6 +661,12 @@ class DownloadRow(Adw.ActionRow):
 
     def update_progress(self, progress: DownloadProgress) -> None:
         self.transferred_bytes = max(self.transferred_bytes, progress.received)
+        checkpoint_now = time.monotonic()
+        if checkpoint_now - self._last_queue_checkpoint >= 5.0:
+            self._last_queue_checkpoint = checkpoint_now
+            # Persist a bounded checkpoint rather than writing SQLite for every
+            # network chunk. The queue JSON and ledger advance together.
+            self.window._persist_queue()
         reported_total = progress.total if progress.total and progress.total > 0 else None
         estimated_total = reported_total is None and self.expected_size is None and self.estimated_size is not None
         total = reported_total or self.expected_size or self.estimated_size
