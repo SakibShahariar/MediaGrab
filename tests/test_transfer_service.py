@@ -250,9 +250,12 @@ def test_service_restart_reconciles_recorded_ffmpeg_child(monkeypatch, tmp_path:
     worker.start()
     try:
         deadline = time.monotonic() + 2
-        while not service.path.exists() and time.monotonic() < deadline:
-            time.sleep(0.01)
         recovered = manager.get(task_id)
+        while time.monotonic() < deadline and (
+            recovered is None or recovered["state"] != "Interrupted"
+        ):
+            time.sleep(0.01)
+            recovered = manager.get(task_id)
         assert recovered is not None
         assert recovered["state"] == "Interrupted"
         assert recovered["child_process_pid"] is None
