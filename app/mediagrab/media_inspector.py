@@ -14,6 +14,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from urllib.parse import urljoin, urlparse
 
+from mediagrab.request_context import safe_source_referer as _safe_source_referer
 from mediagrab.capture import (
     DASHRepresentation,
     HLSRendition,
@@ -47,28 +48,6 @@ class ManifestInspection:
     size_is_exact: bool = False
 
 
-def _safe_source_referer(source_page_url: str | None, target_url: str) -> str | None:
-    """Sanitize a source-page Referer and suppress unsafe/self referrers."""
-    if not source_page_url:
-        return None
-    try:
-        from urllib.parse import urlunsplit
-        source = urlparse(source_page_url)
-        target = urlparse(target_url)
-        if (
-            source.scheme not in {"http", "https"} or not source.hostname
-            or source.username is not None or source.password is not None
-            or target.scheme not in {"http", "https"} or not target.hostname
-            or target.username is not None or target.password is not None
-        ):
-            return None
-        if source.scheme == "https" and target.scheme == "http":
-            return None
-        if source.scheme == target.scheme and source.netloc == target.netloc and source.path == target.path:
-            return None
-        return urlunsplit((source.scheme, source.netloc, source.path or "/", "", ""))
-    except (TypeError, ValueError):
-        return None
 
 
 def inspect_manifest(url: str, *, timeout: float = DEFAULT_TIMEOUT, source_page_url: str | None = None) -> ManifestInspection:
