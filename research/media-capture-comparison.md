@@ -82,6 +82,7 @@ Both Firefox and Chromium popup scripts now share byte-identical scanning logic 
 - Retains labels and subtitle language metadata where available.
 - Uses bounded work limits: a 4 MiB inline-script budget, at most 500 data-attribute elements per root, at most 200 open shadow roots, and a bounded search of DOM hosts.
 - Merges later player labels/language into an already-discovered candidate instead of discarding the richer metadata.
+- Reads page-created player globals without changing the ordinary DOM scanner's execution world: Firefox uses its content-script `wrappedJSObject` access; Chromium performs a bounded read-only player-API scan in the `MAIN` world and returns only candidate records. The Chromium page-world code has no extension API access and all returned URLs still pass the normal candidate validation path.
 
 Browser extension source remains byte-identical between Firefox and Chromium.
 
@@ -95,7 +96,7 @@ Browser extension source remains byte-identical between Firefox and Chromium.
 - Otherwise, a size estimate from at most three distinct segment objects.
 - No fabricated total duration or size for a live playlist; only the moving-window segment count is exposed.
 
-The manifest-choice UI displays the resulting part count, duration, and exact/estimated size. These bounded segment requests happen during manifest inspection, not as a post-selection transfer check.
+The manifest-choice UI displays the resulting segment count, duration, and exact/estimated size. These bounded segment requests happen during manifest inspection, not as a post-selection transfer check. Browser-side HLS manifest expansion now sends a sanitized source-page Referer with query strings and fragments removed; self-referrers and HTTPS-to-HTTP downgrade referrers are suppressed. Browser cookies remain omitted.
 
 ### Regression coverage and CI
 
@@ -111,7 +112,7 @@ The latest verified GitHub CI run for the implementation passed Python 3.11–3.
 
 ## 4. Remaining gaps
 
-1. **Request context:** MediaGrab still does not collect or transfer browser cookies, authorization headers, or arbitrary request headers. It also does not yet pass a sanitized page Referer/User-Agent all the way from the browser scanner into manifest inspection and FFmpeg. Do not silently add cookie collection; this needs an explicit privacy/security design.
+1. **Request context:** Browser-side HLS manifest inspection now uses a sanitized page Referer, but the native desktop manifest inspector and FFmpeg transfer still do not inherit that context. MediaGrab does not collect browser cookies, authorization headers, or arbitrary request headers. Do not silently add cookie collection; this needs an explicit privacy/security design.
 2. **Player coverage:** The scanner supports common player APIs and embedded URL patterns, not every proprietary player or obfuscated configuration scheme.
 3. **Closed/opaque sources:** Closed Shadow DOM, blob/MediaSource URLs, DRM, and inaccessible frames may remain unavailable.
 4. **Live HLS:** Segment count is a snapshot of the current playlist window, not a total file count or final size.
