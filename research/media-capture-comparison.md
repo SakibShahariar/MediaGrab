@@ -153,7 +153,7 @@ Getter models HLS master variants and renditions explicitly:
 - It probes a selected high-bandwidth media playlist for duration/live status and detects DRM before offering a normal download.
 - Where bandwidth metadata is clearly unreliable, it can measure variant and separate-audio resources to estimate actual bitrate.
 
-MediaGrab expands master playlist audio groups and pairs compatible renditions with variants. It now also classifies codec-declared audio-only variants separately (audio codec present, no video codec or resolution) and routes HLS audio renditions through the audio-only FFmpeg path. Remaining parity targets are preserving all group metadata through nested masters and testing default/in-band audio versus external audio renditions. Standalone-playlist work must remain conservative: `.m4s`/generic `.mp4` suffixes alone cannot distinguish audio from video CMAF.
+MediaGrab expands master playlist audio groups and pairs compatible renditions with variants. It classifies codec-declared audio-only variants separately (audio codec present, no video codec or resolution), routes HLS audio renditions through the audio-only FFmpeg path, and carries nested-master audio/subtitle groups and rendition metadata through bounded recursive expansion. Remaining parity targets are testing default/in-band audio versus external audio renditions and validating real sites in Firefox and Chromium. Standalone-playlist work must remain conservative: `.m4s`/generic `.mp4` suffixes alone cannot distinguish audio from video CMAF.
 
 ### Resume, live recording and request context
 
