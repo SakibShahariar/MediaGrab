@@ -122,7 +122,7 @@ for (const browserName of ["firefox", "chromium"]) {
   test(browserName + ": observes and deduplicates media responses per tab", async () => {
     const h = loadBackground(browserName);
     assert.ok(h.webRequestRegistration);
-    assert.deepEqual(Array.from(h.webRequestRegistration.filter.types), ["media", "xmlhttprequest", "other", "sub_frame"]);
+    assert.deepEqual(Array.from(h.webRequestRegistration.filter.types), ["media", "xmlhttprequest", "other", "sub_frame", "object"]);
     assert.deepEqual(Array.from(h.webRequestRegistration.extraInfoSpec), ["responseHeaders"]);
 
     const observe = h.webRequestRegistration.listener;
