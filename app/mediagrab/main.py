@@ -4551,7 +4551,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             progress = record.get("progress")
             progress = progress if isinstance(progress, dict) else {}
             temporary_path = record.get("temporary_path")
-            if isinstance(row.task, DownloadTask) and isinstance(temporary_path, str):
+            if isinstance(temporary_path, str) and hasattr(row.task, "partial_path"):
                 row.task.partial_path = Path(temporary_path)
             if state == "Running":
                 self._service_submitting.discard(row.task_id)
