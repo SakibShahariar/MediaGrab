@@ -777,7 +777,7 @@ def test_pause_preserves_partial_and_new_task_resumes(tmp_path: Path) -> None:
 
         def pause_after_first_chunk(progress) -> None:
             nonlocal paused
-            if not paused:
+            if not paused and progress.state == "downloading":
                 paused = True
                 task.pause()
 
