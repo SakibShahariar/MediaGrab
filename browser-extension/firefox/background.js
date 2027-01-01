@@ -269,7 +269,7 @@ function clearCandidates() {
 
 api.webRequest.onHeadersReceived.addListener(
   (details) => { rememberCandidate(details); },
-  {urls: [OPTIONAL_ORIGIN], types: ["media", "xmlhttprequest", "other"]},
+  {urls: [OPTIONAL_ORIGIN], types: ["media", "xmlhttprequest", "other", "sub_frame"]},
   ["responseHeaders"]
 );
 api.tabs.onUpdated.addListener((tabId, changeInfo) => {
