@@ -215,22 +215,28 @@ class TransferService:
                 )
             child_pid = stale.get("child_process_pid")
             child_started = stale.get("child_process_started")
+            temporary_path = stale.get("temporary_path")
+            temporary_reconciled = False
             if (
                 isinstance(child_pid, int) and child_pid > 0
                 and isinstance(child_started, str) and child_started
             ):
                 matched_child = _stop_matching_ffmpeg(
-                    child_pid, child_started, stale.get("temporary_path")
+                    child_pid, child_started, temporary_path
                 )
                 if matched_child:
-                    _remove_stale_ffmpeg_output(stale.get("temporary_path"))
+                    temporary_reconciled = _remove_stale_ffmpeg_output(temporary_path)
+            changes: dict[str, Any] = {
+                "process_pid": None,
+                "process_started": None,
+                "child_process_pid": None,
+                "child_process_started": None,
+                "error": "Transfer service restarted; task requires reconciliation",
+            }
+            if temporary_reconciled:
+                changes["temporary_path"] = None
             try:
-                self.manager.transition(
-                    stale["task_id"], "Interrupted", process_pid=None,
-                    process_started=None, child_process_pid=None,
-                    child_process_started=None,
-                    error="Transfer service restarted; task requires reconciliation",
-                )
+                self.manager.transition(stale["task_id"], "Interrupted", **changes)
             except (KeyError, ValueError):
                 pass
         try:
