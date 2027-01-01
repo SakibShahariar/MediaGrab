@@ -925,52 +925,42 @@ for (const browserName of EXTENSIONS) {
     assert.ok(source.includes('"metadataProbeAttemptedAt"'), "probe cooldown survives candidate merges");
   });
 
-  test(browserName + ": inspects page-owned hls.js instances in MAIN world", () => {
-    const start = source.indexOf("// Chromium's isolated-world scan cannot see page-owned hls.js objects.");
-    const end = source.indexOf("        return found;", start);
-    assert.ok(start >= 0 && end > start, "MAIN-world hls.js inspection block exists");
-    const context = {Set, Number, Array, String, pageWindow: {
-      hls: {
-        levels: [{
-          url: "https://cdn.example.net/video/1080.m3u8", width: 1920, height: 1080,
-          bitrate: 5200000, audioGroupIds: ["audio-main"], subtitleGroupIds: ["subs"],
-          codecs: "avc1.640028,mp4a.40.2", frameRate: 25, id: 7
-        }],
-        audioTracks: [{
-          url: "https://cdn.example.net/audio/en.m3u8", lang: "en", name: "English",
-          groupId: "audio-main", channels: "2", audioCodec: "mp4a.40.2",
-          default: true, autoselect: true
-        }],
-        subtitleTracks: [{
-          url: "https://cdn.example.net/subs/en.m3u8", lang: "en", name: "English",
-          groupId: "subs", textCodec: "wvtt", default: false, autoselect: true
-        }]
-      }
-    }};
-    // Execute the exact inspection block with the same small helpers used by MAIN-world scanning.
-    const executable = source.slice(start, end);
-    const harness = `
-      const found = [];
-      const window = pageWindow;
-      const read = (object, name) => { try { return object ? object[name] : undefined; } catch { return undefined; } };
-      const add = (url, hint, extra = {}) => found.push({url, hint, ...extra});
-      ${executable}
-      found;
-    `;
-    const result = vm.runInNewContext(harness, context);
-    const level = result.find(item => item.hint === "video");
-    const audio = result.find(item => item.hint === "audio");
-    const subtitle = result.find(item => item.hint === "subtitle");
-    assert.equal(level.height, 1080);
-    assert.equal(level.bandwidth, 5200000);
-    assert.equal(level.audioGroupId, "audio-main");
-    assert.equal(level.subtitleGroupId, "subs");
-    assert.equal(level.codecs, "avc1.640028,mp4a.40.2");
-    assert.equal(audio.groupId, "audio-main");
-    assert.equal(audio.isDefault, true);
-    assert.equal(audio.channels, "2");
-    assert.equal(subtitle.groupId, "subs");
-    assert.equal(subtitle.codec, "wvtt");
+  test(browserName + ": synthesizes linked HLS audio and subtitle groups from player metadata", () => {
+    assert.match(source, /hint === "hls-player-group"/);
+    assert.match(source, /playerGroup: \{levels: playerLevels, audio: playerTracks\.audio, subtitles: playerTracks\.subtitles\}/);
+    const code = functionSource(source, "buildPlayerHlsMasterText", "expandHlsManifest") +
+      "\\nthis.buildPlayerHlsMasterText = buildPlayerHlsMasterText;";
+    const context = {};
+    vm.runInNewContext(code, context);
+    const master = context.buildPlayerHlsMasterText({
+      levels: [
+        {urls:["https://cdn.example.net/v/1080.m3u8"], width:1920, height:1080,
+          bandwidth:5200000, audioGroupId:"aud-main", subtitleGroupId:"subs-main",
+          codecs:"avc1.640028,mp4a.40.2", frameRate:25},
+        {urls:["https://cdn.example.net/v/720.m3u8"], width:1280, height:720,
+          bandwidth:2600000, audioGroupId:"aud-main", subtitleGroupId:"subs-main"}
+      ],
+      audio: [
+        {url:"https://cdn.example.net/a/en.m3u8", groupId:"aud-main", language:"en",
+          label:"English", channels:"2", isDefault:true, autoSelect:true},
+        {url:"https://cdn.example.net/a/pt.m3u8", groupId:"aud-main", language:"pt",
+          label:"Portuguese", channels:"2"},
+        {url:"https://cdn.example.net/a/unrelated.m3u8", groupId:"other", language:"fr",
+          label:"French"}
+      ],
+      subtitles: [
+        {url:"https://cdn.example.net/s/en.m3u8", groupId:"subs-main", language:"en",
+          label:"English", isDefault:true}
+      ]
+    });
+    assert.match(master, /TYPE=AUDIO,GROUP-ID="aud-main"/);
+    assert.match(master, /TYPE=SUBTITLES,GROUP-ID="subs-main"/);
+    assert.match(master, /AUDIO="aud-main",SUBTITLES="subs-main"/);
+    assert.match(master, /RESOLUTION=1920x1080/);
+    assert.match(master, /BANDWIDTH=5200000/);
+    assert.match(master, /https:\/\/cdn\.example\.net\/a\/pt\.m3u8/);
+    assert.doesNotMatch(master, /a\\/unrelated/);
+    assert.equal(master.split("#EXT-X-STREAM-INF:").length - 1, 2);
   });
 
   test(browserName + ": splits HLS master qualities into independent downloadable candidates", async () => {
