@@ -142,3 +142,43 @@ def test_service_startup_marks_orphaned_running_tasks_interrupted(monkeypatch, t
         service._dispatch({"command": "shutdown"})
         worker.join(timeout=2)
         assert not worker.is_alive()
+
+
+
+def test_service_restart_reconciles_recorded_ffmpeg_child(monkeypatch, tmp_path: Path) -> None:
+    import time
+
+    from mediagrab.task_manager import TaskManager
+    import mediagrab.transfer_service as transfer_service
+
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    manager = TaskManager()
+    task_id = manager.submit("https://example.test/orphan.m3u8")
+    temporary = str(tmp_path / ".orphan.mediagrab-part.mkv")
+    manager.transition(
+        task_id, "Running", process_pid=999999999,
+        process_started="dead-service", temporary_path=temporary,
+        child_process_pid=43210, child_process_started="ffmpeg-start-ticks",
+    )
+    stopped: list[tuple[int, str, str | None]] = []
+    monkeypatch.setattr(
+        transfer_service, "_stop_matching_ffmpeg",
+        lambda pid, started, path: stopped.append((pid, started, path)) or True,
+    )
+    service = TransferService(tmp_path / "runtime" / "service.sock")
+    worker = threading.Thread(target=service.serve_forever, daemon=True)
+    worker.start()
+    try:
+        deadline = time.monotonic() + 2
+        while not service.path.exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        recovered = manager.get(task_id)
+        assert recovered is not None
+        assert recovered["state"] == "Interrupted"
+        assert recovered["child_process_pid"] is None
+        assert recovered["child_process_started"] is None
+        assert stopped == [(43210, "ffmpeg-start-ticks", temporary)]
+    finally:
+        service._dispatch({"command": "shutdown"})
+        worker.join(timeout=2)
+        assert not worker.is_alive()
