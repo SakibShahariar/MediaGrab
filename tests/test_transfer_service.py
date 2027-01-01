@@ -255,3 +255,78 @@ def test_stale_ffmpeg_output_cleanup_only_removes_owned_regular_temp(
     link.symlink_to(target)
     assert not _remove_stale_ffmpeg_output(str(link))
     assert target.read_bytes() == b"keep"
+
+
+
+def test_service_restart_stops_real_orphan_ffmpeg_and_removes_its_output(
+    monkeypatch, tmp_path: Path,
+) -> None:
+    import shutil
+    import subprocess
+    import time
+
+    from mediagrab.task_manager import TaskManager
+    from mediagrab.transfer_service import _process_start_identity
+
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        pytest.skip("FFmpeg is not installed")
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    temporary = tmp_path / ".orphan.mediagrab-part.mkv"
+    process = subprocess.Popen(
+        [
+            ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin",
+            "-re", "-f", "lavfi", "-i", "color=c=black:s=32x32:r=1",
+            "-t", "60", "-c:v", "mpeg4", "-f", "matroska", "-y",
+            str(temporary),
+        ],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL, start_new_session=True,
+    )
+    service = None
+    worker = None
+    try:
+        deadline = time.monotonic() + 8
+        identity = None
+        while time.monotonic() < deadline:
+            identity = _process_start_identity(process.pid)
+            if identity is not None and process.poll() is None and temporary.exists():
+                break
+            time.sleep(0.05)
+        assert identity is not None
+        assert process.poll() is None
+        assert temporary.is_file()
+
+        manager = TaskManager()
+        task_id = manager.submit("https://example.test/orphan.m3u8")
+        manager.transition(
+            task_id, "Running", process_pid=999999999,
+            process_started="dead-service-identity",
+            temporary_path=str(temporary),
+            child_process_pid=process.pid,
+            child_process_started=identity,
+        )
+        service = TransferService(tmp_path / "runtime" / "service.sock")
+        worker = threading.Thread(target=service.serve_forever, daemon=True)
+        worker.start()
+
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            record = manager.get(task_id)
+            if record is not None and record["state"] == "Interrupted":
+                break
+            time.sleep(0.025)
+        assert record is not None
+        assert record["state"] == "Interrupted"
+        assert record["child_process_pid"] is None
+        process.wait(timeout=3)
+        assert process.poll() is not None
+        assert not temporary.exists()
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=3)
+        if service is not None and worker is not None and worker.is_alive():
+            service._dispatch({"command": "shutdown"})
+            worker.join(timeout=3)
+            assert not worker.is_alive()
