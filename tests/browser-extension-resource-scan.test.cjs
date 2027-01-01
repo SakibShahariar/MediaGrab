@@ -925,6 +925,59 @@ for (const browserName of EXTENSIONS) {
     assert.ok(source.includes('"metadataProbeAttemptedAt"'), "probe cooldown survives candidate merges");
   });
 
+  test(browserName + ": inspects page-owned hls.js instances in MAIN world", () => {
+    const start = source.indexOf("// Chromium's isolated-world scan cannot see page-owned hls.js objects.");
+    const end = source.indexOf("        return found;", start);
+    assert.ok(start >= 0 && end > start, "MAIN-world hls.js inspection block exists");
+    const code = source.slice(start, end) + "\nthis.runHlsInspection = () => { " +
+      "const found = []; const window = this.pageWindow; " +
+      "const read = (object, name) => { try { return object ? object[name] : undefined; } catch { return undefined; } }; " +
+      "const add = (url, hint, extra = {}) => found.push({url, hint, ...extra}); " +
+      "/* block executes in this lexical scope */ };";
+    const context = {Set, Number, Array, String, pageWindow: {
+      hls: {
+        levels: [{
+          url: "https://cdn.example.net/video/1080.m3u8", width: 1920, height: 1080,
+          bitrate: 5200000, audioGroupIds: ["audio-main"], subtitleGroupIds: ["subs"],
+          codecs: "avc1.640028,mp4a.40.2", frameRate: 25, id: 7
+        }],
+        audioTracks: [{
+          url: "https://cdn.example.net/audio/en.m3u8", lang: "en", name: "English",
+          groupId: "audio-main", channels: "2", audioCodec: "mp4a.40.2",
+          default: true, autoselect: true
+        }],
+        subtitleTracks: [{
+          url: "https://cdn.example.net/subs/en.m3u8", lang: "en", name: "English",
+          groupId: "subs", textCodec: "wvtt", default: false, autoselect: true
+        }]
+      }
+    }};
+    // Execute the exact inspection block with the same small helpers used by MAIN-world scanning.
+    const executable = source.slice(start, end);
+    const harness = `
+      const found = [];
+      const window = pageWindow;
+      const read = (object, name) => { try { return object ? object[name] : undefined; } catch { return undefined; } };
+      const add = (url, hint, extra = {}) => found.push({url, hint, ...extra});
+      ${executable}
+      found;
+    `;
+    const result = vm.runInNewContext(harness, context);
+    const level = result.find(item => item.hint === "video");
+    const audio = result.find(item => item.hint === "audio");
+    const subtitle = result.find(item => item.hint === "subtitle");
+    assert.equal(level.height, 1080);
+    assert.equal(level.bandwidth, 5200000);
+    assert.equal(level.audioGroupId, "audio-main");
+    assert.equal(level.subtitleGroupId, "subs");
+    assert.equal(level.codecs, "avc1.640028,mp4a.40.2");
+    assert.equal(audio.groupId, "audio-main");
+    assert.equal(audio.isDefault, true);
+    assert.equal(audio.channels, "2");
+    assert.equal(subtitle.groupId, "subs");
+    assert.equal(subtitle.codec, "wvtt");
+  });
+
   test(browserName + ": splits HLS master qualities into independent downloadable candidates", async () => {
     const start = source.indexOf("async function expandHlsManifest(");
     const end = source.indexOf("\nasync function expandDashManifest(", start);
