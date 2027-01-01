@@ -22,7 +22,8 @@ def test_real_world_master_has_multiple_variants_audio_and_subtitles() -> None:
     assert [(item.width, item.height) for item in variants] == [
         (960, 540), (1280, 720), (1920, 1080)
     ]
-    assert [item.bandwidth for item in variants] == [229254, 261082, 416641]
+    assert [item.bandwidth for item in variants] == [240648, 273583, 446911]
+    assert [item.average_bandwidth for item in variants] == [229254, 261082, 416641]
     assert variants[0].url.endswith("/test-group/video-540/playlist.m3u8")
     assert variants[2].audio_group == "audio-1080"
     assert variants[2].subtitle_group == "text-1080"
