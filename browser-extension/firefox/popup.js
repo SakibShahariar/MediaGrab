@@ -631,11 +631,14 @@ function scanTab(tabId) {
                 const eventFallbacks = {
                   MANIFEST_PARSED: "hlsManifestParsed",
                   LEVELS_UPDATED: "hlsLevelsUpdated",
+                  LEVEL_UPDATED: "hlsLevelUpdated",
                   LEVEL_LOADED: "hlsLevelLoaded",
                   LEVEL_SWITCHED: "hlsLevelSwitched",
                   AUDIO_TRACKS_UPDATED: "hlsAudioTracksUpdated",
+                  AUDIO_TRACK_SWITCHING: "hlsAudioTrackSwitching",
                   AUDIO_TRACK_SWITCHED: "hlsAudioTrackSwitched",
                   SUBTITLE_TRACKS_UPDATED: "hlsSubtitleTracksUpdated",
+                  SUBTITLE_TRACKS_CLEARED: "hlsSubtitleTracksCleared",
                   SUBTITLE_TRACK_SWITCH: "hlsSubtitleTrackSwitch",
                   SUBTITLE_TRACK_SWITCHED: "hlsSubtitleTrackSwitched"
                 };
