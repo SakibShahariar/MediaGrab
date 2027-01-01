@@ -1014,15 +1014,24 @@ for (const browserName of EXTENSIONS) {
       JSON.parse(JSON.stringify(context.observedHlsPlaylistSize(playlist, observed))),
       {size:6000,segmentCount:3,estimated:false}
     );
-    assert.deepEqual(
-      JSON.parse(JSON.stringify(context.observedHlsPlaylistSize(playlist, observed.slice(0,2)))),
-      {size:4500,segmentCount:3,estimated:true,observedSegmentCount:2,observedDuration:12,totalDuration:18},
-      "partial observations should produce a clearly-marked duration-based estimate"
+    assert.equal(
+      context.observedHlsPlaylistSize(playlist, observed.slice(0,2)),
+      null,
+      "two possibly atypical segments are not enough to extrapolate a full video"
     );
-    const fourKPlaylist = {...playlist, url:"https://hls.example.net/video/2160p.m3u8", text: playlist.text.replace("seg-1.ts", "seg-1.ts?rendition=2160").replace("seg-2.ts", "seg-2.ts?rendition=2160").replace("seg-3.ts", "seg-3.ts?rendition=2160")};
+    const fourKPlaylist = {
+      ...playlist,
+      url:"https://hls.example.net/video/2160p.m3u8",
+      text: playlist.text
+        .replace("seg-1.ts", "seg-1.ts?rendition=2160")
+        .replace("seg-2.ts", "seg-2.ts?rendition=2160")
+        .replace("seg-3.ts", "seg-3.ts?rendition=2160")
+        .replace("#EXT-X-ENDLIST", "#EXTINF:6,\\nseg-4.ts?rendition=2160\\n#EXT-X-ENDLIST")
+    };
+    variantSpecific.push({url:"https://hls.example.net/video/seg-3.ts?rendition=2160",size:27000});
     assert.deepEqual(
       JSON.parse(JSON.stringify(context.observedHlsPlaylistSize(fourKPlaylist, variantSpecific))),
-      {size:40500,segmentCount:3,estimated:true,observedSegmentCount:2,observedDuration:12,totalDuration:18},
+      {size:72000,segmentCount:4,estimated:true,observedSegmentCount:3,observedDuration:18,totalDuration:24},
       "rendition query parameters must remain part of segment identity"
     );
     const bitrateStart = source.indexOf("function estimateHlsVariantSize(");
@@ -1045,6 +1054,13 @@ for (const browserName of EXTENSIONS) {
       }, 1000000))),
       {size:19700000,duration:197,estimated:true},
       "peak bitrate fallback uses a conservative average-rate estimate"
+    );
+    assert.deepEqual(
+      JSON.parse(JSON.stringify(bitrateContext.estimateHlsVariantSize({
+        url:playlistUrl, text:["#EXTM3U","#EXTINF:100,","a.ts"].join("\n")
+      }, 2000000, 1200000))),
+      {size:15000000,duration:100,estimated:true},
+      "AVERAGE-BANDWIDTH must not receive the peak-bandwidth discount"
     );
   });
 
