@@ -36,6 +36,39 @@ def _safe_ffmpeg_stderr(lines: list[str]) -> str:
     text = re.sub(r"https?://\S+", "[media URL redacted]", text)
     return text[-4000:]
 
+def _classify_ffmpeg_failure(stderr: str) -> tuple[str, str]:
+    """Classify only explicit FFmpeg diagnostics; never infer cause from exit code."""
+    diagnostic = stderr.lower()
+    http_codes = {
+        int(code) for code in re.findall(
+            r"(?:http error|server returned|http/\\d(?:\\.\\d)?\\s+)(\\d{3})",
+            diagnostic,
+        )
+    }
+    if http_codes & {401, 403}:
+        return ("authentication", "The media server denied access. The page may require a browser session or the selected media URL may not carry the required authorization.")
+    if http_codes & {404, 410}:
+        return ("missing_or_expired", "The media resource was not found or is no longer available. Re-scan the page to obtain a fresh media URL.")
+    if 429 in http_codes or any(500 <= code <= 599 for code in http_codes):
+        return ("server_or_rate_limit", "The media server is temporarily refusing requests or is unavailable. Wait before retrying; repeated retries may make rate limiting worse.")
+    if any(token in diagnostic for token in (
+        "connection refused", "connection reset", "network is unreachable",
+        "temporary failure in name resolution", "name or service not known",
+        "operation timed out", "i/o timeout", "connection timed out",
+    )):
+        return ("network", "A network or DNS failure interrupted the stream. Check connectivity and retry.")
+    if any(token in diagnostic for token in (
+        "invalid data found when processing input", "could not find codec parameters",
+        "playlist parsing failed", "failed to parse",
+    )):
+        return ("invalid_media_data", "FFmpeg could not parse the supplied media data. The manifest may be malformed, incomplete, or unsupported; re-scan the page and verify the selected stream.")
+    if any(token in diagnostic for token in (
+        "could not write header", "muxer does not support", "codec not currently supported",
+        "not currently supported in container", "could not find tag for codec",
+    )):
+        return ("container_incompatibility", "The selected streams are not compatible with the chosen output container. Try MKV, or choose a different audio/subtitle combination. MediaGrab does not re-encode streams to force compatibility.")
+    return ("unknown", "FFmpeg did not provide a diagnostic that identifies the cause. Check the full diagnostic below before changing stream selection or retrying.")
+
 
 def _validate_http_url(url: str, label: str = "URL") -> None:
     parsed = urlparse(url)
@@ -374,12 +407,17 @@ class MediaStreamTask:
                 raise DownloadError("Stream download cancelled")
             if return_code != 0:
                 self._set_state("failed")
+                failure_kind, guidance = _classify_ffmpeg_failure(stderr_summary)
+                log_event(
+                    _LOG, "ffmpeg_failure_classified", pid=os.getpid(),
+                    ffmpeg_pid=getattr(process, "pid", None),
+                    return_code=return_code, failure_kind=failure_kind,
+                    output_name=target.name,
+                )
                 detail = f" FFmpeg says: {stderr_summary}" if stderr_summary else ""
                 raise DownloadError(
-                    f"FFmpeg could not download this stream (exit code {return_code})."
-                    f"{detail} The URL may have expired, the stream may require browser authentication, "
-                    f"or one or more selected streams may not support the chosen {self.output_format.upper()} container. "
-                    "MediaGrab does not re-encode streams to force compatibility."
+                    f"FFmpeg could not download this stream (exit code {return_code}; "
+                    f"diagnostic: {failure_kind}). {guidance}{detail}"
                 )
             if not temporary.is_file() or temporary.stat().st_size == 0:
                 self._set_state("failed")
