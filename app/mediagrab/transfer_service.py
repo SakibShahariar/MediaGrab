@@ -20,10 +20,12 @@ from mediagrab.checksum import ChecksumMismatchError, verify_file
 from mediagrab.downloader import DownloadError, DownloadPaused, DownloadSourceError
 from mediagrab.task_factory import create_download_task
 from mediagrab.task_manager import TaskManager
+from mediagrab.diagnostics import configure_logging, default_diagnostics_path, get_logger, log_event
 
 _PROTOCOL_VERSION = 1
 _MAX_MESSAGE = 1024 * 1024
 _LOCK = threading.RLock()
+_LOG = get_logger("transfer_service")
 
 
 def runtime_dir() -> Path:
@@ -463,6 +465,10 @@ class TransferService:
             state = "Cancelled" if getattr(task, "state", "") == "cancelled" else "Failed"
             detail = str(exc)
         except Exception as exc:
+            _LOG.exception(
+                "Transfer worker raised an unexpected exception",
+                extra={"event": "transfer_worker_unexpected_exception", "fields": {"task_id": task_id}},
+            )
             state, detail = "Failed", f"{type(exc).__name__}: {exc}"
         finally:
             with _LOCK:
@@ -495,10 +501,19 @@ class TransferService:
 
 def main() -> int:
     try:
+        service_log = default_diagnostics_path().with_name("service-diagnostics.jsonl")
+        configure_logging("INFO", service_log)
+        log_event(_LOG, "transfer_service_started", pid=os.getpid(), ppid=os.getppid())
         TransferService().serve_forever()
     except (OSError, PermissionError, RuntimeError) as exc:
+        _LOG.exception(
+            "Transfer service exited unexpectedly",
+            extra={"event": "transfer_service_failed", "fields": {"pid": os.getpid()}},
+        )
         print(f"MediaGrab service could not start: {exc}", flush=True)
         return 1
+    finally:
+        log_event(_LOG, "transfer_service_stopped", pid=os.getpid())
     return 0
 
 
