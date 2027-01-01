@@ -410,6 +410,8 @@ class TaskStore:
                 not isinstance(value, int) or isinstance(value, bool) or value < 0
             ):
                 raise ValueError(f"{key} must be a non-negative integer or null")
+        if child_process_started is not None and not isinstance(child_process_started, str):
+            raise ValueError("child_process_started must be a string or null")
         with self._connection() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
