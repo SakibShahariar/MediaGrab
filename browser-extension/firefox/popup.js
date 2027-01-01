@@ -2007,7 +2007,7 @@ function isSafeCrawlPageUrl(raw, rootUrl) {
 
 async function crawlPages(rootUrl, maxDepth, maxPages, fetchPage, onProgress, signal) {
   const root = isSafeCrawlPageUrl(rootUrl, rootUrl);
-  if (!root) throw new Error("Crawling is limited to public HTTP(S) pages on the current origin.");
+  if (!root) throw new Error("Crawling is limited to public HTTP(S) pages and explicitly identified server embeds.");
   const visited = new Set([root]);
   const candidates = new Map();
   let frontier = [{url: root, depth: 0}];
@@ -3340,7 +3340,7 @@ async function startLinkedCrawl() {
   crawlController = new AbortController();
   if (crawlStartButton) crawlStartButton.disabled = true;
   if (crawlCancelButton) crawlCancelButton.hidden = false;
-  if (crawlStatusNode) crawlStatusNode.textContent = "Starting same-origin crawl…";
+  if (crawlStatusNode) crawlStatusNode.textContent = "Scanning linked pages and alternate servers…";
   try {
     const result = await crawlPages(tab.url, Number(crawlDepthSelect?.value || 1),
       Number(crawlPagesSelect?.value || 20), fetchCrawlPage, (progress) => {
