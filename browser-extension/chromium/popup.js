@@ -2048,7 +2048,9 @@ async function crawlPages(rootUrl, maxDepth, maxPages, fetchPage, onProgress, si
           if (page.depth < depthLimit) {
             for (const rawPage of result.pages || []) {
               if (pagesQueued >= pageLimit) break;
-              const target = isSafeCrawlPageUrl(rawPage, root);
+              // Ordinary links remain same-origin. Explicit server/embed targets
+              // are validated against their own public origin before being queued.
+              const target = isSafeCrawlPageUrl(rawPage, page.url);
               if (!target || visited.has(target)) continue;
               visited.add(target);
               next.push({url: target, depth: page.depth + 1});
@@ -2148,8 +2150,16 @@ function parseCrawlHtml(html, pageUrl) {
       resources.push({url: url.href, hint});
     } catch { /* Ignore malformed resource references. */ }
   };
-  const addPage = (raw) => {
-    const target = isSafeCrawlPageUrl(raw, page.href);
+  const addPage = (raw, serverOption = false) => {
+    let target = isSafeCrawlPageUrl(raw, page.href);
+    if (!target && serverOption) {
+      try {
+        const candidate = new URL(raw, page.href);
+        // Cross-origin traversal is allowed only for explicit server/embed targets.
+        // Follow-up links from that target remain restricted to its own origin.
+        target = isSafeCrawlPageUrl(candidate.href, candidate.href);
+      } catch { /* Ignore malformed server targets. */ }
+    }
     if (target && !seenPages.has(target)) { seenPages.add(target); pages.push(target); }
   };
   const addSrcset = (raw, hint) => {
@@ -2177,7 +2187,13 @@ function parseCrawlHtml(html, pageUrl) {
       addResource(element.getAttribute("src"), hint);
       addSrcset(element.getAttribute("srcset"), hint);
     } else if (tag === "track") addResource(element.getAttribute("src"), "subtitle");
-    else if (tag === "iframe" || tag === "frame") addPage(element.getAttribute("src"));
+    else if (tag === "iframe" || tag === "frame") {
+      addPage(element.getAttribute("src"), true);
+      for (const name of ["data-server-url", "data-embed-url", "data-iframe-url", "data-src", "data-url"]) {
+        const value = element.getAttribute(name);
+        if (value) addPage(value, true);
+      }
+    }
     else if (tag === "embed") addResource(element.getAttribute("src"), "download");
     else if (tag === "object") addResource(element.getAttribute("data"), "download");
     else if (tag === "link") {
@@ -2191,6 +2207,35 @@ function parseCrawlHtml(html, pageUrl) {
     }
     const style = element.getAttribute("style") || "";
     for (const match of style.matchAll(/url\(\s*['"]?([^'")]+)['"]?\s*\)/g)) addResource(match[1], "image");
+  }
+  // Read server/mirror controls without clicking them. Alternate embed URLs are
+  // commonly stored on buttons or tabs instead of ordinary links or iframe src.
+  const serverNodes = doc.querySelectorAll(
+    'button, [role="button"], [data-server], [data-server-id], [data-server-url], [data-embed], [data-embed-url], [data-iframe-url], [data-player]'
+  );
+  let inspectedServerNodes = 0;
+  for (const element of serverNodes) {
+    if (++inspectedServerNodes > 300) break;
+    const marker = [
+      element.getAttribute("id"), element.getAttribute("class"),
+      element.getAttribute("name"), element.getAttribute("title"),
+      element.getAttribute("aria-label"), element.getAttribute("data-server"),
+      element.getAttribute("data-server-id"), element.getAttribute("data-player"),
+      element.textContent
+    ].filter(Boolean).join(" ").slice(0, 1200);
+    if (!/(?:server|mirror|embed|player|source|host|stream)/i.test(marker)) continue;
+    for (const name of [
+      "data-server-url", "data-embed-url", "data-iframe-url",
+      "data-player-url", "data-url", "data-src", "data-link", "href"
+    ]) {
+      const value = element.getAttribute(name);
+      if (value) addPage(value, true);
+    }
+    const handler = element.getAttribute("onclick") || "";
+    const quotedUrl = /["'](https?:\\/\\/[^"']{1,2048}|\\/[^"']{1,2048})["']/g;
+    for (const match of handler.matchAll(quotedUrl)) {
+      if (match[1]) addPage(match[1], true);
+    }
   }
   return {title: doc.title || "", resources, pages};
 }
