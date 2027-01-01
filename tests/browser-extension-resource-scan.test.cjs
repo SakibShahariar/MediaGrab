@@ -979,7 +979,8 @@ for (const browserName of EXTENSIONS) {
       "\nthis.expandHlsManifest = expandHlsManifest; this.splitHlsVariantRows = splitHlsVariantRows;";
     const masterUrl = "https://media.example.org/movie/master.m3u8";
     const playlist = ["#EXTM3U",
-      '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="English",LANGUAGE="en",DEFAULT=YES,URI="../audio/en.m3u8"',
+      '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="English",LANGUAGE="en",DEFAULT=YES,AUTOSELECT=YES,URI="../audio/en.m3u8"',
+      '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="Português",LANGUAGE="pt",URI="../audio/pt.m3u8"',
       '#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360,AUDIO="aud"', "hls-360p.m3u8",
       '#EXT-X-STREAM-INF:BANDWIDTH=2400000,RESOLUTION=1280x720,AUDIO="aud"', "hls-720p.m3u8", ""].join("\n");
     const context = {URL, pageMeta:{videoUrl:"",duration:0,thumbnail:""},candidateDedupKey:value=>value};
@@ -996,7 +997,10 @@ for (const browserName of EXTENSIONS) {
     assert.ok(videos.every(item=>!Array.isArray(item.variants)));
     assert.ok(videos.every(item=>item.observedUrl===masterUrl));
     assert.ok(videos.every(item=>item.audioUrl==="https://media.example.org/audio/en.m3u8"));
-    assert.equal(audio.length,1);
+    assert.ok(videos.every(item=>item.audioChoices.length===2));
+    assert.deepEqual(Array.from(videos[0].audioChoices, choice=>choice.language), ["en","pt"]);
+    assert.deepEqual(Array.from(videos[0].audioChoices, choice=>choice.isDefault), [true,false]);
+    assert.equal(audio.length,2);
     const single = await context.expandHlsManifest(masterUrl,{observed:false},
       {url:masterUrl,text:["#EXTM3U",'#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360',"hls-360p.m3u8",""].join("\n")});
     assert.equal(context.splitHlsVariantRows(single).filter(item=>item.kind==="Video file").length,1);
