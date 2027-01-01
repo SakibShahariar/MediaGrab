@@ -85,6 +85,9 @@ def test_firefox_and_chromium_popup_implementations_stay_in_sync() -> None:
         assert 'audio_only: extra.audioOnly === true' in source
         assert '(extra.kind === "Audio file" && extra.media_kind === "hls")' in source
         assert '(item.kind === "Audio file" && item.mediaKind === "hls")' in source
+        assert 'item.audioOnly === true) && audioChoices.length > 1' in source
+        assert 'option.selected = (choice.url || null) === activeAudioUrl' in source
+        assert 'rows.push(["Audio track", item.audioLabel])' in source
         assert 'hint === "hls-player-group"' in source
         assert "playerGroup: {levels: playerLevels, audio: playerTracks.audio, subtitles: playerTracks.subtitles}" in source
         assert "function expandHlsManifest(" in source
