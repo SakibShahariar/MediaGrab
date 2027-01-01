@@ -445,8 +445,8 @@ def _summarize_hls_media_playlist(
     """Summarize a standalone HLS media playlist like Clint's segment estimator.
 
     Live playlists expose a moving window, not a complete duration or total size.
-    VOD playlists use byte-range lengths when complete, otherwise sample at most
-    three segment objects and scale their average across the playlist.
+    VOD playlists use byte-range lengths when complete, otherwise sample up to
+    twelve evenly distributed segment objects and scale their duration-weighted rate.
     """
     lines = [line.strip() for line in playlist.splitlines()]
     segment_urls: list[str] = []
