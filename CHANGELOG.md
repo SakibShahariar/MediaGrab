@@ -1,3 +1,7 @@
+## 0.1.59
+
+- Refuse to retry an interrupted FFmpeg stream over an unreconciled partial output when the former child process could not be safely identified; preserve the file rather than risk truncating data still owned by an orphaned process.
+
 ## 0.1.58
 
 - Estimate separate HLS audio renditions from their own completed media playlists and include the selected audio track in the combined video-download size; leave the total unknown when either selected component cannot be estimated.
