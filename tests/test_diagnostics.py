@@ -98,6 +98,7 @@ def test_uncaught_main_and_thread_exceptions_are_recorded(tmp_path: Path) -> Non
     path = tmp_path / "state" / "diagnostics.jsonl"
     original_main = sys.excepthook
     original_thread = threading.excepthook
+    original_unraisable = sys.unraisablehook
     try:
         configure_logging("DEBUG", path)
         try:
@@ -120,6 +121,7 @@ def test_uncaught_main_and_thread_exceptions_are_recorded(tmp_path: Path) -> Non
         shutdown_logging()
         sys.excepthook = original_main
         threading.excepthook = original_thread
+        sys.unraisablehook = original_unraisable
 
 
 def test_fatal_signal_traceback_file_is_private_and_included_in_diagnostics(tmp_path: Path) -> None:
@@ -136,6 +138,6 @@ def test_fatal_signal_traceback_file_is_private_and_included_in_diagnostics(tmp_
         exported = read_diagnostics(path)
         assert "Native crash tracebacks" in exported
         assert "Segmentation fault" in exported
-        assert "/home/example" not in exported
+        assert str(Path.home()) not in exported
     finally:
         shutdown_logging()
