@@ -375,6 +375,12 @@ for (const browserName of EXTENSIONS) {
     assert.ok(source.includes("renderedCandidateUrls.add(resourceKey);"));
   });
 
+  test(browserName + ": preserves the originating iframe URL for native manifest inspection", () => {
+    assert.ok(source.includes("source_page_url: extra.sourcePage || pageMeta.pageUrl || undefined,"));
+    assert.ok(source.includes("sourcePage: liveItem.sourcePage"));
+    assert.ok(source.includes("sourcePage: item.sourcePage"));
+  });
+
   test(browserName + ": handles failed pages and stops promptly on cancellation", async () => {
     const start = source.indexOf("function isSafeCrawlPageUrl(");
     const end = source.indexOf("\nasync function fetchCrawlPage(", start);
