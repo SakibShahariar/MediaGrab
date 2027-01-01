@@ -568,20 +568,23 @@ The independent service is now connected to the GTK queue for new and retried tr
 - GTK shutdown stops only its own bridge and callbacks; it does not cancel service-owned transfers. The service remains independent of the GTK process.
 - The service persists HTTP partial-file paths and source-failure metadata so the UI can retain partial-data cleanup and mirror failover behaviour. FFmpeg tasks now publish their deterministic temporary-output path before the first progress event, allowing the service to checkpoint it even when FFmpeg emits no progress; GTK restores that path for cleanup after reconnect.
 - SQLite queue snapshots no longer regress a live service-owned Running task or erase a terminal service result when the on-disk queue JSON contains an older Interrupted state.
-- CI tests now cover the HTTP service worker through IPC, a fresh client reconnecting to observe the same task, bridge dispatch/transport failures, task-ledger ownership preservation, protocol validation, and orphaned Running-task recovery.
+- Schema version 2 adds separate FFmpeg child PID and Linux process start-time identity fields. The service checkpoints these immediately after FFmpeg starts, alongside its deterministic temporary output path.
+- FFmpeg is launched in its own session. On service restart, cleanup is attempted only when the recorded PID still has the exact start-time identity, its executable resolves to FFmpeg, and its command line contains the task's exact recorded temporary output path. The PID is revalidated before forced termination; uncertain processes are left untouched.
+- CI tests cover child-identity checkpoints, schema upgrade from version 1, and service-startup reconciliation of a stale FFmpeg child record, in addition to existing HTTP IPC/reconnect and task-ledger tests.
 
 #### Still unproven or incomplete
 
 - The current HTTP integration test reconnects a fresh service client; it does not yet launch and terminate two real GTK processes around a live transfer. A full GUI-process-exit/reopen test remains required.
 - GTK projection, window-close/quit behaviour, and service recovery still need runtime verification in a real GNOME session.
-- FFmpeg runs inside the service and its task owns the child process lifecycle, but the ledger still records the service PID rather than a separately verified FFmpeg PID/start identity/process tree.
-- Service-crash recovery during an active FFmpeg transfer, temporary-output reconciliation, and validation of any surviving partial data still need dedicated tests.
+- The direct FFmpeg child PID/start identity is now persisted, but recovery has not yet been exercised against a real FFmpeg process deliberately orphaned by killing the service. The current test verifies the reconciliation decision through a controlled process-termination seam.
+- FFmpeg descendants, if any, are not yet tracked as a full process tree. Recovery deliberately avoids broad process-group signalling and leaves any process whose executable, start identity, or exact output argument cannot be verified untouched.
+- A real service-crash test must verify the child exits, incomplete output is reconciled, and unrelated/reused PIDs are never signalled.
 - The old GTK-local worker method remains as unused legacy code and should be removed after the service-backed path has passed runtime and integration coverage.
 
 #### Next gates
 
 1. Run a real HTTP download, terminate the GTK process (not just hide its window), relaunch GTK, and verify that the same task continues and reconnects without duplicate submission.
 2. Exercise pause, resume, cancel, mirror failover, completed-file history, and partial-data deletion through the service-backed UI.
-3. Add FFmpeg process-tree identity/reconciliation and service-crash tests, including safe cleanup of incomplete stream output.
+3. Run a real FFmpeg service-crash test and verify child termination, stale temporary-output cleanup, and refusal to signal mismatched/reused PIDs; extend to descendant tracking only if FFmpeg actually spawns relevant child processes.
 4. Verify the complete workflow in a real GNOME session and confirm the Fedora package installs/starts the service correctly.
 5. Only after those gates pass, consider the service architecture release-ready and make a release-level version decision.
