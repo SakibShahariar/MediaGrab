@@ -383,6 +383,27 @@ class TransferService:
             existing = self.manager.get(task_id)
             if existing is not None and existing["state"] in {"Running", "Completed"}:
                 return {"ok": False, "error": "task ID already exists"}
+            # FFmpeg cannot safely resume an arbitrary Matroska/MP4 partial.
+            # More importantly, a previous child may still own that path when
+            # its PID identity could not be verified during service recovery.
+            # Never let MediaStreamTask.run() unlink such an output on retry.
+            if (
+                existing is not None
+                and existing.get("engine") == "ffmpeg"
+                and isinstance(existing.get("temporary_path"), str)
+                and existing["temporary_path"]
+            ):
+                stale_output = Path(existing["temporary_path"])
+                if stale_output.exists() or stale_output.is_symlink():
+                    return {
+                        "ok": False,
+                        "error": (
+                            "A previous FFmpeg partial output is still present. "
+                            "MediaGrab could not safely verify its former process owner, "
+                            "so it will not overwrite that file. Reconcile or remove the "
+                            "partial output before retrying this stream."
+                        ),
+                    }
             task = create_download_task(url, destination, **options)
             if existing is None:
                 self.manager.submit(
