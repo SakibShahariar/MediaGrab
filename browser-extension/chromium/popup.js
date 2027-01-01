@@ -942,16 +942,16 @@ function scanTab(tabId) {
               if (typeof on === "function" && subscriptions && !subscriptions.has(instance)) {
                 subscriptions.add(instance);
                 const eventFallbacks = {
-              MANIFEST_PARSED: "hlsManifestParsed",
-              LEVELS_UPDATED: "hlsLevelsUpdated",
-              LEVEL_LOADED: "hlsLevelLoaded",
-              LEVEL_SWITCHED: "hlsLevelSwitched",
-              AUDIO_TRACKS_UPDATED: "hlsAudioTracksUpdated",
-              AUDIO_TRACK_SWITCHED: "hlsAudioTrackSwitched",
-              SUBTITLE_TRACKS_UPDATED: "hlsSubtitleTracksUpdated",
-              SUBTITLE_TRACK_SWITCH: "hlsSubtitleTrackSwitch",
-              SUBTITLE_TRACK_SWITCHED: "hlsSubtitleTrackSwitched"
-            };
+                  MANIFEST_PARSED: "hlsManifestParsed",
+                  LEVELS_UPDATED: "hlsLevelsUpdated",
+                  LEVEL_LOADED: "hlsLevelLoaded",
+                  LEVEL_SWITCHED: "hlsLevelSwitched",
+                  AUDIO_TRACKS_UPDATED: "hlsAudioTracksUpdated",
+                  AUDIO_TRACK_SWITCHED: "hlsAudioTrackSwitched",
+                  SUBTITLE_TRACKS_UPDATED: "hlsSubtitleTracksUpdated",
+                  SUBTITLE_TRACK_SWITCH: "hlsSubtitleTrackSwitch",
+                  SUBTITLE_TRACK_SWITCHED: "hlsSubtitleTrackSwitched"
+                };
                 for (const [key, fallbackName] of Object.entries(eventFallbacks)) {
                   const eventName = read(eventMap, key) || fallbackName;
                   try {
