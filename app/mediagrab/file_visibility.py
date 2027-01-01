@@ -52,11 +52,22 @@ def is_hidden_download(
     filename: str,
     file_type: str,
     hidden_types: set[str] | frozenset[str] | list[str] | tuple[str, ...],
+    *,
+    source_url: str | None = None,
 ) -> bool:
-    """Check a queue item's output filename against the selected visibility groups."""
+    """Check output filename, falling back to the source URL extension.
+
+    Queue titles may be generated from a URL stem, losing the extension
+    before a transfer supplies its final filename.
+    """
     if not hidden_types:
         return False
     suffix = Path(filename).suffix.lower().lstrip(".")
+    if not suffix and source_url:
+        from urllib.parse import unquote, urlparse
+
+        source_path = unquote(urlparse(source_url).path)
+        suffix = Path(source_path).suffix.lower().lstrip(".")
     if "documents" in hidden_types and suffix in _DOCUMENT_EXTENSIONS:
         return True
     if "png" in hidden_types and suffix == "png":
