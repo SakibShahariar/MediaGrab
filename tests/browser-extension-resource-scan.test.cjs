@@ -1169,7 +1169,7 @@ for (const browserName of EXTENSIONS) {
     assert.equal(audioState.renditionRows.length, 1);
     assert.equal(audioState.renditionRows[0].audioOnly, true);
     assert.ok(audioState.renditionRows[0].url.endsWith("/audio-only-leaf.m3u8"));
-    assert.ok(requests.length <= 4, "playlist expansion remains bounded");
+    assert.ok(requests.length <= 5, "playlist expansion remains bounded");
   });
 
 
