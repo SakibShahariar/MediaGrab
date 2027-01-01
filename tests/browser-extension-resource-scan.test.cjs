@@ -1130,7 +1130,7 @@ for (const browserName of EXTENSIONS) {
         if (url.endsWith("/levels/audio-only-master.m3u8")) return {url, text: [
           "#EXTM3U", '#EXT-X-STREAM-INF:BANDWIDTH=96000,CODECS="mp4a.40.2"',
           "audio-only-leaf.m3u8", ""
-        ].join("\\n")};
+        ].join("\n")};
         if (url.endsWith("/levels/360.m3u8") || url.endsWith("/levels/480.m3u8") || url.endsWith("/levels/1440.m3u8")) {
           return {url, text: "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\nsegment.ts\n#EXT-X-ENDLIST"};
         }
