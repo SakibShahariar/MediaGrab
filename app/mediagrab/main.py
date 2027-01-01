@@ -587,6 +587,7 @@ class DownloadRow(Adw.ActionRow):
             expected_size=self.expected_size,
             estimated_size=self.estimated_size,
             candidate_row=self,
+            source_page_url=getattr(self, "source_page_url", None),
         )
 
     def _on_dismiss_candidate(self, _button: Gtk.Button) -> None:
@@ -3359,6 +3360,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         expected_size: int | None = None,
         estimated_size: int | None = None,
         candidate_row: DownloadRow | None = None,
+        source_page_url: str | None = None,
     ) -> bool:
         """Show a polished review before a direct or detected media download enters the queue."""
         routing = _routing_rule(url)
@@ -3639,6 +3641,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 expected_size=resolved_expected_size,
                 estimated_size=resolved_estimated_size,
                 candidate_row=candidate_row,
+                source_page_url=source_page_url or getattr(candidate_row, "source_page_url", None),
             )
 
         if expected_size is None and resolved_estimate is None:
@@ -3709,14 +3712,14 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 GLib.idle_add(
                     self._show_manifest_choices, url, result, None, filename,
                     expected_checksum, start_at, mirrors, destination, repeat,
-                    speed_limit_kbps,
+                    speed_limit_kbps, source_page_url,
                 )
             except (ValueError, OSError) as exc:
                 log_event(_LOG, "manifest_inspection_failed", level=40, url=url, error=str(exc))
                 GLib.idle_add(
                     self._show_manifest_choices, url, None, str(exc), filename,
                     expected_checksum, start_at, mirrors, destination, repeat,
-                    speed_limit_kbps,
+                    speed_limit_kbps, source_page_url,
                 )
 
         threading.Thread(target=worker, daemon=True, name="mediagrab-inspect").start()
@@ -3727,6 +3730,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         expected_checksum: str | None = None, start_at: str | None = None,
         mirrors: list[str] | None = None, destination: str | None = None,
         repeat: str | None = None, speed_limit_kbps: int | None = None,
+        source_page_url: str | None = None,
     ) -> bool:
         """Show every declared manifest stream as a detected item; never enqueue it."""
         if error or result is None:
@@ -3769,6 +3773,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     proxy_url=_proxy_url(),
                     filename=f"{base_name} - {label}",
                     audio_only=audio_only,
+                    source_page_url=source_page_url,
                 )
             except ValueError:
                 skipped += 1
@@ -3781,6 +3786,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 filename=f"{base_name} - {label}",
             )
             row.repeat = repeat
+            row.source_page_url = source_page_url
             row.metadata.update(_browser_candidate_metadata(original_url))
             row.finish("Detected")
             detail = label + ((" · " + metadata) if metadata else "")
@@ -4095,6 +4101,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         expected_size: int | None = None,
         estimated_size: int | None = None,
         candidate_row: DownloadRow | None = None,
+        source_page_url: str | None = None,
     ) -> bool:
         """Validate and enqueue a URL from either the UI or browser bridge."""
         if not is_valid_http_url(url):
@@ -4122,7 +4129,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 return False
             destination = str(candidate)
         try:
-            task = create_download_task(url, destination or self.download_directory, audio_url=audio_url, subtitle_url=None if audio_only else subtitle_url, expected_checksum=expected_checksum, output_format=output_format, dash_video_stream_index=dash_video_stream_index, max_bytes_per_second=_effective_rate_limit(speed_limit_kbps), connections=_connections_per_download(), proxy_url=_proxy_url(), filename=filename, audio_only=audio_only)
+            task = create_download_task(url, destination or self.download_directory, audio_url=audio_url, subtitle_url=None if audio_only else subtitle_url, expected_checksum=expected_checksum, output_format=output_format, dash_video_stream_index=dash_video_stream_index, max_bytes_per_second=_effective_rate_limit(speed_limit_kbps), connections=_connections_per_download(), proxy_url=_proxy_url(), filename=filename, audio_only=audio_only, source_page_url=source_page_url or getattr(candidate_row, "source_page_url", None))
         except ValueError as exc:
             self.toast_overlay.add_toast(Adw.Toast.new(str(exc)))
             return False
@@ -4385,6 +4392,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             destination=destination,
             speed_limit_kbps=speed_limit_kbps,
         )
+        row.source_page_url = getattr(task, "source_page_url", None)
         row.metadata.update(_browser_candidate_metadata(url))
         row.set_thumbnail()
         row.repeat = self._next_repeat
@@ -4692,6 +4700,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 "proxy_url": _proxy_url(),
                 "audio_only": row.audio_only,
                 "resume_urls": list(row.resume_urls),
+                "source_page_url": getattr(row, "source_page_url", None),
             }
             log_event(
                 _LOG, "service_transfer_submit_requested",
@@ -4789,7 +4798,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             return
         was_detected = row.status_label.get_text() == "Detected"
         try:
-            task = create_download_task(row.url, row.destination_override or self.download_directory, audio_url=row.audio_url, subtitle_url=row.subtitle_url, expected_checksum=row.expected_checksum, output_format=row.output_format or "mp4", dash_video_stream_index=row.dash_video_stream_index, connections=_connections_per_download(), proxy_url=_proxy_url(), filename=row.filename, resume_urls=tuple(row.resume_urls), audio_only=row.audio_only, max_bytes_per_second=_effective_rate_limit(row.speed_limit_kbps))
+            task = create_download_task(row.url, row.destination_override or self.download_directory, audio_url=row.audio_url, subtitle_url=row.subtitle_url, expected_checksum=row.expected_checksum, output_format=row.output_format or "mp4", dash_video_stream_index=row.dash_video_stream_index, connections=_connections_per_download(), proxy_url=_proxy_url(), filename=row.filename, resume_urls=tuple(row.resume_urls), audio_only=row.audio_only, max_bytes_per_second=_effective_rate_limit(row.speed_limit_kbps), source_page_url=getattr(row, "source_page_url", None))
         except ValueError as exc:
             self.toast_overlay.add_toast(Adw.Toast.new(str(exc)))
             return
