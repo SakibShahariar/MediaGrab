@@ -601,7 +601,7 @@ def test_hls_exact_size_handles_initialization_map(monkeypatch):
     from mediagrab.media_inspector import _hls_exact_size
 
     probed = []
-    def fake_probe(url, *, timeout, source_page_url=None):
+    def fake_probe(url, *, timeout, source_page_url=None, require_range=False):
         probed.append(url)
         return 100 if url.endswith("init.mp4") else 250
 
