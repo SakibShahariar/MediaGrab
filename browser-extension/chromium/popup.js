@@ -1402,15 +1402,32 @@ async function fetchManifestText(url) {
   return {url: response.url || url, text};
 }
 
+function safeHlsReferrer(rawUrl) {
+  try {
+    const page = new URL(pageMeta.pageUrl);
+    const target = new URL(rawUrl);
+    if (!/^https?:$/.test(page.protocol) || !/^https?:$/.test(target.protocol) ||
+        page.username || page.password || target.username || target.password) return "no-referrer";
+    if (page.protocol === "https:" && target.protocol === "http:") return "no-referrer";
+    if (page.origin === target.origin && page.pathname === target.pathname) return "no-referrer";
+    page.search = "";
+    page.hash = "";
+    return page.href;
+  } catch {
+    return "no-referrer";
+  }
+}
+
 async function fetchHlsManifestText(rawUrl) {
   if (!isSafeProbeUrl(rawUrl)) throw new Error("Unsafe HLS playlist host");
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 6000);
   try {
+    const referrer = safeHlsReferrer(rawUrl);
     const response = await fetch(rawUrl, {
       method: "GET", credentials: "omit", redirect: "error", cache: "no-store",
-      referrer: pageMeta.pageUrl || "no-referrer",
-      referrerPolicy: "strict-origin-when-cross-origin",
+      referrer,
+      referrerPolicy: referrer === "no-referrer" ? "no-referrer" : "unsafe-url",
       headers: {Accept: "application/vnd.apple.mpegurl, application/x-mpegURL, text/plain"},
       signal: controller.signal
     });
