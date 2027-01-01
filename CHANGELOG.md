@@ -7,6 +7,7 @@
 - Accept HLS segment-size samples only from HTTP 206 responses with a matching Content-Range total; ignore CDN HEAD lengths and Range-ignored full responses that can make separate quality variants report the same size.
 - Fall back to each video variant's own declared bandwidth and completed duration when validated samples are unavailable; leave unsupported audio estimates unknown.
 - Count an HLS `EXT-X-MAP` byte-range as initialization data alongside normal segment samples; never mistake its shared backing object's full length (or the init range alone) for the complete playlist size.
+- Mark a short VOD playlist exact when every media segment and its initialization data have been individually measured, rather than leaving a fully measured sum labelled approximate.
 
 ## 0.1.63
 

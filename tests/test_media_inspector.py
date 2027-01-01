@@ -639,7 +639,7 @@ shared.mp4
     assert exact is True
 
 
-def test_hls_map_byte_range_is_added_to_normal_segment_samples(monkeypatch):
+def test_hls_map_byte_range_is_added_to_all_measured_segment_sizes(monkeypatch):
     from mediagrab.media_inspector import _summarize_hls_media_playlist
 
     probed = []
@@ -664,7 +664,7 @@ seg2.ts
     assert count == 3
     assert duration == 8.0
     assert estimate == 600
-    assert exact is False
+    assert exact is True
     assert probed == [
         "https://cdn.example.test/video/seg1.ts",
         "https://cdn.example.test/video/seg2.ts",
