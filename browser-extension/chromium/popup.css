@@ -425,3 +425,6 @@ body.sidebar-page .candidate .thumb { flex-basis: 92px; width: 92px; height: 60p
   main, body.sidebar-page main { padding: 8px; gap: 6px; }
   .candidate .thumb, body.sidebar-page .candidate .thumb { flex-basis: 68px; width: 68px; height: 52px; }
 }
+
+/* Do not reserve vertical space for inactive live-status messages. */
+#status:empty, #crawl-status:empty { display: none; }
