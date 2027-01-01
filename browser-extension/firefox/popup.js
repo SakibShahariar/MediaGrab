@@ -1473,7 +1473,7 @@ function parseHlsAttributes(value) {
   return attrs;
 }
 async function expandHlsManifest(url, sourceItem, result = null) {
-  const playlist = result || await fetchHlsManifestText(url, sourceItem?.sourcePage);
+  const playlist = result || await fetchHlsManifestText(url, sourceItem?.sourcePage || pageMeta.pageUrl);
   if (!playlist.text.trimStart().startsWith("#EXTM3U")) return [];
   const variants = [];
   const renditions = [];
@@ -1595,7 +1595,7 @@ async function expandHlsVariantTree(variants, sourceItem, state, depth = 0) {
     let result = state.results.get(variant.url);
     if (!result) {
       try {
-        result = await fetchHlsManifestText(variant.url, sourceItem?.sourcePage);
+        result = await fetchHlsManifestText(variant.url, sourceItem?.sourcePage || pageMeta.pageUrl);
         state.results.set(variant.url, result);
       } catch {
         flattened.push(variant);
@@ -2522,7 +2522,7 @@ async function scanActiveTab(options = {}) {
     // Failed inspections are deliberately fail-open: original rows remain.
     for (let offset = 0; offset < hlsCandidates.length; offset += 4) {
       await Promise.all(hlsCandidates.slice(offset, offset + 4).map(async item => {
-        try { hlsResults.set(item.url, await fetchHlsManifestText(item.url, item.sourcePage)); }
+        try { hlsResults.set(item.url, await fetchHlsManifestText(item.url, item.sourcePage || pageMeta.pageUrl)); }
         catch (error) { console.debug("MediaGrab HLS inspection unavailable:", error.message); }
       }));
       if (scanSequence !== activeScanSequence) return;
