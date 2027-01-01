@@ -54,6 +54,17 @@ def test_direct_and_unknown_urls_use_http_task(tmp_path: Path, monkeypatch) -> N
     assert limited.max_bytes_per_second == 65_536
 
 
+def test_direct_download_preserves_only_sanitized_source_page_context(tmp_path: Path) -> None:
+    task = task_factory.create_download_task(
+        "https://cdn.test/file.mp4",
+        tmp_path,
+        source_page_url="https://watch.test/watch/672?session=private#player",
+    )
+
+    assert isinstance(task, task_factory.DownloadTask)
+    assert task.source_page_url == "https://watch.test/watch/672"
+
+
 def test_direct_hls_webvtt_rendition_uses_vtt_filename_even_if_url_says_srt(tmp_path: Path) -> None:
     task = task_factory.create_download_task(
         "https://cdn.test/subtitles/english.srt?format=vtt",
