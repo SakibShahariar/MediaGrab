@@ -663,6 +663,18 @@ def test_recheck_keeps_existing_candidate_tiles_visible_until_results_are_ready(
 
 
 
+
+def test_live_server_switch_scan_inspects_explicit_embed_targets() -> None:
+    for browser in ("chromium", "firefox"):
+        source = (EXT / browser / "popup.js").read_text(encoding="utf-8")
+        observer = (EXT / browser / "media-observer.js").read_text(encoding="utf-8")
+        assert '[data-server-url]' in source
+        assert '[data-embed-url]' in source
+        assert 'hint:"server-page"' in source
+        assert 'crawlPages(target.url, 1, 6, fetchCrawlPage' in source
+        assert 'type: "mediagrab:page-change"' in observer
+        assert 'record.attributeName === "src"' in observer
+
 def test_persistent_hidden_file_type_preferences_are_available_in_both_extensions() -> None:
     for browser in ("chromium", "firefox"):
         directory = EXT / browser
