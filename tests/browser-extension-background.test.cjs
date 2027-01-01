@@ -24,6 +24,10 @@ function loadBackground(browserName, fetchImpl = undefined) {
   const sentMessages = [];
   const errors = [];
   const webRequestEvent = makeEvent();
+  const webRequestLifecycle = {
+    beforeRequest: makeEvent(), beforeRedirect: makeEvent(),
+    completed: makeEvent(), errorOccurred: makeEvent()
+  };
   const tabsUpdated = makeEvent();
   const tabsRemoved = makeEvent();
   const permissionRemoved = makeEvent();
@@ -39,12 +43,26 @@ function loadBackground(browserName, fetchImpl = undefined) {
       async set(values) { storageWrites++; Object.assign(session, values); },
       async remove(key) { delete session[key]; }
     }},
-    webRequest: {onHeadersReceived: {
-      addListener(listener, filter, extraInfoSpec) {
-        webRequestRegistration = {listener, filter, extraInfoSpec};
-        webRequestEvent.addListener(listener);
+    webRequest: {
+      onBeforeRequest: {addListener(listener, filter) {
+        webRequestLifecycle.beforeRequest.addListener(listener);
+      }},
+      onBeforeRedirect: {addListener(listener, filter) {
+        webRequestLifecycle.beforeRedirect.addListener(listener);
+      }},
+      onCompleted: {addListener(listener, filter) {
+        webRequestLifecycle.completed.addListener(listener);
+      }},
+      onErrorOccurred: {addListener(listener, filter) {
+        webRequestLifecycle.errorOccurred.addListener(listener);
+      }},
+      onHeadersReceived: {
+        addListener(listener, filter, extraInfoSpec) {
+          webRequestRegistration = {listener, filter, extraInfoSpec};
+          webRequestEvent.addListener(listener);
+        }
       }
-    }},
+    },
     tabs: {onUpdated: tabsUpdated, onRemoved: tabsRemoved},
     permissions: {onRemoved: permissionRemoved},
     runtime: {
@@ -83,7 +101,7 @@ function loadBackground(browserName, fetchImpl = undefined) {
   vm.runInNewContext(fs.readFileSync(file, "utf8"), context, {filename: file});
   return {
     session, get storageWrites() { return storageWrites; }, menus, sentMessages, errors, webRequestRegistration,
-    tabsUpdated, tabsRemoved, permissionRemoved, installed, startup, runtimeMessage, menuClicked
+    webRequestLifecycle, tabsUpdated, tabsRemoved, permissionRemoved, installed, startup, runtimeMessage, menuClicked
   };
 }
 
@@ -93,6 +111,32 @@ async function settle() {
 }
 
 for (const browserName of ["firefox", "chromium"]) {
+  test(browserName + ": correlates response metadata with bounded request lifecycle context", async () => {
+    const h = loadBackground(browserName);
+    h.webRequestLifecycle.beforeRequest.fire({
+      requestId: "lifecycle-1", url: "https://cdn.example.test/episode.mp4",
+      tabId: 61, frameId: 4, parentFrameId: 0,
+      initiator: "https://player.example.test", type: "media", timeStamp: 1000
+    });
+    h.webRequestRegistration.listener({
+      requestId: "lifecycle-1", url: "https://cdn.example.test/episode.mp4",
+      tabId: 61, frameId: 4, type: "media", statusCode: 200, timeStamp: 1375,
+      responseHeaders: [
+        {name: "Content-Type", value: "video/mp4"},
+        {name: "Content-Length", value: "4096"}
+      ]
+    });
+    await settle();
+    const candidate = (h.session[STORAGE_KEY] || []).find(item => item.requestId === "lifecycle-1");
+    assert.ok(candidate, "the response is retained as a media candidate");
+    assert.equal(candidate.requestDurationMs, 375, "request start and response timing are correlated");
+    assert.equal(candidate.parentFrameId, 0, "the initiating frame relationship is retained");
+    assert.equal(candidate.frameId, 4);
+    assert.equal(candidate.initiator, "https://player.example.test");
+    assert.ok(!("requestHeaders" in candidate), "request headers and credentials are never copied");
+    h.webRequestLifecycle.completed.fire({requestId: "lifecycle-1"});
+  });
+
   test(browserName + ": uses only response-header size metadata and never makes follow-up requests", async () => {
     let requests = 0;
     const h = loadBackground(browserName, async () => { requests++; throw new Error("unexpected fetch"); });
