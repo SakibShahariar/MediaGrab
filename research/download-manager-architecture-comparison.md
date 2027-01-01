@@ -311,9 +311,11 @@ This combination is a credible explanation for a download continuing while a reo
 
 ### FFmpeg-specific orphan risk
 
-`MediaStreamTask` launches FFmpeg with `subprocess.Popen` and keeps its process handle in the task object. Its normal `finally` block kills a still-running child and removes an incomplete temporary output. A hard parent-process termination bypasses that Python cleanup. The child may therefore outlive its parent, and its temporary output may remain. A retry currently removes an existing stream temporary file before launching a new FFmpeg process.
+`MediaStreamTask` launches FFmpeg with `subprocess.Popen` and keeps its process handle in the task object. Its normal `finally` block kills a still-running child and removes an incomplete temporary output. A hard parent-process termination bypasses that Python cleanup. The child may therefore outlive its parent, and its temporary output may remain.
 
-The actual outcome depends on the pipe and process lifecycle, so this is a risk to reproduce, not proof that every surviving stream download is an orphaned FFmpeg process. A future recovery implementation must verify process identity and output ownership before it adopts, terminates, or cleans up anything.
+A retry used to remove an existing stream temporary file before launching a new FFmpeg process. Since FFmpeg cannot safely resume an arbitrary Matroska/MP4 partial, and a service restart may be unable to prove whether the former child still owns the path, v0.1.59 now refuses that retry while the recorded FFmpeg temporary path still exists. This deliberately favors preserving data and avoiding concurrent writers over silently discarding the partial. The user must reconcile or remove the leftover file before retrying. If service recovery verifies and stops the exact child, it removes the owned temporary output and clears the recorded path, allowing a clean retry.
+
+This is a conservative safety boundary, not stream resume. A future resumable stream engine would need durable segment identities and per-segment completion state; it must not treat a partially written container as resumable media.
 
 ### New diagnostics added in 0.1.28
 
