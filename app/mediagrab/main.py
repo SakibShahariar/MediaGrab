@@ -1392,9 +1392,13 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self._show_download_content()
 
     def _refresh_sidebar_counts(self) -> None:
-        status_counts = {"All": len(self._rows), "Active": 0, "Detected": 0, "Paused": 0, "Scheduled": 0, "Completed": 0, "Failed": 0}
+        visible_rows = [
+            row for row in self._rows
+            if not is_hidden_download(row.filename, row.file_type, self.hidden_file_types)
+        ]
+        status_counts = {"All": len(visible_rows), "Active": 0, "Detected": 0, "Paused": 0, "Scheduled": 0, "Completed": 0, "Failed": 0}
         category_counts = {name: 0 for name in self.category_buttons}
-        for row in self._rows:
+        for row in visible_rows:
             status_counts[_download_status_group(row)] += 1
             if row.category in category_counts:
                 category_counts[row.category] += 1
