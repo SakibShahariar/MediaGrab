@@ -178,6 +178,7 @@ def test_service_restart_reconciles_recorded_ffmpeg_child(monkeypatch, tmp_path:
         assert recovered["state"] == "Interrupted"
         assert recovered["child_process_pid"] is None
         assert recovered["child_process_started"] is None
+        assert recovered["temporary_path"] is None
         assert stopped == [(43210, "ffmpeg-start-ticks", temporary)]
         assert not Path(temporary).exists()
     finally:
@@ -319,6 +320,7 @@ def test_service_restart_stops_real_orphan_ffmpeg_and_removes_its_output(
         assert record is not None
         assert record["state"] == "Interrupted"
         assert record["child_process_pid"] is None
+        assert record["temporary_path"] is None
         process.wait(timeout=3)
         assert process.poll() is not None
         assert not temporary.exists()
