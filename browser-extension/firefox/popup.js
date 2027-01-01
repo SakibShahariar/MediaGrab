@@ -2050,7 +2050,11 @@ async function crawlPages(rootUrl, maxDepth, maxPages, fetchPage, onProgress, si
               if (pagesQueued >= pageLimit) break;
               // Ordinary links remain same-origin. Explicit server/embed targets
               // are validated against their own public origin before being queued.
-              const target = isSafeCrawlPageUrl(rawPage, page.url);
+              const serverOption = Boolean(rawPage && typeof rawPage === "object" && rawPage.serverOption === true);
+              const pageUrl = serverOption ? rawPage.url : rawPage;
+              const target = serverOption
+                ? isSafeCrawlPageUrl(pageUrl, pageUrl)
+                : isSafeCrawlPageUrl(pageUrl, page.url);
               if (!target || visited.has(target)) continue;
               visited.add(target);
               next.push({url: target, depth: page.depth + 1});
@@ -2160,7 +2164,10 @@ function parseCrawlHtml(html, pageUrl) {
         target = isSafeCrawlPageUrl(candidate.href, candidate.href);
       } catch { /* Ignore malformed server targets. */ }
     }
-    if (target && !seenPages.has(target)) { seenPages.add(target); pages.push(target); }
+    if (target && !seenPages.has(target)) {
+      seenPages.add(target);
+      pages.push(serverOption ? {url: target, serverOption: true} : target);
+    }
   };
   const addSrcset = (raw, hint) => {
     if (raw) for (const part of raw.split(",")) addResource(part.trim().split(/\s+/)[0], hint);
