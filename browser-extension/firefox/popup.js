@@ -1713,7 +1713,7 @@ async function expandHlsManifest(url, sourceItem, result = null) {
       const height = Number(resolution[1]) || null;
       variants.push({
         url: new URL(line, playlist.url).href, height,
-        bandwidth: Number(pending["AVERAGE-BANDWIDTH"] || pending.BANDWIDTH) || 0,
+        bandwidth: Number(pending.BANDWIDTH || pending["AVERAGE-BANDWIDTH"]) || 0,
         averageBandwidth: Number(pending["AVERAGE-BANDWIDTH"]) || 0,
         audioGroup: pending.AUDIO || "", audioUrl: null,
         label: height ? height + "p" : "Variant " + (variants.length + 1)
@@ -2781,6 +2781,7 @@ async function scanActiveTab(options = {}) {
         width: Number.isFinite(item.width) && item.width > 0 ? item.width : null,
         height: Number.isFinite(item.height) && item.height > 0 ? item.height : null,
         bandwidth: Number.isFinite(item.bandwidth) && item.bandwidth > 0 ? item.bandwidth : null,
+        averageBandwidth: Number.isFinite(item.averageBandwidth) && item.averageBandwidth > 0 ? item.averageBandwidth : null,
         audioGroupId: typeof item.audioGroupId === "string" ? item.audioGroupId : "",
         subtitleGroupId: typeof item.subtitleGroupId === "string" ? item.subtitleGroupId : "",
         codecs: typeof item.codecs === "string" ? item.codecs : "",
