@@ -30,3 +30,30 @@ def test_hidden_file_type_validation_is_stable_and_rejects_unknown_names() -> No
         "documents", "png", "fonts"
     ]
     assert load_hidden_file_types(["documents", "invalid"]) == ["documents", "png"]
+
+
+def test_extensionless_queue_title_uses_source_url_extension() -> None:
+    hidden = {"documents", "png", "archives"}
+    assert is_hidden_download(
+        "quarterly report", "Web link", hidden,
+        source_url="https://files.example/download/report.pdf?token=secret",
+    )
+    assert is_hidden_download(
+        "cover image", "Web link", hidden,
+        source_url="https://files.example/assets/cover.png?download=1",
+    )
+    assert is_hidden_download(
+        "backup", "Web link", hidden,
+        source_url="https://files.example/archive/backup.7z",
+    )
+    assert not is_hidden_download(
+        "movie", "Web link", hidden,
+        source_url="https://files.example/media/movie.mp4?filename=report.pdf",
+    )
+
+
+def test_explicit_output_extension_takes_precedence_over_source_url() -> None:
+    assert not is_hidden_download(
+        "converted.mp4", "Web link", {"documents"},
+        source_url="https://files.example/report.pdf",
+    )
