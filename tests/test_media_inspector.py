@@ -185,9 +185,10 @@ def test_inspects_hls_variants_and_alternate_tracks(manifest_server):
     assert result.variants[0].duration_seconds == 90.0
     assert result.variants[0].duration_is_complete is True
     assert result.variants[0].estimated_size_bytes == 300
-    assert result.variants[0].size_is_exact is True
+    # HEAD-only segment lengths remain useful estimates, not verified exact totals.
+    assert result.variants[0].size_is_exact is False
     assert result.variants[1].estimated_size_bytes == 250
-    assert result.variants[1].size_is_exact is True
+    assert result.variants[1].size_is_exact is False
     assert [track.kind for track in result.renditions] == ["audio", "subtitles"]
     rendered = format_inspection(result)
     assert "1920x1080" in rendered
