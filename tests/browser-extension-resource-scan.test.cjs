@@ -932,6 +932,8 @@ for (const browserName of EXTENSIONS) {
   test(browserName + ": synthesizes linked HLS audio and subtitle groups from player metadata", () => {
     assert.match(source, /hint === "hls-player-group"/);
     assert.match(source, /playerGroup: \{levels: playerLevels, audio: playerTracks\.audio, subtitles: playerTracks\.subtitles\}/);
+    assert.match(source, /for \(const row of splitHlsVariantRows\(\[group\]\)\) upsertCandidate\(expanded, row\)/,
+      "synthetic player groups must render each quality as its own candidate");
     const code = functionSource(source, "buildPlayerHlsMasterText", "expandHlsManifest") +
       "\nthis.buildPlayerHlsMasterText = buildPlayerHlsMasterText;";
     const context = {};
