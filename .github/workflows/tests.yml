@@ -42,9 +42,12 @@ jobs:
           node --check browser-extension/chromium/background.js
           node --check browser-extension/firefox/popup.js
           node --check browser-extension/chromium/popup.js
+          node --check browser-extension/firefox/media-observer.js
+          node --check browser-extension/chromium/media-observer.js
+          node --check tests/browser-extension-media-observer.test.cjs
           node --check tests/browser-extension-resource-scan.test.cjs
           node --check tests/browser-extension-background.test.cjs
-          node --test tests/browser-extension-resource-scan.test.cjs tests/browser-extension-background.test.cjs
+          node --test tests/browser-extension-resource-scan.test.cjs tests/browser-extension-background.test.cjs tests/browser-extension-media-observer.test.cjs
 
       - name: Validate browser manifests and Python scripts
         run: |
