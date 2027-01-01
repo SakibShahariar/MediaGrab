@@ -227,11 +227,12 @@ for (const browserName of EXTENSIONS) {
         const current = func();
         return Promise.resolve(world === "MAIN"
           ? [{result: current}]
-          : [{result: current}, {result: [{url: "https://frame.example.org/embed/video.m3u8", hint: "video"}]}]);
+          : [{result: current}, {result: [{url: "https://frame.example.org/embed/video.m3u8", hint: "video", sourcePage: "https://player.example.org/embed/episode-12?session=private"}]}]);
       }}
     };
     const context = {
       URL, document: doc, window: pageWindow, api: frameApi,
+      location: {href: "https://page.example.org/watch/episode-12?tracking=private"},
       performance: {getEntriesByType() { return []; }}
     };
     vm.runInNewContext(functionSource(source, "scanTab", "getObservedCandidates") + "\nthis.scanTab = scanTab;", context);
@@ -252,6 +253,10 @@ for (const browserName of EXTENSIONS) {
     assert.equal(byUrl.get("https://page.example.org/jw/1080.m3u8").label, "1080p");
     assert.equal(byUrl.get("https://page.example.org/videojs/720.mp4").label, "720p");
     assert.ok(byUrl.has("https://frame.example.org/embed/video.m3u8"));
+    assert.equal(byUrl.get("https://page.example.org/jw/1080.m3u8").sourcePage,
+      "https://page.example.org/watch/episode-12?tracking=private");
+    assert.equal(byUrl.get("https://frame.example.org/embed/video.m3u8").sourcePage,
+      "https://player.example.org/embed/episode-12?session=private");
     assert.ok(executionWorlds.includes("ISOLATED"));
     if (browserName === "firefox") assert.ok(!executionWorlds.includes("MAIN"));
     else assert.ok(executionWorlds.includes("MAIN"));
