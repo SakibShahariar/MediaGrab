@@ -408,7 +408,7 @@ function scanTab(tabId) {
   const pageScan = api.scripting.executeScript({
     target,
     func: () => {
-      const sourcePage = (() => { try { return location.href; } catch { return ""; } })();
+      const sourcePage = (() => { try { const page = new URL(location.href); page.search = ""; page.hash = ""; return page.href; } catch { return ""; } })();
       const resources = performance.getEntriesByType("resource").slice(-1000).map((entry) => ({url: entry.name, hint: "", sourcePage}));
       const candidates = [];
       const subtitleTracks = [];
@@ -717,7 +717,7 @@ function scanTab(tabId) {
         if (typeof window === "undefined") return [];
         const found = [];
         const seen = new Set();
-        const sourcePage = (() => { try { return location.href; } catch { return ""; } })();
+        const sourcePage = (() => { try { const page = new URL(location.href); page.search = ""; page.hash = ""; return page.href; } catch { return ""; } })();
         const read = (object, name) => {
           try { return object ? object[name] : undefined; } catch { return undefined; }
         };
