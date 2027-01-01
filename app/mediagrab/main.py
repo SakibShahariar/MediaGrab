@@ -840,7 +840,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self.connect("notify::visible", self._on_visibility_changed)
         settings = load_settings()
         self.download_directory = Path(settings["download_directory"])
-        self.hidden_file_types = set(settings.get("hidden_file_types", ("documents", "png")))
+        self.hidden_file_types = set(settings.get("hidden_file_types", ("documents",)))
         self.max_concurrent_downloads = int(settings["max_concurrent_downloads"])
         self.notifications_enabled = bool(settings["notifications_enabled"])
         self.network_aware = bool(settings.get("network_aware", False))
@@ -2079,8 +2079,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         visibility_rows: dict[str, Adw.SwitchRow] = {}
         for key, title, subtitle in (
             ("documents", "Documents", "PDF, Office, EPUB, text and CSV files"),
-            ("png", "PNG images", "Hide PNG files while keeping other image formats visible"),
-            ("other_images", "Other image formats", "JPG, GIF, WebP, AVIF, SVG and other common images"),
+            ("images", "Images", "PNG, JPG, GIF, WebP, AVIF, SVG and other common image formats"),
             ("archives", "Archives", "ZIP, 7z, RAR, TAR and compressed archives"),
             ("fonts", "Font files", "WOFF, WOFF2, TTF, OTF and EOT"),
             ("other", "Miscellaneous files", "JSON, XML, HTML, installers, disk images and other non-media files"),
@@ -2614,7 +2613,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     "diagnostics_level": settings["diagnostics_level"],
                     "max_concurrent_downloads": settings["max_concurrent_downloads"],
                     "notifications_enabled": settings["notifications_enabled"],
-                    "hidden_file_types": settings.get("hidden_file_types", ["documents", "png"]),
+                    "hidden_file_types": settings.get("hidden_file_types", ["documents"]),
                 })
             except (OSError, ValueError) as exc:
                 self.toast_overlay.add_toast(Adw.Toast.new(f"Could not save download folder: {exc}"))
