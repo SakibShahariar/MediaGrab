@@ -929,11 +929,6 @@ for (const browserName of EXTENSIONS) {
     const start = source.indexOf("// Chromium's isolated-world scan cannot see page-owned hls.js objects.");
     const end = source.indexOf("        return found;", start);
     assert.ok(start >= 0 && end > start, "MAIN-world hls.js inspection block exists");
-    const code = source.slice(start, end) + "\nthis.runHlsInspection = () => { " +
-      "const found = []; const window = this.pageWindow; " +
-      "const read = (object, name) => { try { return object ? object[name] : undefined; } catch { return undefined; } }; " +
-      "const add = (url, hint, extra = {}) => found.push({url, hint, ...extra}); " +
-      "/* block executes in this lexical scope */ };";
     const context = {Set, Number, Array, String, pageWindow: {
       hls: {
         levels: [{
