@@ -929,7 +929,7 @@ for (const browserName of EXTENSIONS) {
     assert.match(source, /hint === "hls-player-group"/);
     assert.match(source, /playerGroup: \{levels: playerLevels, audio: playerTracks\.audio, subtitles: playerTracks\.subtitles\}/);
     const code = functionSource(source, "buildPlayerHlsMasterText", "expandHlsManifest") +
-      "\\nthis.buildPlayerHlsMasterText = buildPlayerHlsMasterText;";
+      "\nthis.buildPlayerHlsMasterText = buildPlayerHlsMasterText;";
     const context = {};
     vm.runInNewContext(code, context);
     const master = context.buildPlayerHlsMasterText({
