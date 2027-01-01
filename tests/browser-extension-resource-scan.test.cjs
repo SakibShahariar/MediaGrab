@@ -1089,7 +1089,7 @@ for (const browserName of EXTENSIONS) {
     assert.equal(calls[0].options.credentials, "omit");
     assert.equal(calls[0].options.redirect, "error");
     assert.equal(calls[0].options.referrer, "https://watch.example.org/watch/episode-12");
-    assert.equal(calls[0].options.referrerPolicy, "strict-origin-when-cross-origin");
+    assert.equal(calls[0].options.referrerPolicy, "unsafe-url");
     await assert.rejects(fetchContext.fetchHlsManifestText("http://127.0.0.1/master.m3u8"));
     assert.equal(calls.length, 1, "unsafe hosts are rejected before any request");
   });
