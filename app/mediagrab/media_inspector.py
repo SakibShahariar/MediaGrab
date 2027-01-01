@@ -416,6 +416,21 @@ def _expand_hls_renditions(
             key = (item.kind, item.group_id, item.language, item.url or item.name)
             if key not in seen_tracks:
                 seen_tracks.add(key)
+                if item.kind == "audio" and item.url:
+                    fetched_audio = _fetch_hls_playlist(
+                        item.url, timeout=timeout, source_page_url=source_page_url,
+                    )
+                    if fetched_audio is not None:
+                        audio_url, audio_playlist = fetched_audio
+                        count, duration, estimate, exact = _summarize_hls_media_playlist(
+                            audio_url, audio_playlist, timeout=timeout,
+                            source_page_url=source_page_url,
+                        )
+                        item = dataclass_replace(
+                            item, duration_seconds=duration,
+                            estimated_size_bytes=estimate, size_is_exact=exact,
+                            segment_count=count,
+                        )
                 output.append(item)
         if depth >= max_depth:
             continue
