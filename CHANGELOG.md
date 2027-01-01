@@ -1,6 +1,6 @@
 ## Unreleased
 
-- Add persistent desktop File visibility settings for documents, PNG, other images, archives, fonts, and miscellaneous non-media files; document and PNG hiding are enabled by default and changes immediately filter the download list without deleting or stopping downloads.
+- Add persistent desktop File visibility settings for documents, all images, archives, fonts, and miscellaneous non-media files; document hiding is enabled by default and changes immediately filter the download list without deleting or stopping downloads.
 - Add a persistent browser-extension settings page to hide document files, PNG images, archives, fonts, and other downloadable resources from detected results; document and PNG hiding are enabled by default, with immediate updates in open popups and sidebars.
 
 - Capture complete HLS segment response sizes in bounded, tab-scoped session storage and feed them into exact or sampled per-playlist totals without exposing segment URLs as download candidates.
