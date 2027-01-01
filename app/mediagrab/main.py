@@ -3817,12 +3817,25 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 ]
                 default_audio = next((item for item in matching_audio if item.is_default), None)
                 selected_audio = default_audio or (matching_audio[0] if matching_audio else None)
+                # A separate HLS audio rendition is part of the actual muxed
+                # download. Never present the video-playlist size as the total
+                # when that selected audio track has an unknown size.
+                combined_size = variant.estimated_size_bytes
+                combined_exact = variant.size_is_exact
+                if selected_audio is not None:
+                    if selected_audio.estimated_size_bytes is None:
+                        combined_size = None
+                    elif combined_size is not None:
+                        combined_size += selected_audio.estimated_size_bytes
+                        combined_exact = combined_exact and selected_audio.size_is_exact
+                    else:
+                        combined_size = None
                 present(
                     variant.url, label=label, output_format="mp4",
                     audio_url=selected_audio.url if selected_audio else None,
                     metadata=self._variant_label(variant).replace("Unknown resolution", "").strip(" ·"),
-                    expected_size=variant.estimated_size_bytes if variant.size_is_exact else None,
-                    estimated_size=variant.estimated_size_bytes if not variant.size_is_exact else None,
+                    expected_size=combined_size if combined_exact else None,
+                    estimated_size=combined_size if combined_size is not None and not combined_exact else None,
                 )
             if not variants and result.has_video_stream:
                 details = []
