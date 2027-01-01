@@ -399,7 +399,7 @@ function scanTab(tabId) {
       const resources = performance.getEntriesByType("resource").slice(-1000).map((entry) => ({url: entry.name, hint: ""}));
       const candidates = [];
       const subtitleTracks = [];
-      const seen = new Set();
+      const seen = new Map();
       const ignoredImageUrls = new Set();
       const rememberIgnoredImage = (raw) => {
         if (!raw) return;
@@ -432,8 +432,17 @@ function scanTab(tabId) {
         if (!/^https?:$/.test(url.protocol) || url.username || url.password) return;
         const value = url.href;
         const key = hint + "|" + value;
-        if (seen.has(key)) return;
-        seen.add(key);
+        if (seen.has(key)) {
+          const existing = candidates[seen.get(key)];
+          for (const [name, metadata] of Object.entries(extra)) {
+            if (metadata !== null && metadata !== undefined && metadata !== "" &&
+                (existing[name] === null || existing[name] === undefined || existing[name] === "")) {
+              existing[name] = metadata;
+            }
+          }
+          return;
+        }
+        seen.set(key, candidates.length);
         candidates.push({url: value, hint, ...extra});
       };
       const addSrcset = (value, hint) => {
@@ -476,7 +485,7 @@ function scanTab(tabId) {
         return "";
       };
       const scanDataAttributes = (root) => {
-        for (const element of root.querySelectorAll(DATA_SELECTOR)) {
+        for (const element of Array.from(root.querySelectorAll(DATA_SELECTOR)).slice(0, 500)) {
           const attrs = element.attributes || [];
           for (const attribute of attrs) {
             if (!attribute.name?.startsWith("data-") && attribute.name !== "flashvars") continue;
@@ -487,16 +496,16 @@ function scanTab(tabId) {
           }
         }
       };
+      let inlineScriptBudget = MAX_INLINE_SCRIPT_CHARS;
       const scanInlineScripts = (root) => {
-        let budget = MAX_INLINE_SCRIPT_CHARS;
         for (const script of root.querySelectorAll("script:not([src])")) {
-          if (budget <= 0) break;
+          if (inlineScriptBudget <= 0) break;
           const type = (script.getAttribute("type") || "").toLowerCase();
           if (type && !type.includes("javascript") && !type.includes("json") && type !== "module" && !type.startsWith("text/x-")) continue;
           let text = script.textContent || "";
           if (!text) continue;
-          if (text.length > budget) text = text.slice(0, budget);
-          budget -= text.length;
+          if (text.length > inlineScriptBudget) text = text.slice(0, inlineScriptBudget);
+          inlineScriptBudget -= text.length;
           scanEmbeddedText(text);
         }
       };
@@ -568,8 +577,9 @@ function scanTab(tabId) {
       };
       const scanRoots = [document];
       const shadowHosts = document.querySelectorAll("*");
-      for (const host of shadowHosts) {
+      for (let index = 0; index < shadowHosts.length && index < 5000; index++) {
         if (scanRoots.length >= 200) break;
+        const host = shadowHosts[index];
         try { if (host.shadowRoot) scanRoots.push(host.shadowRoot); } catch {}
       }
       for (const root of scanRoots) {
