@@ -2992,7 +2992,7 @@ function observedHlsPlaylistSize(playlist, observedCandidates) {
     if (line.startsWith("#EXT-X-BYTERANGE")) hasByteRanges = true;
     else if (line.startsWith("#EXT-X-MAP:")) {
       if (/\bBYTERANGE=/.test(line)) hasByteRanges = true;
-      const mapUri = line.match(/(?:^|,)URI="([^"]+)"/);
+      const mapUri = line.match(/URI="([^"]+)"/);
       if (mapUri) initialization.push(new URL(mapUri[1], playlist.url).href);
     } else if (line.startsWith("#EXTINF:")) {
       const duration = Number.parseFloat(line.slice(8).split(",")[0]);
