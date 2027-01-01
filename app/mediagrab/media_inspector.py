@@ -530,6 +530,13 @@ def format_inspection(result: ManifestInspection) -> str:
                 lines.append(f"  {index}. {resolution}, {_format_bandwidth(item.bandwidth)}")
         else:
             lines.append("Video variants: none (this may be a media playlist rather than a master playlist)")
+            if result.segment_count is not None:
+                lines.append(f"Media segments: {result.segment_count}")
+            if result.duration_seconds is not None:
+                lines.append(f"Duration: {format_duration(result.duration_seconds)}")
+            if result.estimated_size_bytes is not None:
+                confidence = "exact" if result.size_is_exact else "estimated"
+                lines.append(f"Media size ({confidence}): {format_size(result.estimated_size_bytes)}")
         if result.renditions:
             lines.append("Alternate tracks:")
             for item in result.renditions:
