@@ -1,7 +1,7 @@
 ## 0.1.54
 
 - Use HLS AVERAGE-BANDWIDTH directly for browser-side size estimates instead of discounting it as though it were peak BANDWIDTH.
-- Require at least three observed HLS segments spanning 18 seconds before extrapolating from browser-observed segment sizes.
+- Require at least three observed HLS segments spanning 18 seconds before browser-side extrapolation; the desktop inspector also requires at least half of its distributed segment samples to succeed.
 - Preserve average-bandwidth metadata through nested HLS variant expansion for both Chromium and Firefox.
 
 ## 0.1.53
