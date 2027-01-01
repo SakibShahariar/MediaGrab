@@ -10,7 +10,7 @@
 
 ## Vendoring scope
 
-Each directory contains the upstream `SKILL.md` and its corresponding licence. Companion reference documents, scripts, templates, and example assets remain upstream rather than being copied wholesale. Retrieve only the resources needed for a task from the linked upstream directory and preserve their licences. The screenshot-to-QML workflow specifically depends on measurement, generation, rendering, and quality-gate scripts; this vendored copy documents the workflow but is not independently executable without those upstream resources.
+Each directory contains the upstream `SKILL.md` and its corresponding licence. The GTK skill includes its prompt and reference guides; the PySide6 skill includes its reference guides, audit/generation scripts, and small template assets; the Qt QML skill includes its platform note; and screenshot-to-QML includes its reference guides. Large screenshot-to-QML measurement/generation/rendering scripts and example/binary assets remain upstream. Retrieve only the resources needed for a task from the linked upstream directory and preserve their licences. The screenshot-to-QML workflow is not independently executable from this vendored copy until those upstream scripts are fetched.
 
 ## Selection rules
 
