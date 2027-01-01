@@ -14,13 +14,13 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 TASK_STATES = {
     "Queued", "Scheduled", "Running", "Paused", "Interrupted",
     "Completed", "Failed", "Cancelled",
 }
 _MUTABLE_FIELDS = {
-    "state", "output_path", "temporary_path", "bytes_received",
+    "state", "output_path", "temporary_path", "final_path", "bytes_received",
     "expected_bytes", "engine", "process_pid", "process_started",
     "child_process_pid", "child_process_started",
     "error",
@@ -77,6 +77,7 @@ class TaskStore:
                     payload_json TEXT NOT NULL DEFAULT '{}',
                     output_path TEXT,
                     temporary_path TEXT,
+                    final_path TEXT,
                     bytes_received INTEGER NOT NULL DEFAULT 0 CHECK(bytes_received >= 0),
                     expected_bytes INTEGER CHECK(expected_bytes IS NULL OR expected_bytes >= 0),
                     engine TEXT,
@@ -103,6 +104,8 @@ class TaskStore:
                 db.execute("ALTER TABLE tasks ADD COLUMN child_process_pid INTEGER")
             if "child_process_started" not in columns:
                 db.execute("ALTER TABLE tasks ADD COLUMN child_process_started TEXT")
+            if "final_path" not in columns:
+                db.execute("ALTER TABLE tasks ADD COLUMN final_path TEXT")
             db.execute("CREATE INDEX IF NOT EXISTS tasks_state_updated ON tasks(state, updated_at)")
             db.execute("CREATE INDEX IF NOT EXISTS task_events_task_id ON task_events(task_id, event_id)")
             db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
@@ -400,8 +403,9 @@ class TaskStore:
         temporary_path: str | None = None,
         child_process_pid: int | None = None,
         child_process_started: str | None = None,
+        final_path: str | None = None,
     ) -> None:
-        """Persist transfer progress and child identity without noisy events."""
+        """Persist transfer progress and recovery paths without noisy events."""
         for key, value in (
             ("bytes_received", bytes_received), ("expected_bytes", expected_bytes),
             ("child_process_pid", child_process_pid)
@@ -412,6 +416,8 @@ class TaskStore:
                 raise ValueError(f"{key} must be a non-negative integer or null")
         if child_process_started is not None and not isinstance(child_process_started, str):
             raise ValueError("child_process_started must be a string or null")
+        if final_path is not None and not isinstance(final_path, str):
+            raise ValueError("final_path must be a string or null")
         with self._connection() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
@@ -429,10 +435,11 @@ class TaskStore:
                     UPDATE tasks SET bytes_received = ?, expected_bytes = COALESCE(?, expected_bytes),
                         child_process_pid = COALESCE(?, child_process_pid),
                         child_process_started = COALESCE(?, child_process_started),
+                        final_path = COALESCE(?, final_path),
                         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
                     WHERE task_id = ?
                     """,
-                    (bytes_received, expected_bytes, child_process_pid, child_process_started, task_id),
+                    (bytes_received, expected_bytes, child_process_pid, child_process_started, final_path, task_id),
                 )
             else:
                 db.execute(
@@ -441,10 +448,11 @@ class TaskStore:
                         temporary_path = ?,
                         child_process_pid = COALESCE(?, child_process_pid),
                         child_process_started = COALESCE(?, child_process_started),
+                        final_path = COALESCE(?, final_path),
                         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
                     WHERE task_id = ?
                     """,
-                    (bytes_received, expected_bytes, temporary_path, child_process_pid, child_process_started, task_id),
+                    (bytes_received, expected_bytes, temporary_path, child_process_pid, child_process_started, final_path, task_id),
                 )
 
     def get_task(self, task_id: str) -> dict[str, Any] | None:
