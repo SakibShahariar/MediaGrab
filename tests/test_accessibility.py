@@ -518,7 +518,7 @@ def test_each_queue_item_can_be_removed_without_deleting_its_file() -> None:
     assert 'self.remove_button = Gtk.Button.new_from_icon_name("user-trash-symbolic")' in row_block
     assert 'self.remove_button.connect("clicked", self._on_remove)' in row_block
     assert "def _on_remove" in row_block
-    assert "row.task.cancel()" in remove_block
+    assert "self.cancel_download(row)" in remove_block
     assert "row.remove_after_cancel = True" in remove_block
     assert "self._rows.remove(row)" in cleanup_block
     assert "self.list_box.remove(row)" in cleanup_block
@@ -856,8 +856,11 @@ def test_scheduled_queue_entries_restore_without_interrupted_history() -> None:
     assert "restored_state = restored_queue_state(" in restore
     assert "persisted_state, candidate=is_candidate, start_at=row.start_at" in restore
     assert "row.finish(restored_state)" in restore
-    assert "if should_record_interrupted_history(restored_state, row.interrupted_recorded):" in restore
-    assert "append_history(make_interrupted_history_entry(" in restore
+    assert "should_record_interrupted_history" not in restore
+    assert "append_history(make_interrupted_history_entry(" not in restore
+    snapshot = source.split("    def _on_service_snapshot(", 1)[1].split("    def _service_control_finished(", 1)[0]
+    assert 'if state == "Interrupted":' in snapshot
+    assert "self._interruption_history_attempted.add(row.task_id)" in snapshot
 
     persist = source.split("    def _persist_queue(", 1)[1].split("    def _make_empty_state(", 1)[0]
     assert 'if state in {"Scheduled", "Paused", "Failed", "Cancelled", "Completed"}:' in persist
@@ -880,7 +883,7 @@ def test_recurring_completion_returns_to_a_scheduled_row_without_completed_count
 def test_queue_restore_preserves_outcomes_without_duplicate_interrupted_history() -> None:
     source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
     restore = source.split("    def _restore_queue(", 1)[1].split("    def _update_count(", 1)[0]
-    assert "should_record_interrupted_history(restored_state, row.interrupted_recorded)" in restore
+    assert "should_record_interrupted_history" not in restore
     assert "restored_state = restored_queue_state(" in restore
 
 
@@ -982,8 +985,9 @@ def test_window_close_hides_while_background_downloads_continue() -> None:
     assert 'self.connect("close-request", self._on_close_request)' in init
     assert "self._download_threads: dict[DownloadRow, threading.Thread] = {}" in init
     start = source.split("    def _start_next_downloads(", 1)[1].split("    def pause_all_downloads(", 1)[0]
-    assert "if self._shutdown_requested:" in start
-    assert "daemon=False" in start
+    assert "if self._shutdown_requested or not self._service_connected" in start
+    assert "self._service_bridge.submit(" in start
+    assert "daemon=False" not in start
     close = source.split("    def _on_close_request(", 1)[1].split("class MediaGrabApplication(", 1)[0]
     assert "self._persist_queue()" in close
     assert "self.set_visible(False)" in close
