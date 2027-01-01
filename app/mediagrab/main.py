@@ -3818,7 +3818,23 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     estimated_size=variant.estimated_size_bytes if not variant.size_is_exact else None,
                 )
             if not variants and result.has_video_stream:
-                present(original_url, label="Video", output_format="mp4")
+                details = []
+                if result.duration_seconds is not None:
+                    duration_label = format_duration(result.duration_seconds)
+                    if duration_label:
+                        details.append("Duration " + duration_label)
+                if result.segment_count is not None:
+                    details.append(f"{result.segment_count} parts")
+                present(
+                    original_url, label="Video", output_format="mp4",
+                    metadata=" · ".join(details),
+                    expected_size=(
+                        result.estimated_size_bytes if result.size_is_exact else None
+                    ),
+                    estimated_size=(
+                        result.estimated_size_bytes if not result.size_is_exact else None
+                    ),
+                )
             for item in result.renditions:
                 if not item.url:
                     continue
