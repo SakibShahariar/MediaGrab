@@ -336,7 +336,7 @@ class DownloadTask:
         self.connections = connections
         self._recover_slow_ranges = True
         self.proxy_url = proxy_url or None
-        self.source_page_url = source_page_url or None
+        self.source_page_url = safe_source_referer(source_page_url, url)
         # A validated partial may be reused across mirror URLs: the server must
         # still confirm the offset with If-Range/Content-Range before any append.
         self.partial_path: Path | None = None
