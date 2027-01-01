@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 
-_PAYLOAD = b"MediaGrab GTK process lifecycle payload\\n" * 65536
+_PAYLOAD = b"MediaGrab GTK process lifecycle payload\n" * 65536
 
 
 class _GtkLifecycleHandler(BaseHTTPRequestHandler):
@@ -86,7 +86,7 @@ def test_real_gtk_process_can_exit_and_reopen_during_transfer(tmp_path: Path) ->
     env = _gui_environment(tmp_path)
     url = f"http://127.0.0.1:{http.server_port}/gtk-lifecycle.bin"
     try:
-        start_script = "\\n".join([
+        start_script = "\n".join([
             "import json, os, sys, time",
             "from gi.repository import GLib",
             "from mediagrab.main import MediaGrabApplication",
@@ -125,7 +125,7 @@ def test_real_gtk_process_can_exit_and_reopen_during_transfer(tmp_path: Path) ->
         # A new GTK process reconstructs its row from the queue JSON and
         # reconnects to the still-running service. The terminal snapshot must
         # flow through the normal GTK completion/history projection.
-        reopen_script = "\\n".join([
+        reopen_script = "\n".join([
             "import json, sys, time",
             "from gi.repository import GLib",
             "from mediagrab.main import MediaGrabApplication",
