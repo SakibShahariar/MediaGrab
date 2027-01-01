@@ -591,6 +591,58 @@ function scanTab(tabId) {
           if (source && typeof source === "object") scanPlayerList(readPlayerProp(source, "sources"));
         } catch {}
       };
+        // hls.js keeps alternate levels and external tracks in its live
+        // controller rather than the DOM. Inspect only explicitly exposed
+        // instances; never monkey-patch page APIs or collect request headers.
+        try {
+          const pageWindow = window.wrappedJSObject || window;
+          const instances = new Set();
+          const rememberInstance = (value) => {
+            if (value && (typeof value === "object" || typeof value === "function")) instances.add(value);
+          };
+          for (const name of ["hls", "_hls", "hlsInstance", "hlsPlayer"]) {
+            rememberInstance(readPlayerProp(pageWindow, name));
+          }
+          const globalNames = Object.keys(pageWindow).filter((name) => /hls/i.test(name)).slice(0, 40);
+          for (const name of globalNames) rememberInstance(readPlayerProp(pageWindow, name));
+          const player = readPlayerProp(pageWindow, "player");
+          if (player) {
+            rememberInstance(readPlayerProp(player, "hls"));
+            rememberInstance(readPlayerProp(player, "_hls"));
+          }
+          for (const instance of instances) {
+            const levels = readPlayerProp(instance, "levels");
+            const levelCount = Math.min(Number(readPlayerProp(levels, "length")) || 0, 64);
+            for (let index = 0; index < levelCount; index++) {
+              const level = readPlayerProp(levels, index);
+              if (!level) continue;
+              const rawUrls = readPlayerProp(level, "url");
+              const urls = Array.isArray(rawUrls) ? rawUrls.slice(0, 4) : [rawUrls];
+              const height = Number(readPlayerProp(level, "height")) || null;
+              const width = Number(readPlayerProp(level, "width")) || null;
+              const bitrate = Number(readPlayerProp(level, "bitrate") || readPlayerProp(level, "maxBitrate")) || null;
+              for (const url of urls) if (typeof url === "string") add(url, "", {
+                label: height ? height + "p" : "",
+                width, height, bandwidth: bitrate
+              });
+            }
+            for (const [trackType, hint, limit] of [
+              ["audioTracks", "audio", 32], ["subtitleTracks", "subtitle", 32]
+            ]) {
+              const tracks = readPlayerProp(instance, trackType);
+              const count = Math.min(Number(readPlayerProp(tracks, "length")) || 0, limit);
+              for (let index = 0; index < count; index++) {
+                const track = readPlayerProp(tracks, index);
+                if (!track) continue;
+                const url = readPlayerProp(track, "url");
+                if (typeof url !== "string") continue;
+                const language = String(readPlayerProp(track, "lang") || readPlayerProp(track, "language") || "").slice(0, 16);
+                const label = String(readPlayerProp(track, "name") || readPlayerProp(track, "label") || "").slice(0, 80);
+                add(url, hint, {language, label});
+              }
+            }
+          }
+        } catch {}
       const scanRoots = [document];
       const shadowHosts = document.querySelectorAll("*");
       for (let index = 0; index < shadowHosts.length && index < 5000; index++) {
