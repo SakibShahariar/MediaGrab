@@ -214,7 +214,7 @@ def _hls_media_playlist_has_video(playlist: str) -> bool:
     lines = [line.strip() for line in playlist.splitlines()]
     if not lines or lines[0] != "#EXTM3U":
         return False
-    media_extensions = (".ts", ".m4s", ".mp4", ".m4v", ".cmfv", ".mpg", ".mpeg")
+    media_extensions = (".ts", ".m4v", ".cmfv", ".mpg", ".mpeg")
     for line in lines:
         if not line or line.startswith("#"):
             if line.startswith("#EXT-X-MAP:") and any(
@@ -234,7 +234,7 @@ def _hls_media_playlist_has_audio(playlist: str) -> bool:
     lines = [line.strip() for line in playlist.splitlines()]
     if not lines or lines[0] != "#EXTM3U":
         return False
-    audio_extensions = (".aac", ".m4a", ".mp3", ".ac3", ".ec3", ".opus", ".ogg", ".flac", ".weba")
+    audio_extensions = (".aac", ".m4a", ".mp3", ".ac3", ".ec3", ".cmfa", ".opus", ".ogg", ".flac", ".weba")
     for line in lines:
         if line.startswith("#EXT-X-MAP:"):
             match = re.search(r'URI="([^"]+)"', line)
