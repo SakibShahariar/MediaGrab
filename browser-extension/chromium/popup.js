@@ -396,7 +396,7 @@ function displayTitle(url, kind, serverFilename = "", language = "") {
   const base = candidateTitle(url, kind, language).replace(/\.[a-z0-9]+$/i, "");
   const extension = kind.includes("HLS") ? "m3u8"
     : kind.includes("DASH") ? "mpd"
-    : kind.includes("Subtitle") ? "srt"
+    : kind.includes("Subtitle") ? "vtt"
     : kind.includes("Audio") ? "mp3"
     : (new URL(url).pathname.match(/\.([a-z0-9]{1,12})$/i) || [])[1] ||
       (/^(?:Image|Document|Archive|Font|Downloadable) file$/.test(kind) || kind === "Web page" ? "" : "mp4");
