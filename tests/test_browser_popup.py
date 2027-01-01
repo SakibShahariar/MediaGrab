@@ -54,7 +54,7 @@ def test_popup_scan_is_user_triggered_and_redacts_secrets_in_display() -> None:
     assert 'a[href], area[href], img, video, audio, source' in source
     assert 'track[src], iframe[src], frame[src]' in source
     assert "const subtitleTracks = [];" in source
-    assert "return [...usefulResources, ...candidates, ...subtitleTracks];" in source
+    assert "return [...usefulResources, ...candidates, ...subtitleTracks, ...serverPages];" in source
     assert "performance.getEntriesByType(\"resource\").slice(-1000)" in source
     assert "label: typeof item.label === \"string\" ? item.label : \"\"" in source
     assert "MAX_CANDIDATES = 100" in source
@@ -64,6 +64,11 @@ def test_popup_scan_is_user_triggered_and_redacts_secrets_in_display() -> None:
     assert 'path.endsWith(".m3u8")' in source
     assert 'return "Subtitle file"' in source
     assert "rank(a[1]) - rank(b[1])" in source
+    observer = (EXT / "chromium" / "media-observer.js").read_text(encoding="utf-8")
+    assert "function watchEventTarget(target, events)" in observer
+    assert "element.audioTracks" in observer and "element.textTracks" in observer
+    assert '"loadstart", "emptied", "durationchange", "loadedmetadata", "playing"' in observer
+    assert '"canplay", "addtrack", "removetrack", "change", "error"' in observer
 
 
 def test_firefox_and_chromium_popup_implementations_stay_in_sync() -> None:
