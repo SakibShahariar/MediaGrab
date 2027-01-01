@@ -160,7 +160,8 @@ def _recovered_completed_output(task: dict[str, Any]) -> tuple[str, int] | None:
         expected_bytes = task.get("expected_bytes")
         if isinstance(expected_bytes, int) and expected_bytes != metadata.st_size:
             return None
-        options = task.get("payload", {}).get("options", {})
+        payload = task.get("payload")
+        options = payload.get("options", {}) if isinstance(payload, dict) else {}
         expected_checksum = options.get("expected_checksum") if isinstance(options, dict) else None
         if expected_checksum:
             verify_file(target, expected_checksum)
