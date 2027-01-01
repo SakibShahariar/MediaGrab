@@ -64,6 +64,8 @@ from mediagrab.settings_store import (
     ACCENTS, DENSITIES, export_settings, import_settings, load_settings,
     restore_settings_backup, save_settings,
 )
+from mediagrab.file_visibility import is_hidden_download
+
 from mediagrab.schedule import is_due, next_occurrence, parse_schedule, restored_queue_state
 from mediagrab.diagnostics import configure_logging, get_logger, log_event, read_diagnostics
 from mediagrab.url_utils import is_valid_http_url, parse_mirrors, redact_url
@@ -838,6 +840,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self.connect("notify::visible", self._on_visibility_changed)
         settings = load_settings()
         self.download_directory = Path(settings["download_directory"])
+        self.hidden_file_types = set(settings.get("hidden_file_types", ("documents", "png")))
         self.max_concurrent_downloads = int(settings["max_concurrent_downloads"])
         self.notifications_enabled = bool(settings["notifications_enabled"])
         self.network_aware = bool(settings.get("network_aware", False))
@@ -2065,6 +2068,25 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         network_aware_row.set_active(bool(settings.get("network_aware", False)))
         downloads.add(network_aware_row)
 
+        visibility = Adw.PreferencesGroup(
+            title="File visibility",
+            description="Hide selected file types from the download list. This never deletes files or stops downloads.",
+        )
+        visibility_rows: dict[str, Adw.SwitchRow] = {}
+        for key, title, subtitle in (
+            ("documents", "Documents", "PDF, Office, EPUB, text and CSV files"),
+            ("png", "PNG images", "Hide PNG files while keeping other image formats visible"),
+            ("other_images", "Other image formats", "JPG, GIF, WebP, AVIF, SVG and other common images"),
+            ("archives", "Archives", "ZIP, 7z, RAR, TAR and compressed archives"),
+            ("fonts", "Font files", "WOFF, WOFF2, TTF, OTF and EOT"),
+            ("other", "Miscellaneous files", "JSON, XML, HTML, installers, disk images and other non-media files"),
+        ):
+            row = Adw.SwitchRow(title=title, subtitle=subtitle)
+            set_accessible_label(row, "Hide " + title.lower())
+            row.set_active(key in settings.get("hidden_file_types", ("documents", "png")))
+            visibility_rows[key] = row
+            visibility.add(row)
+
         diagnostics = Adw.PreferencesGroup(
             title="Diagnostics",
             description=(
@@ -2224,6 +2246,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             shortcuts_group.add(row)
 
         page.add(downloads)
+        page.add(visibility)
         page.add(diagnostics)
         page.add(backup)
         page.add(shortcuts_group)
@@ -2379,6 +2402,9 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     "reduced_motion": reduced_motion_row.get_active(),
                     "mini_window": mini_window_row.get_active(),
                     "monitor_clipboard": clipboard_row.get_active(),
+                    "hidden_file_types": [
+                        key for key, row in visibility_rows.items() if row.get_active()
+                    ],
                     "download_rate_limit_kbps": rate_limit.get_value_as_int(),
                     "connections_per_download": connections_row.get_value_as_int(),
                     "proxy_url": proxy_row.get_text().strip(),
@@ -2395,6 +2421,10 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 self.network_aware = network_aware_row.get_active()
                 self.max_concurrent_downloads = concurrency.get_value_as_int()
                 self.notifications_enabled = notifications.get_active()
+                self.hidden_file_types = {
+                    key for key, row in visibility_rows.items() if row.get_active()
+                }
+                self._apply_category_filter()
                 app = self.get_application()
                 if app is not None:
                     for action, row in binding_entries.items():
@@ -2413,6 +2443,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self.auto_backup_row.connect("notify::active", save_current)
         self.thumbnail_row.connect("notify::active", save_current)
         notifications.connect("notify::active", save_current)
+        for row in visibility_rows.values():
+            row.connect("notify::active", save_current)
         window.present()
 
     def forget_duplicate_choice(self) -> None:
@@ -2577,6 +2609,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     "diagnostics_level": settings["diagnostics_level"],
                     "max_concurrent_downloads": settings["max_concurrent_downloads"],
                     "notifications_enabled": settings["notifications_enabled"],
+                    "hidden_file_types": settings.get("hidden_file_types", ["documents", "png"]),
                 })
             except (OSError, ValueError) as exc:
                 self.toast_overlay.add_toast(Adw.Toast.new(f"Could not save download folder: {exc}"))
@@ -2649,6 +2682,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             row for row in self._rows
             if (self.active_status == "All" or _download_status_group(row) == self.active_status)
             and (self.active_category == "All" or row.category == self.active_category)
+            and not is_hidden_download(row.filename, row.file_type, self.hidden_file_types)
             and (not query or query in row._search_text or query in row.status_label.get_text().casefold())
         ]
 
