@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -27,6 +28,13 @@ def _process_start_identity(pid: int) -> str | None:
         return stat_line[stat_line.rfind(")") + 2:].split()[19]
     except (OSError, IndexError, UnicodeError):
         return None
+
+
+def _safe_ffmpeg_stderr(lines: list[str]) -> str:
+    """Return a bounded FFmpeg diagnostic without leaking signed media URLs."""
+    text = " ".join(line.strip() for line in lines if line.strip())
+    text = re.sub(r"https?://[^\\s\\\"'<>]+", "[media URL redacted]", text)
+    return text[-4000:]
 
 
 def _validate_http_url(url: str, label: str = "URL") -> None:
@@ -272,13 +280,26 @@ class MediaStreamTask:
         last_bytes = 0
         last_time = started
         process: subprocess.Popen[str] | None = None
+        stderr_lines: list[str] = []
+        stderr_reader: threading.Thread | None = None
         try:
             process = subprocess.Popen(
                 command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
+                stderr=subprocess.PIPE, text=True, encoding="utf-8",
                 errors="replace", bufsize=1, start_new_session=True,
                 env={**os.environ, **({"http_proxy": self.proxy_url, "https_proxy": self.proxy_url} if self.proxy_url else {})},
             )
+            stderr_stream = process.stderr
+            if stderr_stream is not None:
+                def collect_stderr() -> None:
+                    for diagnostic_line in stderr_stream:
+                        stderr_lines.append(diagnostic_line.rstrip())
+                        if len(stderr_lines) > 80:
+                            del stderr_lines[:-80]
+                stderr_reader = threading.Thread(
+                    target=collect_stderr, name="mediagrab-ffmpeg-stderr", daemon=True,
+                )
+                stderr_reader.start()
             with self._process_lock:
                 self._process = process
                 self.process_pid = getattr(process, "pid", None)
@@ -311,15 +332,23 @@ class MediaStreamTask:
                     on_progress(DownloadProgress(current, None, speed, "downloading"))
                     last_bytes, last_time = current, now
             return_code = process.wait()
-            log_event(_LOG, "ffmpeg_process_exited", pid=os.getpid(), ffmpeg_pid=getattr(process, "pid", None), return_code=return_code, output_name=target.name, url=self.url)
+            if stderr_reader is not None:
+                stderr_reader.join(timeout=2)
+            stderr_summary = _safe_ffmpeg_stderr(stderr_lines)
+            log_event(
+                _LOG, "ffmpeg_process_exited", pid=os.getpid(),
+                ffmpeg_pid=getattr(process, "pid", None), return_code=return_code,
+                stderr=stderr_summary, output_name=target.name, url=self.url,
+            )
             if self._cancel.is_set():
                 self._set_state("cancelled")
                 raise DownloadError("Stream download cancelled")
             if return_code != 0:
                 self._set_state("failed")
+                detail = f" FFmpeg says: {stderr_summary}" if stderr_summary else ""
                 raise DownloadError(
-                    f"FFmpeg could not download this stream (exit code {return_code}). "
-                    "The URL may have expired, the stream may require browser authentication, "
+                    f"FFmpeg could not download this stream (exit code {return_code})."
+                    f"{detail} The URL may have expired, the stream may require browser authentication, "
                     f"or one or more selected streams may not support the chosen {self.output_format.upper()} container. "
                     "MediaGrab does not re-encode streams to force compatibility."
                 )
