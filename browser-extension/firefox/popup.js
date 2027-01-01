@@ -150,7 +150,7 @@ function sendNative(url, type = "add-candidate", extra = {}) {
     format: extra.format || undefined,
     media_kind: extra.media_kind || (extra.kind === "HLS playlist" ? "hls" : extra.kind === "DASH manifest" ? "dash" : undefined),
     audio_url: extra.audio_url || undefined,
-    audio_only: extra.audioOnly === true,
+    audio_only: extra.audioOnly === true || (extra.kind === "Audio file" && extra.media_kind === "hls"),
     thumbnail_data: extra.thumbnailData || undefined,
     duration_seconds: extra.duration || undefined,
     width: extra.width || undefined,
