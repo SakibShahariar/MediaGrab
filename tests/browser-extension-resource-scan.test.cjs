@@ -247,7 +247,11 @@ for (const browserName of EXTENSIONS) {
     };
     vm.runInNewContext(functionSource(source, "scanTab", "getObservedCandidates") + "\nthis.scanTab = scanTab;", context);
     const found = await context.scanTab(12);
-    const byUrl = new Map(found.map(item => [item.url, item]));
+    const byUrl = new Map(found.filter(item => item.hint !== "hls-player-group").map(item => [item.url, item]));
+    const playerGroup = found.find(item => item.hint === "hls-player-group");
+    assert.ok(playerGroup && playerGroup.playerGroup);
+    assert.equal(playerGroup.playerGroup.levels[0].audioGroupId, "main-audio");
+    assert.equal(playerGroup.playerGroup.audio[0].url, "https://page.example.org/hls/audio-en.m3u8");
     for (const expected of [
       "https://cdn.example.net/config/1080.m3u8?sig=a",
       "https://cdn.example.net/inline/720.m3u8?sig=b",
