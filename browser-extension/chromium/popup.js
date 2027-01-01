@@ -2626,8 +2626,16 @@ if (api.theme && api.theme.onUpdated) {
 let autoScanTimer = null;
 let lastAutoScanAt = 0;
 
-function scheduleCandidateRefresh() {
+function scheduleCandidateRefresh(force = false) {
   if (autoScanTimer !== null) clearTimeout(autoScanTimer);
+  if (force) {
+    autoScanTimer = setTimeout(() => {
+      autoScanTimer = null;
+      lastAutoScanAt = Date.now();
+      scanActiveTab({automatic: true, force: true});
+    }, 350);
+    return;
+  }
   autoScanTimer = setTimeout(() => {
     const wait = Math.max(0, 8000 - (Date.now() - lastAutoScanAt));
     if (wait > 0) {
@@ -2653,6 +2661,12 @@ if (api.storage && api.storage.onChanged) {
         ? values.map(value => value === "other_images" ? "images" : value).filter(value => allowed.has(value))
         : DEFAULT_HIDDEN_FILE_TYPES);
       applyCandidateFilter();
+    }
+    if (areaName === "session" && changes["mediagrabPageChangeSignal"]) {
+      const signal = changes["mediagrabPageChangeSignal"].newValue;
+      if (signal && Number.isInteger(signal.tabId) && signal.tabId === candidateMetadataCacheTabId) {
+        invalidateSharedScanSnapshot(signal.tabId).finally(() => scheduleCandidateRefresh(true));
+      }
     }
     if (areaName === "session" && changes[STORAGE_KEY] &&
         candidateStorageChangeRequiresScan(changes[STORAGE_KEY], candidateMetadataCacheTabId)) {
