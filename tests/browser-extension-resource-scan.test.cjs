@@ -383,7 +383,8 @@ for (const browserName of EXTENSIONS) {
   });
 
   test(browserName + ": follows explicit alternate server pages but keeps each server crawl same-origin", async () => {
-    assert.match(source, /addPage\(element\.getAttribute\("src"\), true\)/);
+    assert.match(source, /addPage\(frameSrc, serverFrame\)/);
+    assert.match(source, /const serverFrame =/);
     assert.match(source, /data-server-url/);
     assert.match(source, /const serverNodes = doc\.querySelectorAll/);
     const identityStart = source.indexOf("function candidateDedupKey(");
