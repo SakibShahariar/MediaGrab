@@ -1150,7 +1150,7 @@ for (const browserName of EXTENSIONS) {
       "a leaf playlist is hidden after successful inspection");
     assert.ok(state.hiddenChildren.has("https://media.example.org/movie/levels/1440.m3u8"));
     assert.deepEqual(Array.from(flattened[1].audioChoices, track => track.language), ["en", "pt"]);
-    assert.equal(flattened[1].width, 2560);
+    assert.equal(flattened[2].width, 2560);
     assert.ok(state.renditionRows.some(row => row.audioOnly === true),
       "audio-only variants in nested masters remain visible as audio downloads");
     assert.deepEqual(
