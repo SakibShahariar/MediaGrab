@@ -239,7 +239,11 @@ function rememberCandidate(details) {
   const update = mutateCandidates((current, now) => {
     const existing = current.find((item) => item.tabId === details.tabId && item.url === details.url);
     if (existing) {
-      if (existing.kind !== kind) existing.kind = kind;
+      if (existing.kind !== kind) {
+      const preserveTrackRole = (existing.kind === "Subtitle resource" || existing.kind === "Audio resource") &&
+        kind === "HLS playlist";
+      if (!preserveTrackRole) existing.kind = kind;
+    }
       if (!existing.filename && metadata.filename) existing.filename = metadata.filename;
       if (!existing.language && metadata.language) existing.language = metadata.language;
       if (!existing.requestId && typeof details.requestId === "string") existing.requestId = details.requestId;
