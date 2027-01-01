@@ -65,4 +65,5 @@ def create_download_task(
         connections=connections,
         proxy_url=proxy_url,
         resume_urls=resume_urls,
+        source_page_url=source_page_url,
     )
