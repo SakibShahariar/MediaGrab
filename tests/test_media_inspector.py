@@ -36,6 +36,12 @@ def manifest_server():
                 "/direct/seg1.ts": 100,
                 "/direct/seg2.ts": 200,
                 "/direct/seg3.ts": 300,
+                "/sampled/seg1.ts": 100,
+                "/sampled/seg2.ts": 200,
+                "/sampled/seg3.ts": 300,
+                "/sampled/seg4.ts": 400,
+                "/sampled/seg5.ts": 500,
+                "/sampled/seg6.ts": 600,
                 "/ranges/file.mp4": 600,
             }
             size = sizes.get(self.path)
@@ -65,6 +71,14 @@ def manifest_server():
                     b'#EXTM3U\n#EXT-X-MAP:URI="file.mp4",BYTERANGE="100@0"\n'
                     b"#EXTINF:6.0,\n#EXT-X-BYTERANGE:200@100\nfile.mp4\n"
                     b"#EXTINF:6.0,\n#EXT-X-BYTERANGE:300@300\nfile.mp4\n#EXT-X-ENDLIST\n",
+                    "application/vnd.apple.mpegurl",
+                )
+            elif self.path == "/sampled/index.m3u8":
+                body, content_type = (
+                    b"#EXTM3U\n" + b"".join(
+                        f"#EXTINF:6.0,\\nseg{index}.ts\\n".encode()
+                        for index in range(1, 7)
+                    ) + b"#EXT-X-ENDLIST\\n",
                     "application/vnd.apple.mpegurl",
                 )
             elif self.path == "/nested":
@@ -228,6 +242,16 @@ def test_inspects_standalone_hls_media_playlist_segments_and_estimates_size(mani
     assert result.segment_count == 3
     assert result.duration_seconds == 18.0
     assert result.estimated_size_bytes == 600
+    assert result.size_is_exact is False
+
+
+def test_standalone_hls_samples_spread_across_large_playlist(manifest_server):
+    result = inspect_manifest(manifest_server + "/sampled/index.m3u8")
+
+    assert result.segment_count == 6
+    assert result.duration_seconds == 36.0
+    # Samples are seg1, seg3, and seg5: (100 + 300 + 500) / 3 * 6.
+    assert result.estimated_size_bytes == 1800
     assert result.size_is_exact is False
 
 
