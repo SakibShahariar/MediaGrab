@@ -1074,9 +1074,12 @@ for (const browserName of EXTENSIONS) {
 
     const safeStart = source.indexOf("function isSafeProbeUrl(");
     const safeEnd = source.indexOf("\nfunction formatBytes(", safeStart);
+    const referrerStart = source.indexOf("function safeHlsReferrer(");
+    const referrerEnd = source.indexOf("\nasync function fetchHlsManifestText(", referrerStart);
     const fetchStart = source.indexOf("async function fetchHlsManifestText(");
     const fetchEnd = source.indexOf("\nfunction parseHlsAttributes(", fetchStart);
     const fetchCode = source.slice(safeStart, safeEnd) + "\n" +
+      source.slice(referrerStart, referrerEnd) + "\n" +
       source.slice(fetchStart, fetchEnd) + "\nthis.fetchHlsManifestText = fetchHlsManifestText;";
     const calls = [];
     const response = {ok: true, url: "https://cdn.example.net/master.m3u8",
