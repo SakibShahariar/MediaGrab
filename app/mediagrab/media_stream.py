@@ -215,7 +215,7 @@ class MediaStreamTask:
         self.output_format = output_format
         self.filename = safe_output_filename(filename) if filename else None
         self.proxy_url = proxy_url or None
-        self.source_page_url = source_page_url or None
+        self.source_page_url = _safe_source_referer(source_page_url, url)
         self.audio_only = audio_only
         self.dash_video_stream_index = dash_video_stream_index
         self.ffmpeg_path = ffmpeg_path or shutil.which("ffmpeg")
