@@ -468,7 +468,7 @@ def test_recheck_ignores_stale_scan_results_and_finalizers() -> None:
         scan = source.split("async function scanActiveTab(options = {}) {", 1)[1].split("\n\nif (pinToggleButton)", 1)[0]
         assert "const scanSequence = ++activeScanSequence;" in scan
         assert scan.count("if (scanSequence !== activeScanSequence) return;") >= 5
-        assert "await fetchHlsManifestText(item.url)" in scan
+        assert "await fetchHlsManifestText(item.url, item.sourcePage || pageMeta.pageUrl)" in scan
         assert "await expandHlsManifest(item.url, item, result)" in scan
         assert "await expandDashManifest(item.url, item)" in scan
         assert "const shared = await acquireSharedScan(tab, forceScan);" in scan
