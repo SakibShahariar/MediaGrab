@@ -2086,7 +2086,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         ):
             row = Adw.SwitchRow(title=title, subtitle=subtitle)
             set_accessible_label(row, "Hide " + title.lower())
-            row.set_active(key in settings.get("hidden_file_types", ("documents", "png")))
+            row.set_active(key in settings.get("hidden_file_types", ("documents",)))
             visibility_rows[key] = row
             visibility.add(row)
 
