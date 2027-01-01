@@ -108,6 +108,48 @@ def test_handoff_uses_argument_vector_and_does_not_leak_url(
     assert seen["kwargs"]["stdout"] is not None
 
 
+def test_handoff_forwards_only_sanitized_source_page_for_hls_candidate(monkeypatch) -> None:
+    seen = {}
+
+    class Result:
+        returncode = 0
+
+    def fake_run(args, **kwargs):
+        seen["args"] = args
+        return Result()
+
+    monkeypatch.setattr("mediagrab.native_host.subprocess.run", fake_run)
+    message = {
+        "version": 1,
+        "type": "add-candidate",
+        "media_kind": "hls",
+        "url": "https://cdn.example.test/master.m3u8?sig=secret",
+        "source_page_url": "https://atlantic.bz/watch/672?session=private#player",
+    }
+    assert handle_message(message) == {"version": 1, "ok": True}
+    forwarded = json.loads(seen["args"][2])
+    assert forwarded["source_page_url"] == "https://atlantic.bz/watch/672"
+    assert "session=private" not in seen["args"][2]
+
+
+@pytest.mark.parametrize("source_page_url", [
+    "javascript:alert(1)",
+    "https://user:pass@example.test/watch",
+    "file:///etc/passwd",
+    "https://example.test/watch\\nX-Evil: yes",
+])
+def test_handoff_rejects_unsafe_source_page_url(monkeypatch, source_page_url: str) -> None:
+    monkeypatch.setattr(
+        "mediagrab.native_host.subprocess.run",
+        lambda *args, **kwargs: pytest.fail("unsafe source page reached subprocess"),
+    )
+    with pytest.raises(ProtocolError):
+        handle_message({
+            "version": 1, "type": "add-candidate", "media_kind": "hls",
+            "url": "https://cdn.example.test/master.m3u8",
+            "source_page_url": source_page_url,
+        })
+
 
 @pytest.mark.parametrize(
     ("message_type", "expected_argument"),
