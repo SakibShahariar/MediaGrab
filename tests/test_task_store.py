@@ -290,3 +290,36 @@ def test_queue_snapshot_cannot_erase_terminal_service_result(tmp_path: Path) -> 
     assert task is not None
     assert task["state"] == "Completed"
     assert task["output_path"] == output
+
+
+def test_ffmpeg_child_identity_is_checkpointed_and_survives_reopen(tmp_path: Path) -> None:
+    path = tmp_path / "tasks.sqlite3"
+    store = TaskStore(path)
+    task_id = store.create_task("https://example.test/live.m3u8")
+    store.update_task(task_id, state="Running", process_pid=os.getpid(), process_started="service")
+    store.checkpoint_task(
+        task_id, bytes_received=4096, temporary_path=str(tmp_path / ".live.part.mkv"),
+        child_process_pid=43210, child_process_started="ffmpeg-start-ticks",
+    )
+
+    task = TaskStore(path).get_task(task_id)
+    assert task is not None
+    assert task["child_process_pid"] == 43210
+    assert task["child_process_started"] == "ffmpeg-start-ticks"
+    assert task["temporary_path"] == str(tmp_path / ".live.part.mkv")
+
+
+def test_schema_upgrade_adds_ffmpeg_child_identity_columns(tmp_path: Path) -> None:
+    path = tmp_path / "tasks.sqlite3"
+    store = TaskStore(path)
+    task_id = store.create_task("https://example.test/legacy.m3u8")
+    with sqlite3.connect(path) as db:
+        db.execute("ALTER TABLE tasks DROP COLUMN child_process_pid")
+        db.execute("ALTER TABLE tasks DROP COLUMN child_process_started")
+        db.execute("PRAGMA user_version = 1")
+
+    upgraded = TaskStore(path)
+    task = upgraded.get_task(task_id)
+    assert task is not None
+    assert task["child_process_pid"] is None
+    assert task["child_process_started"] is None
