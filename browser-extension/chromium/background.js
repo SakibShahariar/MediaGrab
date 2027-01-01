@@ -81,6 +81,9 @@ function rememberRequestStart(details) {
     initiator: typeof details.initiator === "string" ? details.initiator : null,
     startedAt: now
   });
+  // Record recognizable media/download URLs at request start, then enrich
+  // them with response MIME, filename, and size when headers arrive.
+  rememberCandidate({...details, provisional: true});
 }
 
 function withRequestLifecycle(details) {
@@ -98,8 +101,25 @@ function withRequestLifecycle(details) {
   };
 }
 
-function finishRequest(details) {
-  if (details && typeof details.requestId === "string") requestLifecycle.delete(details.requestId);
+function finishRequest(details, outcome = "complete") {
+  if (!details || typeof details.requestId !== "string") return;
+  const started = requestLifecycle.get(details.requestId);
+  requestLifecycle.delete(details.requestId);
+  if (!started) return;
+  if (outcome === "error" || outcome === "redirect") {
+    return mutateCandidates(current => current.filter(item =>
+      !(item.tabId === started.tabId && item.url === started.url &&
+        item.requestId === details.requestId && item.provisional === true)));
+  }
+  return mutateCandidates(current => {
+    for (const item of current) {
+      if (item.tabId === started.tabId && item.url === started.url &&
+          item.requestId === details.requestId && item.provisional === true) {
+        item.provisional = false;
+      }
+    }
+    return current;
+  });
 }
 
 function responseContentType(details) {
@@ -296,6 +316,7 @@ function rememberCandidate(details) {
       if (!existing.label && metadata.label) existing.label = metadata.label;
       if (!existing.language && metadata.language) existing.language = metadata.language;
       if (!existing.requestId && typeof details.requestId === "string") existing.requestId = details.requestId;
+      if (details.provisional !== true) existing.provisional = false;
       if (!Number.isInteger(existing.frameId) && Number.isInteger(details.frameId)) existing.frameId = details.frameId;
       if (!Number.isInteger(existing.parentFrameId) && Number.isInteger(details.parentFrameId)) existing.parentFrameId = details.parentFrameId;
       if (!existing.initiator && typeof details.initiator === "string") existing.initiator = details.initiator;
@@ -318,6 +339,7 @@ function rememberCandidate(details) {
       parentFrameId: Number.isInteger(details.parentFrameId) ? details.parentFrameId : null,
       initiator: typeof details.initiator === "string" ? details.initiator : null,
       requestDurationMs: Number.isSafeInteger(details.requestDurationMs) ? details.requestDurationMs : null,
+      provisional: details.provisional === true,
       sourcePage: typeof details.documentUrl === "string" ? details.documentUrl :
         typeof details.originUrl === "string" ? details.originUrl : null,
       firstSeenAt: now, lastSeenAt: now
@@ -347,9 +369,15 @@ api.webRequest.onHeadersReceived.addListener(
   mediaRequestFilter,
   ["responseHeaders"]
 );
-api.webRequest.onBeforeRedirect.addListener(finishRequest, mediaRequestFilter);
-api.webRequest.onCompleted.addListener(finishRequest, mediaRequestFilter);
-api.webRequest.onErrorOccurred.addListener(finishRequest, mediaRequestFilter);
+api.webRequest.onBeforeRedirect.addListener(
+  (details) => { finishRequest(details, "redirect"); }, mediaRequestFilter
+);
+api.webRequest.onCompleted.addListener(
+  (details) => { finishRequest(details, "complete"); }, mediaRequestFilter
+);
+api.webRequest.onErrorOccurred.addListener(
+  (details) => { finishRequest(details, "error"); }, mediaRequestFilter
+);
 api.tabs.onUpdated.addListener((tabId, changeInfo) => {
   if (changeInfo.status === "loading") removeTabCandidates(tabId);
 });
