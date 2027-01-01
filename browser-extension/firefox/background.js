@@ -248,6 +248,8 @@ function rememberCandidate(details) {
       requestId: typeof details.requestId === "string" ? details.requestId : null,
       frameId: Number.isInteger(details.frameId) ? details.frameId : null,
       initiator: typeof details.initiator === "string" ? details.initiator : null,
+      sourcePage: typeof details.documentUrl === "string" ? details.documentUrl :
+        typeof details.originUrl === "string" ? details.originUrl : null,
       firstSeenAt: now, lastSeenAt: now
     });
     return current;
@@ -282,6 +284,37 @@ api.permissions.onRemoved.addListener((removed) => {
 const SHARED_SCAN_LEASES_KEY = "mediagrabSharedScanLeases";
 let sharedScanLeaseQueue = Promise.resolve();
 api.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message && message.type === "mediagrab:page-media") {
+    const tabId = sender && sender.tab && sender.tab.id;
+    if (!Number.isInteger(tabId) || tabId < 0 || !Array.isArray(message.candidates)) {
+      sendResponse({ok: false});
+      return false;
+    }
+    const pageUrl = typeof sender.url === "string" ? sender.url :
+      typeof message.pageUrl === "string" ? message.pageUrl : "";
+    const accepted = message.candidates.slice(0, 120);
+    const writes = [];
+    for (const candidate of accepted) {
+      if (!candidate || typeof candidate.url !== "string" || candidate.url.length > 4096) continue;
+      let parsed;
+      try { parsed = new URL(candidate.url); } catch { continue; }
+      if (!/^https?:$/.test(parsed.protocol) || parsed.username || parsed.password) continue;
+      const kind = String(candidate.kind || "").toLowerCase();
+      const mime = kind === "subtitle" ? "text/vtt" :
+        kind === "audio" ? "audio/mpeg" :
+        kind === "hls" ? "application/vnd.apple.mpegurl" :
+        kind === "dash" ? "application/dash+xml" :
+        kind === "video" ? "video/mp4" : "";
+      writes.push(rememberCandidate({
+        url: parsed.href, tabId, frameId: Number.isInteger(sender.frameId) ? sender.frameId : null,
+        documentUrl: pageUrl, type: kind === "video" || kind === "audio" ? "media" : "other",
+        statusCode: 200, responseHeaders: mime ? [{name: "Content-Type", value: mime}] : []
+      }));
+    }
+    Promise.all(writes).then(() => sendResponse({ok: true, accepted: writes.length}))
+      .catch(() => sendResponse({ok: false}));
+    return true;
+  }
   if (!message || message.type !== "mediagrab:shared-scan") return false;
   const operation = sharedScanLeaseQueue.then(async () => {
     const stored = await api.storage.session.get(SHARED_SCAN_LEASES_KEY);
