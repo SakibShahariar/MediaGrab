@@ -214,6 +214,10 @@
       }
     }
   }, true);
+  document.addEventListener("mediagrab:hls-state-change", () => {
+    notifyPageChange();
+    scheduleScan();
+  }, true);
   document.addEventListener("loadstart", scheduleScan, true);
   document.addEventListener("emptied", scheduleScan, true);
   document.addEventListener("addtrack", scheduleScan, true);
