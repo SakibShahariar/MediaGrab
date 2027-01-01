@@ -40,6 +40,10 @@ class ManifestInspection:
     representations: tuple[DASHRepresentation, ...] = ()
     has_video_stream: bool | None = None
     has_subtitle_stream: bool = False
+    segment_count: int | None = None
+    duration_seconds: float | None = None
+    estimated_size_bytes: int | None = None
+    size_is_exact: bool = False
 
 
 def inspect_manifest(url: str, *, timeout: float = DEFAULT_TIMEOUT) -> ManifestInspection:
@@ -80,8 +84,9 @@ def inspect_manifest(url: str, *, timeout: float = DEFAULT_TIMEOUT) -> ManifestI
 
     kind = classify_media(final_url, content_type)
     if kind is MediaKind.HLS:
+        declared_variants = parse_hls_master_playlist(final_url, text)
         variants = _expand_hls_variants(
-            final_url, parse_hls_master_playlist(final_url, text),
+            final_url, declared_variants,
             timeout=min(timeout, 2.0),
         )
         renditions = tuple(_expand_hls_renditions(
@@ -89,10 +94,23 @@ def inspect_manifest(url: str, *, timeout: float = DEFAULT_TIMEOUT) -> ManifestI
         ))
         has_video = bool(variants) or _hls_media_playlist_has_video(text)
         has_subtitles = any(item.kind == "subtitles" for item in renditions) or _hls_media_playlist_has_subtitles(text)
+        segment_count = None
+        duration = None
+        estimated_size = None
+        size_is_exact = False
+        if not declared_variants and has_video:
+            summary = _summarize_hls_media_playlist(
+                final_url, text, timeout=min(timeout, 2.0),
+            )
+            segment_count, duration, estimated_size, size_is_exact = summary
         return ManifestInspection(
             final_url, kind, content_type, tuple(variants), renditions,
             has_video_stream=has_video,
             has_subtitle_stream=has_subtitles,
+            segment_count=segment_count,
+            duration_seconds=duration,
+            estimated_size_bytes=estimated_size,
+            size_is_exact=size_is_exact,
         )
     if kind is MediaKind.DASH:
         reps = tuple(parse_dash_representations(final_url, text))
@@ -365,6 +383,99 @@ def _expand_hls_renditions(
         inspected += len(children)
         pending.extend(item for item in fetched_items if item is not None)
     return output
+
+
+def _summarize_hls_media_playlist(
+    playlist_url: str, playlist: str, *, timeout: float,
+) -> tuple[int | None, float | None, int | None, bool]:
+    """Summarize a standalone HLS media playlist like Clint's segment estimator.
+
+    Live playlists expose a moving window, not a complete duration or total size.
+    VOD playlists use byte-range lengths when complete, otherwise sample at most
+    three segment objects and scale their average across the playlist.
+    """
+    lines = [line.strip() for line in playlist.splitlines()]
+    segment_urls: list[str] = []
+    byte_range_lengths: list[int | None] = []
+    init_url: str | None = None
+    init_range_length: int | None = None
+    pending_range_length: int | None = None
+    previous_range_end = 0
+
+    def parse_range(value: str, previous_end: int) -> tuple[int | None, int]:
+        length_text, separator, offset_text = value.partition("@")
+        try:
+            length = int(length_text)
+            offset = int(offset_text) if separator else previous_end
+        except ValueError:
+            return None, previous_end
+        if length <= 0 or offset < 0:
+            return None, previous_end
+        return length, offset + length
+
+    for line in lines:
+        if line.startswith("#EXT-X-MAP:"):
+            attrs = {
+                match.group(1): match.group(2).strip('"')
+                for match in re.finditer(r'([A-Z0-9-]+)=("[^"]*"|[^,]*)', line.partition(":")[2])
+            }
+            raw_uri = attrs.get("URI")
+            if raw_uri:
+                init_url = urljoin(playlist_url, raw_uri)
+            if attrs.get("BYTERANGE"):
+                init_range_length, previous_range_end = parse_range(attrs["BYTERANGE"], 0)
+        elif line.startswith("#EXT-X-BYTERANGE:"):
+            pending_range_length, previous_range_end = parse_range(
+                line.partition(":")[2].strip(), previous_range_end,
+            )
+        elif line and not line.startswith("#"):
+            segment_urls.append(urljoin(playlist_url, line))
+            byte_range_lengths.append(pending_range_length)
+            pending_range_length = None
+
+    segment_count = len(segment_urls) + (1 if init_url else 0)
+    duration, complete = _hls_duration(playlist)
+    if not complete or not segment_urls:
+        return segment_count or None, None, None, False
+
+    all_ranges_known = all(length is not None for length in byte_range_lengths)
+    if init_url and init_range_length is None:
+        all_ranges_known = False
+    range_total = (
+        sum(length for length in byte_range_lengths if length is not None)
+        + (init_range_length or 0)
+        if all_ranges_known else None
+    )
+    unique_urls = list(dict.fromkeys(segment_urls))
+    if init_url and init_url not in unique_urls:
+        unique_urls.append(init_url)
+
+    if range_total is not None:
+        if len(unique_urls) == 1:
+            whole_file_size = _hls_segment_size(unique_urls[0], timeout=min(timeout, 1.5))
+            if whole_file_size is not None:
+                return segment_count, duration, whole_file_size, True
+        return segment_count, duration, range_total, True
+
+    # Sample no more than three distinct objects, matching Clint's bounded
+    # HLS estimator. These are inspection-time metadata requests, not download
+    # preflight checks or per-segment downloads.
+    sample_urls = unique_urls[:3]
+    if sample_urls:
+        with ThreadPoolExecutor(max_workers=len(sample_urls)) as pool:
+            samples = list(pool.map(
+                lambda item: _hls_segment_size(item, timeout=min(timeout, 1.5)),
+                sample_urls,
+            ))
+        known = [size for size in samples if size is not None and size > 0]
+        if known:
+            average = sum(known) // len(known)
+            multiplier = len(unique_urls) if len(unique_urls) < len(segment_urls) else segment_count
+            estimate = average * max(1, multiplier)
+            if estimate > 0:
+                return segment_count, duration, estimate, False
+
+    return segment_count, duration, None, False
 
 
 def _inspect_hls_media_playlist(url: str, *, timeout: float) -> tuple[float | None, bool]:
