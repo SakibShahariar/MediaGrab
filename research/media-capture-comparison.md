@@ -137,7 +137,9 @@ Its HLS.js integration is the most relevant finding:
 - Uses a helper HLS instance to load otherwise-unrequested quality and audio playlists, within explicit time and count bounds.
 - Captures loaded VOD media-playlist text from player events, rather than assuming every observed network URL represents an independent quality.
 
-MediaGrab currently has bounded read-only scans of JW Player, Video.js and Plyr-style APIs, plus network response observation and manifest parsing. It does not currently instrument HLS.js player events. A future implementation should use a separate, narrowly scoped page-world observer, return only validated manifest/track metadata to the extension, and keep Firefox and Chromium behavior aligned. It must not collect cookies or arbitrary request headers as a side effect.
+MediaGrab now also performs bounded, read-only HLS.js instance discovery in the page's main world in both Firefox and Chromium. When a scan finds an exposed HLS.js instance, it subscribes once per instance to manifest, level, audio-track, and subtitle-track lifecycle events. Those callbacks dispatch a narrowly named DOM event; the isolated-world observer converts it into a debounced page-change signal, and the popup rescans the live player metadata. The scan returns only validated media URLs and bounded rendition metadata (quality, bandwidth, codecs, group IDs, language, labels, channels, and default/autoselect flags). It does not patch Hls.prototype, collect cookies, or copy arbitrary request headers.
+
+The event subscription is currently installed when the popup/sidebar scan reaches the page. Continuous background network observation remains active independently, so newly requested resources after a server switch can still be captured while the popup is closed. The next lifecycle-parity gap is that the extension currently classifies requests at response headers rather than retaining a bounded request-start/response/completion lifecycle record; any such enhancement must remain tab/frame scoped, short-lived, and free of request-header or credential collection.
 
 ### HLS track selection and download behavior
 
