@@ -510,7 +510,7 @@ for (const browserName of EXTENSIONS) {
   });
 
   test(browserName + ": preserves the originating iframe URL for native manifest inspection", () => {
-    assert.ok(source.includes("source_page_url: extra.sourcePage || pageMeta.pageUrl || undefined,"));
+    assert.match(source, /source_page_url:\s*safeSourcePageUrl\(extra\.sourcePage\)\s*\|\|\s*safeSourcePageUrl\(pageMeta\.pageUrl\)\s*\|\|\s*undefined/);
     assert.ok(source.includes("sourcePage: liveItem.sourcePage"));
     assert.ok(source.includes("sourcePage: item.sourcePage"));
     assert.ok(source.includes('sourcePage: typeof item.sourcePage === "string" ? item.sourcePage : ""'));
