@@ -100,6 +100,7 @@ mediagrab-inspect 'https://example.test/path/master.m3u8'
 
 - [Browser setup and troubleshooting](docs/browser-native-host-installer.md)
 - [Supported features and validation status](docs/support-matrix.md)
+- [ClintGecko stream-handling research and implementation comparison](docs/research/clintgecko-stream-handling.md)
 - [Privacy details](docs/privacy.md)
 - [Development guide](docs/development.md)
 - [Release history](CHANGELOG.md)
