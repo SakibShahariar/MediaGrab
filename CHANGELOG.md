@@ -1,3 +1,9 @@
+## 0.1.52
+
+- Keep all query parameters when matching observed HLS segment sizes so separate renditions cannot inherit one another's byte counts.
+- Capture bounded, URL-redacted FFmpeg stderr in failure messages and diagnostics instead of discarding it.
+- Carry the sanitized originating page Referer from browser HLS/DASH inspection into FFmpeg input requests.
+
 ## 0.1.51
 
 - Capture uncaught main-thread, worker-thread, and unraisable Python exceptions in privacy-redacted diagnostics.
