@@ -182,3 +182,74 @@ def test_service_restart_reconciles_recorded_ffmpeg_child(monkeypatch, tmp_path:
         service._dispatch({"command": "shutdown"})
         worker.join(timeout=2)
         assert not worker.is_alive()
+
+
+
+def test_real_ffmpeg_orphan_is_identity_checked_and_stopped(tmp_path: Path) -> None:
+    import shutil
+    import subprocess
+    import time
+
+    from mediagrab.transfer_service import (
+        _process_start_identity, _stop_matching_ffmpeg,
+    )
+
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        pytest.skip("FFmpeg is not installed")
+    temporary = tmp_path / ".orphan.mediagrab-part.mkv"
+    process = subprocess.Popen(
+        [
+            ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin",
+            "-re", "-f", "lavfi", "-i", "color=c=black:s=32x32:r=1",
+            "-t", "60", "-c:v", "mpeg4", "-f", "matroska", "-y",
+            str(temporary),
+        ],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL, start_new_session=True,
+    )
+    try:
+        deadline = time.monotonic() + 5
+        identity = None
+        while time.monotonic() < deadline:
+            identity = _process_start_identity(process.pid)
+            if identity is not None and process.poll() is None:
+                break
+            time.sleep(0.025)
+        assert identity is not None
+        assert process.poll() is None
+
+        # A mismatched start identity must never signal a live process.
+        assert not _stop_matching_ffmpeg(process.pid, identity + "-stale", str(temporary))
+        assert process.poll() is None
+
+        assert _stop_matching_ffmpeg(process.pid, identity, str(temporary))
+        process.wait(timeout=3)
+        assert process.poll() is not None
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=3)
+
+
+def test_stale_ffmpeg_output_cleanup_only_removes_owned_regular_temp(
+    tmp_path: Path,
+) -> None:
+    from mediagrab.transfer_service import _remove_stale_ffmpeg_output
+
+    temporary = tmp_path / ".sample.mediagrab-part.mkv"
+    temporary.write_bytes(b"incomplete")
+    assert _remove_stale_ffmpeg_output(str(temporary))
+    assert not temporary.exists()
+
+    ordinary = tmp_path / "sample.mkv"
+    ordinary.write_bytes(b"completed")
+    assert not _remove_stale_ffmpeg_output(str(ordinary))
+    assert ordinary.read_bytes() == b"completed"
+
+    target = tmp_path / "target.mediagrab-part.mkv"
+    target.write_bytes(b"keep")
+    link = tmp_path / ".linked.mediagrab-part.mkv"
+    link.symlink_to(target)
+    assert not _remove_stale_ffmpeg_output(str(link))
+    assert target.read_bytes() == b"keep"
