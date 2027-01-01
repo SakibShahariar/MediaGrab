@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Default subtitle candidates without a recognizable filename extension to WebVTT instead of incorrectly labelling them as SRT; preserve explicit `.srt`, `.ass`, `.ssa`, and `.ttml` extensions.
+
 - Vendor reusable GTK4/libadwaita, Qt/QML, screenshot-to-QML, and PySide6 GUI design skills with upstream licences and agent-routing guidance.
 
 ## 0.1.66
