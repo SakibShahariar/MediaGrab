@@ -2232,9 +2232,10 @@ function parseCrawlHtml(html, pageUrl) {
       if (value) addPage(value, true);
     }
     const handler = element.getAttribute("onclick") || "";
-    const quotedUrl = /["'](https?:\\/\\/[^"']{1,2048}|\\/[^"']{1,2048})["']/g;
+    const quotedUrl = /["']([^"']{1,2048})["']/g;
     for (const match of handler.matchAll(quotedUrl)) {
-      if (match[1]) addPage(match[1], true);
+      const value = match[1]?.trim();
+      if (value && (/^(?:https?:)?\/\//i.test(value) || value.startsWith("/"))) addPage(value, true);
     }
   }
   return {title: doc.title || "", resources, pages};
