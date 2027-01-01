@@ -2253,6 +2253,27 @@ function parseCrawlHtml(html, pageUrl) {
       if (value && (/^(?:https?:)?\/\//i.test(value) || value.startsWith("/"))) addPage(value, true);
     }
   }
+  // Player configs sometimes keep server URLs only in inline JSON/JavaScript,
+  // without a media-file extension. Inspect a bounded amount of script text and
+  // admit only URLs near server/player/embed configuration keys.
+  let scriptBudget = 1024 * 1024;
+  let scriptTargets = 0;
+  for (const script of doc.querySelectorAll("script:not([src])")) {
+    if (scriptBudget <= 0 || scriptTargets >= 100) break;
+    let text = script.textContent || "";
+    if (!text) continue;
+    if (text.length > scriptBudget) text = text.slice(0, scriptBudget);
+    scriptBudget -= text.length;
+    text = text.replace(/\\\\\//g, "/").replace(/\\u002f/gi, "/");
+    const quotedUrls = /["']((?:https?:\\/\\/|\\/)[^"'\\s<>\\\\]{1,2048})["']/gi;
+    for (const match of text.matchAll(quotedUrls)) {
+      const before = text.slice(Math.max(0, match.index - 180), match.index);
+      if (!/(?:server|mirror|embed|player|iframe|sources?)/i.test(before)) continue;
+      addPage(match[1], true);
+      scriptTargets++;
+      if (scriptTargets >= 100) break;
+    }
+  }
   return {title: doc.title || "", resources, pages};
 }
 
