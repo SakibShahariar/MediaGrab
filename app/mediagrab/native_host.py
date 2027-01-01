@@ -52,6 +52,29 @@ def _validated_size(message: dict[str, object], field: str) -> int | None:
     return value
 
 
+def _validated_source_page_url(message: dict[str, object]) -> str | None:
+    """Return a credential-free page URL without query or fragment secrets."""
+    value = message.get("source_page_url")
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value or len(value) > 16_384:
+        raise ProtocolError("source_page_url must be a valid HTTP(S) URL")
+    try:
+        parsed = urlsplit(value)
+        _ = parsed.port
+    except ValueError as exc:
+        raise ProtocolError("malformed source_page_url") from exc
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise ProtocolError("source_page_url must use HTTP(S)")
+    if parsed.username is not None or parsed.password is not None:
+        raise ProtocolError("source_page_url cannot contain embedded credentials")
+    if any(ord(char) < 32 for char in value):
+        raise ProtocolError("source_page_url contains control characters")
+    # Query strings and fragments can carry session identifiers; never forward them.
+    from urllib.parse import urlunsplit
+    return urlunsplit((parsed.scheme, parsed.netloc, parsed.path or "/", "", ""))
+
+
 def validate_message(message: object) -> str:
     """Return the URL from a supported add-url message or reject it."""
     if not isinstance(message, dict):
@@ -245,6 +268,11 @@ def handle_message(message: object, *, executable: str = "mediagrab") -> dict[st
         _store_browser_thumbnail(url, message)
     argument = "--review-url" if message_type == "review-url" else "--add-candidate" if message_type == "add-candidate" else "--add-url"
     media_kind = message.get("media_kind") if isinstance(message, dict) else None
+    source_page_url = (
+        _validated_source_page_url(message)
+        if isinstance(message, dict) and message_type == "add-candidate"
+        and media_kind in {"hls", "dash"} else None
+    )
     if message_type in {"add-candidate", "review-url"} and media_kind is not None:
         if media_kind not in {"hls", "dash"}:
             raise ProtocolError("media_kind must be hls or dash")
@@ -305,6 +333,8 @@ def handle_message(message: object, *, executable: str = "mediagrab") -> dict[st
             payload["estimated_size"] = estimated_size
         if media_kind is not None:
             payload["media_kind"] = media_kind
+        if source_page_url is not None:
+            payload["source_page_url"] = source_page_url
         metadata_action = (
             "review-url-metadata" if message_type == "review-url"
             else "add-candidate-metadata" if message_type == "add-candidate"
