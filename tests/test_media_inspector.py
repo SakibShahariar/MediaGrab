@@ -344,9 +344,35 @@ def test_standalone_hls_samples_spread_across_large_playlist(manifest_server):
 
     assert result.segment_count == 6
     assert result.duration_seconds == 36.0
-    # Samples are seg1, seg3, and seg5: (100 + 300 + 500) / 3 * 6.
-    assert result.estimated_size_bytes == 1800
+    # All six segments are sampled for this short playlist, not just three.
+    assert result.estimated_size_bytes == 2100
     assert result.size_is_exact is False
+
+
+def test_standalone_hls_large_playlist_samples_twelve_spread_segments(monkeypatch):
+    from mediagrab.media_inspector import _summarize_hls_media_playlist
+
+    playlist = "#EXTM3U\n" + "".join(
+        f"#EXTINF:6.0,\nseg{index}.ts\n" for index in range(1, 19)
+    ) + "#EXT-X-ENDLIST\n"
+    probed = []
+
+    def probe(url, *, timeout, source_page_url=None):
+        probed.append(url)
+        index = int(url.rsplit("seg", 1)[1].split(".", 1)[0])
+        return 1000 + index * 100
+
+    monkeypatch.setattr("mediagrab.media_inspector._hls_segment_size", probe)
+    count, duration, estimate, exact = _summarize_hls_media_playlist(
+        "https://cdn.example/video/index.m3u8", playlist, timeout=2,
+    )
+
+    assert count == 18
+    assert duration == 108.0
+    assert len(probed) == 12
+    # The evenly distributed samples preserve the linear trend across all 18 segments.
+    assert estimate == 33_300
+    assert exact is False
 
 
 def test_standalone_hls_byte_ranges_and_init_segment_produce_exact_size(manifest_server):
