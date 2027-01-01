@@ -67,7 +67,7 @@ def _classify_ffmpeg_failure(stderr: str) -> tuple[str, str]:
         "not currently supported in container", "could not find tag for codec",
     )):
         return ("container_incompatibility", "The selected streams are not compatible with the chosen output container. Try MKV, or choose a different audio/subtitle combination. MediaGrab does not re-encode streams to force compatibility.")
-    return ("unknown", "FFmpeg did not provide a diagnostic that identifies the cause. Check the full diagnostic below before changing stream selection or retrying.")
+    return ("unknown", "The FFmpeg diagnostic does not identify the cause. Check the full diagnostic below before changing stream selection or retrying.")
 
 
 def _validate_http_url(url: str, label: str = "URL") -> None:
