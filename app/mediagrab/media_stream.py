@@ -14,6 +14,7 @@ from urllib.parse import urlparse
 from mediagrab.checksum import ChecksumMismatchError, parse_expected_checksum, verify_file
 from mediagrab.downloader import DownloadError, DownloadSourceError, DownloadProgress, filename_from_url, output_path_reservation, safe_output_filename
 from mediagrab.diagnostics import get_logger, log_event
+from mediagrab.request_context import safe_source_referer as _safe_source_referer
 
 _LOG = get_logger("media_stream")
 
@@ -78,26 +79,6 @@ def _validate_http_url(url: str, label: str = "URL") -> None:
         raise ValueError(f"{label}s with embedded credentials are not accepted")
 
 
-def _safe_source_referer(source_page_url: str | None, target_url: str) -> str | None:
-    """Sanitize the originating page URL before using it as an HTTP Referer."""
-    if not source_page_url:
-        return None
-    try:
-        from urllib.parse import urlunsplit
-        source = urlparse(source_page_url)
-        target = urlparse(target_url)
-        if (
-            source.scheme not in {"http", "https"} or not source.hostname
-            or source.username is not None or source.password is not None
-            or target.scheme not in {"http", "https"} or not target.hostname
-            or target.username is not None or target.password is not None
-            or (source.scheme == "https" and target.scheme == "http")
-            or (source.scheme == target.scheme and source.netloc == target.netloc and source.path == target.path)
-        ):
-            return None
-        return urlunsplit((source.scheme, source.netloc, source.path or "/", "", ""))
-    except (TypeError, ValueError):
-        return None
 
 
 def build_ffmpeg_command(
