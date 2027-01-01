@@ -199,7 +199,7 @@ def test_inspects_standalone_audio_hls_playlist(monkeypatch) -> None:
 
     from mediagrab.media_inspector import _hls_media_playlist_has_audio
 
-    playlist = b"#EXTM3U\\n#EXTINF:6.0,\\naudio/part-1.aac\\n#EXTINF:6.0,\\naudio/part-2.aac\\n#EXT-X-ENDLIST\\n"
+    playlist = b"#EXTM3U\n#EXTINF:6.0,\naudio/part-1.aac\n#EXTINF:6.0,\naudio/part-2.aac\n#EXT-X-ENDLIST\n"
     assert _hls_media_playlist_has_audio(playlist.decode())
     # MPEG-TS and fragmented MP4 are ambiguous containers; do not guess audio.
     assert not _hls_media_playlist_has_audio(
