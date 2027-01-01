@@ -511,28 +511,69 @@ def _summarize_hls_media_playlist(
                 return segment_count, duration, whole_file_size, True
         return segment_count, duration, range_total, True
 
-    # Sample no more than three distinct objects, matching Clint's bounded
-    # HLS estimator. These are inspection-time metadata requests, not download
-    # preflight checks or per-segment downloads.
-    sample_count = min(3, len(unique_urls))
-    sample_step = max(1, len(unique_urls) // sample_count) if sample_count else 1
-    sample_urls = [
-        unique_urls[index]
-        for index in range(0, len(unique_urls), sample_step)
-    ][:sample_count]
-    if sample_urls:
-        with ThreadPoolExecutor(max_workers=len(sample_urls)) as pool:
-            samples = list(pool.map(
-                lambda item: _hls_segment_size(item, timeout=min(timeout, 1.5), source_page_url=source_page_url),
-                sample_urls,
-            ))
-        known = [size for size in samples if size is not None and size > 0]
-        if known:
-            average = sum(known) // len(known)
-            multiplier = len(unique_urls) if len(unique_urls) < len(segment_urls) else segment_count
-            estimate = average * max(1, multiplier)
-            if estimate > 0:
-                return segment_count, duration, estimate, False
+    # Sample up to twelve segment objects spread evenly over the complete
+    # playlist. Three samples are too sensitive to opening credits, scene cuts,
+    # intros, and other local bitrate spikes in variable-bitrate video.
+    sample_count = min(12, len(segment_urls))
+    if sample_count == 0:
+        return segment_count, duration, None, False
+    if sample_count == 1:
+        sample_indices = [0]
+    else:
+        sample_indices = sorted({
+            round(index * (len(segment_urls) - 1) / (sample_count - 1))
+            for index in range(sample_count)
+        })
+
+    segment_durations: list[float] = []
+    for line in lines:
+        if line.startswith("#EXTINF:"):
+            raw = line.partition(":")[2].partition(",")[0]
+            try:
+                value = float(raw)
+            except ValueError:
+                value = 0.0
+            segment_durations.append(value if value > 0 else 0.0)
+    if len(segment_durations) != len(segment_urls):
+        return segment_count, duration, None, False
+
+    sample_urls = [segment_urls[index] for index in sample_indices]
+    with ThreadPoolExecutor(max_workers=min(8, len(sample_urls))) as pool:
+        samples = list(pool.map(
+            lambda item: _hls_segment_size(
+                item, timeout=min(timeout, 1.5),
+                source_page_url=source_page_url,
+            ),
+            sample_urls,
+        ))
+    known = [
+        (size, segment_durations[index])
+        for index, size in zip(sample_indices, samples)
+        if size is not None and size > 0 and segment_durations[index] > 0
+    ]
+    minimum_samples = min(3, len(sample_indices))
+    if len(known) < minimum_samples:
+        return segment_count, duration, None, False
+
+    sampled_duration = sum(item_duration for _size, item_duration in known)
+    if sampled_duration <= 0:
+        return segment_count, duration, None, False
+    # Weight by segment duration so playlists with nonuniform EXTINF values
+    # estimate bytes/second rather than treating a 2s segment like a 10s one.
+    sampled_bytes_per_second = sum(size for size, _item_duration in known) / sampled_duration
+    estimate = round(sampled_bytes_per_second * duration)
+
+    # fMP4 initialization data is outside EXTINF and must be counted separately.
+    if init_url:
+        init_size = _hls_segment_size(
+            init_url, timeout=min(timeout, 1.5),
+            source_page_url=source_page_url,
+        )
+        if init_size is None:
+            return segment_count, duration, None, False
+        estimate += init_size
+    if estimate > 0:
+        return segment_count, duration, estimate, False
 
     return segment_count, duration, None, False
 
