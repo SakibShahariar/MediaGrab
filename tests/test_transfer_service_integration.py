@@ -373,3 +373,55 @@ def test_service_pause_resume_and_cancel_over_ipc(monkeypatch, tmp_path: Path) -
         http.server_close()
         http_thread.join(timeout=3)
         assert not service_thread.is_alive()
+
+
+
+def test_service_exposes_source_failure_for_gtk_mirror_failover(
+    monkeypatch, tmp_path: Path,
+) -> None:
+    class MissingHandler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_error(404, "mirror source unavailable")
+
+        def log_message(self, *_args: object) -> None:
+            pass
+
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "runtime"))
+    http = ThreadingHTTPServer(("127.0.0.1", 0), MissingHandler)
+    http_thread = threading.Thread(target=http.serve_forever, daemon=True)
+    http_thread.start()
+    service = TransferService()
+    service_thread = threading.Thread(target=service.serve_forever, daemon=True)
+    service_thread.start()
+    try:
+        deadline = time.monotonic() + 4
+        while not service.path.exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        client = TransferClient(start=False)
+        task_id = "service-source-failure"
+        url = f"http://127.0.0.1:{http.server_port}/missing.bin"
+        assert client.submit(
+            task_id, url, str(tmp_path / "downloads"),
+            {"filename": "missing.bin"},
+        )["ok"]
+
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            record = next(item for item in client.list() if item["task_id"] == task_id)
+            if record["state"] in {"Completed", "Failed"}:
+                break
+            time.sleep(0.03)
+        assert record["state"] == "Failed"
+        assert record["progress"]["source_failure"] is True
+        assert "404" in record["error"]
+    finally:
+        try:
+            _exchange({"command": "shutdown"})
+        except (OSError, RuntimeError):
+            service._dispatch({"command": "shutdown"})
+        service_thread.join(timeout=3)
+        http.shutdown()
+        http.server_close()
+        http_thread.join(timeout=3)
+        assert not service_thread.is_alive()
