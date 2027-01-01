@@ -2896,7 +2896,9 @@ async function scanActiveTab(options = {}) {
           group.audioUrl = preferred.audioUrl || null;
         }
         group.playerDerived = true;
-        upsertCandidate(expanded, group);
+        // Keep player-derived qualities as separate rows, just like fetched
+        // master playlists; each row retains its own compatible audio choices.
+        for (const row of splitHlsVariantRows([group])) upsertCandidate(expanded, row);
         for (const row of [...rows.filter(row => row !== group), ...state.renditionRows]) upsertCandidate(expanded, row);
       } catch (error) {
         console.debug("MediaGrab player-derived HLS grouping unavailable:", error.message);
