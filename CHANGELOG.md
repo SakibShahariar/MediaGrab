@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Forward a sanitized source-page Referer through the browser native-messaging handoff into native HLS manifest, nested-playlist, and bounded segment-size inspection; strip query/fragment data and suppress self-referrers and HTTPS-to-HTTP downgrade referrers.
+
 - Expand browser media discovery into inline scripts, embedded player configuration, common JW Player/Video.js/Plyr APIs, open Shadow DOM, and accessible frames.
 - Inspect standalone HLS media playlists for segment count, completed VOD duration, and exact or sampled size estimates; distinguish live-window counts from complete totals.
 - Use a sanitized source-page Referer for browser-side HLS manifest inspection, stripping query strings/fragments and suppressing self-referrers and HTTPS-to-HTTP downgrade referrers; continue omitting cookies.
