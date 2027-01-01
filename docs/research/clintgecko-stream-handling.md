@@ -127,3 +127,8 @@ MediaGrab:
 2. Extend static DASH estimates to multi-period MPDs only when each period's effective duration and selected audio/video combination can be derived safely.
 3. Improve authenticated request-context support only with a deliberate privacy/security design; Referer alone is not equivalent to cookies or Authorization.
 4. Continue testing HLS size estimates against actual completed outputs across VBR, byte-range, fMP4, separate audio, and unusual CDN behavior.
+
+
+## 7. Separate HLS audio rendition size accounting
+
+MediaGrab now inspects a declared alternate audio rendition's own media playlist when it is selected by a video variant. For completed VOD playlists it uses the same exact-byte-range or distributed, duration-weighted sample estimator used for video playlists. The video row's combined estimate adds the selected audio estimate. If either component is unknown, the combined total remains unknown rather than presenting video-only bytes as the size of a muxed audio/video download. Subtitle tracks are not included in the media-size total. This remains an estimate unless every component is known exactly; it does not inspect the final FFmpeg output or perform a post-download size check.
