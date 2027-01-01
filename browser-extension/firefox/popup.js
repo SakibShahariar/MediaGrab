@@ -2419,7 +2419,9 @@ function mergeCandidateMetadata(existing, incoming) {
   }
   for (const key of ["height", "width", "duration", "thumbnail", "label", "language",
     "format", "filename", "sizeSource", "audioUrl", "sourcePage", "sourceTitle",
-    "bandwidth", "mimeType", "representationId", "metadataProbeAttemptedAt"]) {
+    "bandwidth", "mimeType", "representationId", "metadataProbeAttemptedAt",
+    "audioGroupId", "subtitleGroupId", "codecs", "frameRate", "groupId",
+    "assocLanguage", "channels", "codec", "isDefault", "autoSelect"]) {
     const value = incoming && incoming[key];
     const missing = merged[key] === undefined || merged[key] === null || merged[key] === "" || merged[key] === 0;
     // A generic video label is not useful metadata. Allow a later scan or
