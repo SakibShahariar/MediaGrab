@@ -2,6 +2,7 @@
 
 - Add a persistent browser-extension settings page to hide document files, PNG images, archives, fonts, and other downloadable resources from detected results; document and PNG hiding are enabled by default, with immediate updates in open popups and sidebars.
 
+- Capture complete HLS segment response sizes in bounded, tab-scoped session storage and feed them into exact or sampled per-playlist totals without exposing segment URLs as download candidates.
 - Include observed HLS `EXT-X-MAP` initialization objects in exact and sampled VOD size totals, and reject map byte-range totals unless the selected range can be measured safely.
 
 - Preserve peak HLS `BANDWIDTH` separately from `AVERAGE-BANDWIDTH`; use average bitrate for duration-based size fallback when segment probes cannot provide a reliable estimate, while retaining per-quality segment sampling as the higher-confidence source.
