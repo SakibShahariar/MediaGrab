@@ -1099,6 +1099,29 @@ for (const browserName of EXTENSIONS) {
       JSON.parse(JSON.stringify(context.observedHlsPlaylistSize(playlist, observed))),
       {size:6000,segmentCount:3,estimated:false}
     );
+    const mappedPlaylist = {
+      url: playlistUrl,
+      text: ["#EXTM3U",'#EXT-X-MAP:URI="init.mp4"',
+        "#EXTINF:6,", "seg-1.ts", "#EXTINF:6,", "seg-2.ts",
+        "#EXTINF:6,", "seg-3.ts", "#EXT-X-ENDLIST", ""].join("\\n")
+    };
+    const mappedObserved = [...observed, {url:"https://hls.example.net/video/init.mp4",size:500}];
+    assert.deepEqual(
+      JSON.parse(JSON.stringify(context.observedHlsPlaylistSize(mappedPlaylist, mappedObserved))),
+      {size:6500,segmentCount:3,estimated:false},
+      "fMP4 initialization maps must be included in the exact playlist total"
+    );
+    assert.equal(
+      context.observedHlsPlaylistSize(mappedPlaylist, observed),
+      null,
+      "a missing initialization-map measurement must not be labelled exact"
+    );
+    const rangedMap = {...mappedPlaylist, text: mappedPlaylist.text.replace('URI="init.mp4"', 'URI="init.mp4",BYTERANGE="500@0"')};
+    assert.equal(
+      context.observedHlsPlaylistSize(rangedMap, mappedObserved),
+      null,
+      "byte-ranged initialization objects cannot use the backing object's full length"
+    );
     assert.equal(
       context.observedHlsPlaylistSize(playlist, observed.slice(0,2)),
       null,
