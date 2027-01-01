@@ -58,7 +58,7 @@ jobs:
   ffmpeg-integration:
     name: FFmpeg stream integration
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -84,6 +84,9 @@ jobs:
 
       - name: Run AES-128 HLS integration tests
         run: python -m pytest -vv tests/test_hls_aes_integration.py
+
+      - name: Run transfer-service process recovery and IPC tests
+        run: python -m pytest -vv tests/test_transfer_service.py tests/test_transfer_service_integration.py
 
   download-benchmark:
     name: Direct-download throughput benchmark
