@@ -28,6 +28,7 @@ from urllib.parse import unquote, urlparse
 from mediagrab.checksum import ChecksumMismatchError, parse_expected_checksum, verify_file
 from mediagrab.diagnostics import get_logger, log_event
 from mediagrab.download_tuning import AdaptiveConcurrencyController, HostConnectionTuner
+from mediagrab.request_context import safe_source_referer
 
 
 @dataclass(frozen=True)
@@ -305,6 +306,7 @@ class DownloadTask:
         connections: int = 1,
         proxy_url: str | None = None,
         resume_urls: tuple[str, ...] = (),
+        source_page_url: str | None = None,
     ) -> None:
         try:
             parsed = urlparse(url)
@@ -334,6 +336,7 @@ class DownloadTask:
         self.connections = connections
         self._recover_slow_ranges = True
         self.proxy_url = proxy_url or None
+        self.source_page_url = source_page_url or None
         # A validated partial may be reused across mirror URLs: the server must
         # still confirm the offset with If-Range/Content-Range before any append.
         self.partial_path: Path | None = None
@@ -408,6 +411,14 @@ class DownloadTask:
             return self._opener.open(request, timeout=self.timeout)
         return urllib.request.urlopen(request, timeout=self.timeout)
 
+    def _request_headers(self, headers: dict[str, str]) -> dict[str, str]:
+        """Add only a sanitized page Referer; never forward cookies or browser headers."""
+        result = dict(headers)
+        referer = safe_source_referer(self.source_page_url, self.url)
+        if referer:
+            result["Referer"] = referer
+        return result
+
 
     @staticmethod
     def _retry_after_seconds(error: urllib.error.HTTPError, attempt: int) -> float:
@@ -470,12 +481,12 @@ class DownloadTask:
         for request in (
             urllib.request.Request(
                 self.url,
-                headers={"User-Agent": self.user_agent, "Accept-Encoding": "identity"},
+                headers=self._request_headers({"User-Agent": self.user_agent, "Accept-Encoding": "identity"}),
                 method="HEAD",
             ),
             urllib.request.Request(
                 self.url,
-                headers={"User-Agent": self.user_agent, "Accept-Encoding": "identity", "Range": "bytes=0-0"},
+                headers=self._request_headers({"User-Agent": self.user_agent, "Accept-Encoding": "identity", "Range": "bytes=0-0"}),
             ),
         ):
             try:
@@ -557,11 +568,11 @@ class DownloadTask:
                     return
 
                 range_start = start + existing
-                headers = {
+                headers = self._request_headers({
                     "User-Agent": self.user_agent,
                     "Accept-Encoding": "identity",
                     "Range": f"bytes={range_start}-{end}",
-                }
+                })
                 if etag and not etag.startswith("W/"):
                     headers["If-Range"] = etag
                 elif last_modified:
@@ -1312,7 +1323,7 @@ class DownloadTask:
             if segmented is None:
                 body_retry_attempts = 0
                 while True:
-                    headers = {"User-Agent": self.user_agent, "Accept-Encoding": "identity"}
+                    headers = self._request_headers({"User-Agent": self.user_agent, "Accept-Encoding": "identity"})
                     if offset:
                         headers["Range"] = f"bytes={offset}-"
                         if validator is not None:
