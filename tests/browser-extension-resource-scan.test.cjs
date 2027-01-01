@@ -216,7 +216,12 @@ for (const browserName of EXTENSIONS) {
     const pageWindow = {
       jwplayer(index) { return index === 0 ? player : null; },
       videojs: {getPlayers: () => ({main: videojsPlayer})},
-      player: {source: {sources: [{file: "/plyr/audio.m3u8", type: "audio/mpegurl"}]}}
+      player: {source: {sources: [{file: "/plyr/audio.m3u8", type: "audio/mpegurl"}]}},
+      hls: {
+        levels: [{url: ["/hls/1080p.m3u8"], width: 1920, height: 1080, bitrate: 2400000}],
+        audioTracks: [{url: "/hls/audio-en.m3u8", name: "English", lang: "en"}],
+        subtitleTracks: [{url: "/hls/subs-bn.m3u8", name: "Bengali", lang: "bn"}]
+      }
     };
     pageWindow.wrappedJSObject = pageWindow;
     const executionWorlds = [];
@@ -246,12 +251,21 @@ for (const browserName of EXTENSIONS) {
       "https://page.example.org/jw/en.vtt",
       "https://page.example.org/videojs/720.mp4",
       "https://page.example.org/plyr/audio.m3u8",
+      "https://page.example.org/hls/1080p.m3u8",
+      "https://page.example.org/hls/audio-en.m3u8",
+      "https://page.example.org/hls/subs-bn.m3u8",
       "https://page.example.org/shadow/stream.m3u8"
     ]) assert.ok(byUrl.has(expected), "missing embedded media candidate " + expected);
     assert.equal(byUrl.get("https://page.example.org/jw/en.vtt").language, "en");
     assert.equal(byUrl.get("https://page.example.org/jw/en.vtt").label, "English");
     assert.equal(byUrl.get("https://page.example.org/jw/1080.m3u8").label, "1080p");
     assert.equal(byUrl.get("https://page.example.org/videojs/720.mp4").label, "720p");
+    assert.equal(byUrl.get("https://page.example.org/hls/1080p.m3u8").height, 1080);
+    assert.equal(byUrl.get("https://page.example.org/hls/1080p.m3u8").label, "1080p");
+    assert.equal(byUrl.get("https://page.example.org/hls/audio-en.m3u8").language, "en");
+    assert.equal(byUrl.get("https://page.example.org/hls/audio-en.m3u8").label, "English");
+    assert.equal(byUrl.get("https://page.example.org/hls/subs-bn.m3u8").language, "bn");
+
     assert.ok(byUrl.has("https://frame.example.org/embed/video.m3u8"));
     assert.equal(byUrl.get("https://page.example.org/jw/1080.m3u8").sourcePage,
       "https://page.example.org/watch/episode-12");
