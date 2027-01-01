@@ -356,10 +356,13 @@ def test_standalone_hls_large_playlist_samples_twelve_spread_segments(monkeypatc
         f"#EXTINF:6.0,\nseg{index}.ts\n" for index in range(1, 19)
     ) + "#EXT-X-ENDLIST\n"
     probed = []
+    only_three_samples = False
 
     def probe(url, *, timeout, source_page_url=None):
         probed.append(url)
         index = int(url.rsplit("seg", 1)[1].split(".", 1)[0])
+        if only_three_samples and index not in {1, 6, 18}:
+            return None
         return 1000 + index * 100
 
     monkeypatch.setattr("mediagrab.media_inspector._hls_segment_size", probe)
@@ -373,6 +376,10 @@ def test_standalone_hls_large_playlist_samples_twelve_spread_segments(monkeypatc
     # The evenly distributed samples preserve the linear trend across all 18 segments.
     assert estimate == 33_300
     assert exact is False
+    only_three_samples = True
+    assert _summarize_hls_media_playlist(
+        "https://cdn.example/video/index.m3u8", playlist, timeout=2,
+    )[2] is None, "three of twelve samples must not drive a full-playlist estimate"
 
 
 def test_standalone_hls_byte_ranges_and_init_segment_produce_exact_size(manifest_server):
