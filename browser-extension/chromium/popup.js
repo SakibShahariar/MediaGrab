@@ -1295,6 +1295,41 @@ function sortAllCandidateGroups() {
   for (const group of candidateGroups.values()) sortCandidateGroup(group);
 }
 
+const HIDDEN_FILE_TYPES_KEY = "mediagrabHiddenFileTypes";
+const DEFAULT_HIDDEN_FILE_TYPES = ["documents", "png"];
+let hiddenFileTypes = new Set(DEFAULT_HIDDEN_FILE_TYPES);
+
+async function loadHiddenFileTypes() {
+  try {
+    const stored = await api.storage.local.get(HIDDEN_FILE_TYPES_KEY);
+    const values = stored && stored[HIDDEN_FILE_TYPES_KEY];
+    if (Array.isArray(values)) {
+      const allowed = new Set(["documents", "png", "archives", "fonts", "other"]);
+      hiddenFileTypes = new Set(values.filter(value => allowed.has(value)));
+    }
+  } catch (error) {
+    console.debug("MediaGrab hidden-file preferences unavailable:", error.message);
+  }
+}
+
+function candidateIsHiddenByPreference(item) {
+  if (!item) return false;
+  const path = (() => { try { return new URL(item.url).pathname.toLowerCase(); } catch { return ""; } })();
+  const extension = path.match(/\\.([a-z0-9]{1,12})$/)?.[1] || "";
+  const mime = String(item.mimeType || "").split(";", 1)[0].trim().toLowerCase();
+  if (hiddenFileTypes.has("documents") &&
+      (item.kind === "Document file" || /^(?:pdf|epub|mobi|azw3?|docx?|xlsx?|pptx?|odt|ods|odp|rtf|txt|csv)$/.test(extension) ||
+       /^(?:application\\/(?:pdf|msword|vnd\\.|epub)|text\\/(?:plain|csv))/.test(mime))) return true;
+  if (hiddenFileTypes.has("png") && (extension === "png" || mime === "image/png")) return true;
+  if (hiddenFileTypes.has("archives") &&
+      (item.kind === "Archive file" || /^(?:zip|7z|rar|tar|gz|bz2|xz|zst|tgz)$/.test(extension))) return true;
+  if (hiddenFileTypes.has("fonts") &&
+      (item.kind === "Font file" || /^(?:woff2?|ttf|otf|eot)$/.test(extension))) return true;
+  if (hiddenFileTypes.has("other") &&
+      (item.kind === "Downloadable file" || item.kind === "Web page")) return true;
+  return false;
+}
+
 function applyCandidateFilter() {
   const query = filterInput.value.trim().toLowerCase();
   const category = typeFilter ? typeFilter.value : "all";
@@ -1304,7 +1339,7 @@ function applyCandidateFilter() {
     const matchesType = category === "all" || node.dataset.group === category;
     const matchesSize = candidatePassesSizeFilter(node._mediagrabItem, minimumBytes);
     const matchesAdded = !(hideAddedCheckbox && hideAddedCheckbox.checked && node.dataset.added === "true");
-    node.hidden = !matchesText || !matchesType || !matchesSize || !matchesAdded;
+    const matchesPreference = !candidateIsHiddenByPreference(node._mediagrabItem);\n    node.hidden = !matchesText || !matchesType || !matchesSize || !matchesAdded || !matchesPreference;
   }
   for (const group of list.querySelectorAll(".resource-group")) {
     const visible = group.querySelectorAll(".candidate:not([hidden])").length;
@@ -3216,7 +3251,7 @@ crawlStartButton?.addEventListener("click", () => startLinkedCrawl());
 crawlCancelButton?.addEventListener("click", () => crawlController?.abort());
 
 recheckButton?.addEventListener("click", () => scanActiveTab({force: true}));
-scanActiveTab();
+loadHiddenFileTypes().finally(() => scanActiveTab());
 
 // A persistent sidebar must follow the active tab. Popups close on tab
 // activation, but sidebars stay mounted and otherwise keep the previous tab's UI.
