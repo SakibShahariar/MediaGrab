@@ -128,7 +128,7 @@ def inspect_manifest(url: str, *, timeout: float = DEFAULT_TIMEOUT, source_page_
         duration = None
         estimated_size = None
         size_is_exact = False
-        if not declared_variants and (has_video or has_audio) and not has_subtitles:
+        if not declared_variants and not has_subtitles and "#EXTINF:" in text:
             summary = _summarize_hls_media_playlist(
                 final_url, text, timeout=min(timeout, 2.0), source_page_url=source_page_url,
             )
