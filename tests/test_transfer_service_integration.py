@@ -104,6 +104,8 @@ def test_http_transfer_runs_in_service_and_reconnects_over_ipc(
         output = destination / "payload.bin"
         assert output.read_bytes() == _PAYLOAD
         assert observed["output_path"] == str(output)
+        assert observed["final_path"] == str(output)
+        assert observed["temporary_path"] is None
     finally:
         try:
             _exchange({"command": "shutdown"})
