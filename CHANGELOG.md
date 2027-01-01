@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- When a media URL originates in an embedded player frame, use that frame's sanitized page URL as the HLS Referer instead of the top-level watch page.
+
 - Forward a sanitized source-page Referer through the browser native-messaging handoff into native HLS manifest, nested-playlist, and bounded segment-size inspection; strip query/fragment data and suppress self-referrers and HTTPS-to-HTTP downgrade referrers.
 
 - Expand browser media discovery into inline scripts, embedded player configuration, common JW Player/Video.js/Plyr APIs, open Shadow DOM, and accessible frames.
