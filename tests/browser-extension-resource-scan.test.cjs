@@ -100,6 +100,21 @@ for (const browserName of EXTENSIONS) {
     assert.equal(sizeContext.candidatePassesSizeFilter({size: null}, 100000), true, "unknown sizes remain visible");
   });
 
+  test(browserName + ": subtitle format follows response MIME before a misleading URL suffix", () => {
+    const code = functionSource(source, "inferSubtitleFormat", "buildPlayerHlsMasterText") +
+      "\nthis.inferSubtitleFormat = inferSubtitleFormat;";
+    const context = {URL};
+    vm.runInNewContext(code, context);
+    assert.equal(context.inferSubtitleFormat("https://cdn.example.test/captions/movie.srt", "text/vtt; charset=utf-8"),
+      "vtt", "the server's WebVTT content type overrides an .srt-looking URL");
+    assert.equal(context.inferSubtitleFormat("https://cdn.example.test/captions/movie.vtt", "application/x-subrip"),
+      "srt", "SubRip MIME is authoritative when the URL suffix is misleading");
+    assert.equal(context.inferSubtitleFormat("https://cdn.example.test/captions/movie.srt"), "srt",
+      "the URL suffix remains the fallback when response MIME is unavailable");
+    assert.match(source, /inferSubtitleFormat\(url, item\.mimeType\)/,
+      "the candidate row uses observed response MIME when choosing its displayed/download format");
+  });
+
   test(browserName + ": scans live DOM resource sources and resolves relative URLs", async () => {
     const lazyImage = element("img", {
       "data-src": "/images/lazy.webp",
