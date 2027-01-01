@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_desktop_settings_exposes_persistent_file_visibility_switches() -> None:
     source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
     assert 'title="File visibility"' in source
+    assert 'Gtk.Button.new_from_icon_name("preferences-system-symbolic")' in source
     for key in ("documents", "png", "other_images", "archives", "fonts", "other"):
         assert f'("{key}",' in source
     assert '"hidden_file_types": [' in source
