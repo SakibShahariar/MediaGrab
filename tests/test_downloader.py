@@ -91,6 +91,47 @@ def server():
         httpd.server_close()
 
 
+def test_direct_download_uses_sanitized_source_page_referer(tmp_path: Path) -> None:
+    task = DownloadTask(
+        "https://cdn.example.test/video.mp4", tmp_path,
+        source_page_url="https://watch.example.test/watch/672?session=private#player",
+    )
+    requests = []
+
+    class Response:
+        headers = {"Content-Length": "1234"}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+    def fake_open(request):
+        requests.append(request)
+        return Response()
+
+    task._open = fake_open
+    assert task.probe_size() == 1234
+    assert len(requests) == 1
+    assert requests[0].get_header("Referer") == "https://watch.example.test/watch/672"
+    assert requests[0].get_header("Cookie") is None
+    assert task.source_page_url == "https://watch.example.test/watch/672"
+
+
+def test_direct_download_suppresses_unsafe_source_referers(tmp_path: Path) -> None:
+    downgraded = DownloadTask(
+        "http://cdn.example.test/video.mp4", tmp_path,
+        source_page_url="https://watch.example.test/watch/672?secret=private",
+    )
+    self_referrer = DownloadTask(
+        "https://watch.example.test/watch/672", tmp_path,
+        source_page_url="https://watch.example.test/watch/672?secret=private",
+    )
+    assert downgraded.source_page_url is None
+    assert self_referrer.source_page_url is None
+
+
 def test_filename_from_url() -> None:
     assert filename_from_url("https://example.test/files/my%20file.zip?token=abc") == "my file.zip"
     assert filename_from_url("https://example.test/") == "example.test"
