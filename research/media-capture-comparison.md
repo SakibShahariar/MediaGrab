@@ -96,7 +96,7 @@ Browser extension source remains byte-identical between Firefox and Chromium.
 - Otherwise, a size estimate from at most three distinct segment objects.
 - No fabricated total duration or size for a live playlist; only the moving-window segment count is exposed.
 
-The manifest-choice UI displays the resulting segment count, duration, and exact/estimated size. These bounded segment requests happen during manifest inspection, not as a post-selection transfer check. Browser-side HLS manifest expansion and native manifest inspection now send a sanitized source-page Referer to the root playlist, nested playlists and bounded segment-size requests; query strings and fragments are removed, and self-referrers and HTTPS-to-HTTP downgrade referrers are suppressed. Browser cookies remain omitted. The selected FFmpeg transfer does not yet inherit this page Referer.
+The manifest-choice UI displays the resulting segment count, duration, and exact/estimated size. These bounded segment requests happen during manifest inspection, not as a post-selection transfer check. Browser-side HLS manifest expansion and native manifest inspection now send a sanitized source-page Referer to the root playlist, nested playlists and bounded segment-size requests; when a source is found inside an iframe, the iframe's own page URL is preferred over the top-level watch page. Query strings and fragments are removed, and self-referrers and HTTPS-to-HTTP downgrade referrers are suppressed. Browser cookies remain omitted. The selected FFmpeg transfer does not yet inherit this page Referer.
 
 ### Regression coverage and CI
 
