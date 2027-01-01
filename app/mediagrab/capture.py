@@ -32,6 +32,10 @@ class HLSRendition:
     is_default: bool
     autoselect: bool
     forced: bool
+    duration_seconds: float | None = None
+    estimated_size_bytes: int | None = None
+    size_is_exact: bool = False
+    segment_count: int | None = None
 
 
 @dataclass(frozen=True)
