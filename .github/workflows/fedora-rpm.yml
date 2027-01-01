@@ -37,9 +37,40 @@ jobs:
             fedora:latest bash -euxo pipefail -c '
               dnf install -y rpm-build pyproject-rpm-macros python3-devel \
                 python3-setuptools python3-pytest python3-gobject gtk4 libadwaita \
-                ffmpeg-free desktop-file-utils appstream
+                ffmpeg-free desktop-file-utils appstream util-linux
               mkdir -p /rpmbuild/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
               cp /src/packaging/rpm/mediagrab.spec /rpmbuild/SPECS/
               rpmbuild -ba --define "_topdir /rpmbuild" /rpmbuild/SPECS/mediagrab.spec
               rpm -qpl /rpmbuild/RPMS/noarch/mediagrab-${MEDIAGRAB_VERSION}-1*.noarch.rpm
+              RPM_PATH="$(find /rpmbuild/RPMS/noarch -name "mediagrab-${MEDIAGRAB_VERSION}-1*.noarch.rpm" -print -quit)"
+              test -n "$RPM_PATH"
+              dnf install -y "$RPM_PATH"
+              rpm -q mediagrab
+
+              # Verify the installed service starts and responds as an ordinary
+              # unprivileged desktop user, not just as root during the build.
+              install -d -m 700 -o nobody -g nobody /tmp/mediagrab-smoke-runtime /tmp/mediagrab-smoke-state
+              runuser -u nobody -- env \
+                XDG_RUNTIME_DIR=/tmp/mediagrab-smoke-runtime \
+                XDG_STATE_HOME=/tmp/mediagrab-smoke-state \
+                python3 -m mediagrab.transfer_service \
+                >/tmp/mediagrab-service-smoke.log 2>&1 &
+              SERVICE_PID=$!
+              for attempt in $(seq 1 50); do
+                if [ -S /tmp/mediagrab-smoke-runtime/mediagrab/service.sock ]; then
+                  break
+                fi
+                if ! kill -0 "$SERVICE_PID" 2>/dev/null; then
+                  cat /tmp/mediagrab-service-smoke.log
+                  exit 1
+                fi
+                sleep 0.1
+              done
+              test -S /tmp/mediagrab-smoke-runtime/mediagrab/service.sock
+              runuser -u nobody -- env \
+                XDG_RUNTIME_DIR=/tmp/mediagrab-smoke-runtime \
+                XDG_STATE_HOME=/tmp/mediagrab-smoke-state \
+                python3 -c '\''from mediagrab.transfer_client import _exchange; r = _exchange({"command": "ping"}); assert r.get("ok"); print("installed service ping passed"); r = _exchange({"command": "shutdown"}); assert r.get("ok")'\''
+              wait "$SERVICE_PID"
+              rm -rf /tmp/mediagrab-smoke-runtime /tmp/mediagrab-smoke-state /tmp/mediagrab-service-smoke.log
             '
