@@ -11,8 +11,9 @@ from mediagrab.media_stream import MediaStreamTask
 
 
 class FakeProcess:
-    def __init__(self, lines: str, returncode: int):
+    def __init__(self, lines: str, returncode: int, stderr: str = ""):
         self.stdout = io.StringIO(lines)
+        self.stderr = io.StringIO(stderr)
         self.returncode = returncode
         self.terminated = False
 
@@ -97,11 +98,16 @@ def test_ffmpeg_failure_does_not_expose_url_or_leave_partial_output(
     )
     monkeypatch.setattr(
         "mediagrab.media_stream.subprocess.Popen",
-        lambda *_a, **_k: FakeProcess("", 1),
+        lambda *_a, **_k: FakeProcess(
+            "", 183, "https://cdn.example/master.m3u8?token=secret: HTTP error 403 Forbidden"
+        ),
     )
     with pytest.raises(DownloadError, match="FFmpeg could not download") as error:
         task.run()
     assert "secret" not in str(error.value)
+    assert "exit code 183" in str(error.value)
+    assert "HTTP error 403 Forbidden" in str(error.value)
+    assert "[media URL redacted]" in str(error.value)
     assert task.state == "failed"
     assert not (tmp_path / ".master.mediagrab-part.mkv").exists()
 
