@@ -1262,6 +1262,10 @@ class DownloadTask:
         received = offset
         total: int | None = None
         self._set_state("downloading")
+        if on_progress:
+            # Persist both reserved output and resumable partial paths before
+            # the first request so a crash during finalization is reconcilable.
+            on_progress(DownloadProgress(received, total, 0.0, "starting"))
         segmented: tuple[int, int] | None = None
         try:
             if self.connections > 1 and offset == 0:
