@@ -1001,6 +1001,13 @@ for (const browserName of EXTENSIONS) {
       {url:"https://hls.example.net/video/seg-2.ts",size:2000},
       {url:"https://hls.example.net/video/seg-3.ts",size:3000}
     ];
+    const variantSpecific = [
+      {url:"https://hls.example.net/video/seg-1.ts?rendition=1080",size:1000},
+      {url:"https://hls.example.net/video/seg-2.ts?rendition=1080",size:2000},
+      {url:"https://hls.example.net/video/seg-3.ts?rendition=1080",size:3000},
+      {url:"https://hls.example.net/video/seg-1.ts?rendition=2160",size:9000},
+      {url:"https://hls.example.net/video/seg-2.ts?rendition=2160",size:18000}
+    ];
     const context = {URL, candidateDedupKey:value=>value};
     vm.runInNewContext(code, context);
     assert.deepEqual(
@@ -1011,6 +1018,12 @@ for (const browserName of EXTENSIONS) {
       JSON.parse(JSON.stringify(context.observedHlsPlaylistSize(playlist, observed.slice(0,2)))),
       {size:4500,segmentCount:3,estimated:true,observedSegmentCount:2,observedDuration:12,totalDuration:18},
       "partial observations should produce a clearly-marked duration-based estimate"
+    );
+    const fourKPlaylist = {...playlist, text: playlist.text.replaceAll("seg-", "seg-").replace("1080p.m3u8", "2160p.m3u8")};
+    assert.deepEqual(
+      JSON.parse(JSON.stringify(context.observedHlsPlaylistSize(fourKPlaylist, variantSpecific))),
+      {size:40500,segmentCount:3,estimated:true,observedSegmentCount:2,observedDuration:12,totalDuration:18},
+      "rendition query parameters must remain part of segment identity"
     );
     const bitrateStart = source.indexOf("function estimateHlsVariantSize(");
     const bitrateEnd = source.indexOf("\nfunction observedHlsPlaylistSize(", bitrateStart);
