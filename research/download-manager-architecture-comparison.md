@@ -317,6 +317,10 @@ A retry used to remove an existing stream temporary file before launching a new 
 
 This is a conservative safety boundary, not stream resume. A future resumable stream engine would need durable segment identities and per-segment completion state; it must not treat a partially written container as resumable media.
 
+### FFmpeg failure diagnosis
+
+FFmpeg's process exit code is not enough to identify why a stream failed. MediaGrab now classifies only explicit, recognizable stderr evidence: HTTP 401/403, 404/410, 429/5xx, common network/DNS failures, invalid media/playlist data, and muxer/container incompatibility. Unknown diagnostics remain unknown, even when the exit code is 183. The app retains the exit code and bounded URL-redacted stderr, and emits a structured diagnostic category. This avoids telling users that a URL expired or authentication failed when the available evidence says neither.
+
 ### New diagnostics added in 0.1.28
 
 Privacy-safe structured events now record:
