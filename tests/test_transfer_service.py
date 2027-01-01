@@ -63,6 +63,42 @@ def test_ipc_rejects_oversized_message() -> None:
         writer.join(timeout=1)
 
 
+@pytest.mark.parametrize(("error_type", "expected_source_failure"), [
+    ("source", True),
+    ("ordinary", False),
+])
+def test_service_preserves_source_failure_signal_for_mirror_fallback(
+    error_type: str, expected_source_failure: bool, monkeypatch, tmp_path: Path,
+) -> None:
+    from mediagrab.downloader import DownloadError, DownloadSourceError
+    from mediagrab.task_manager import TaskManager
+
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    service = TransferService(tmp_path / "service.sock")
+    task_id = service.manager.submit("https://example.test/stream.m3u8")
+    service.manager.transition(task_id, "Running", process_pid=os.getpid())
+    service._progress[task_id] = {}
+
+    class FailingTask:
+        partial_path = None
+
+        def run(self, _progress):
+            error = (
+                DownloadSourceError("HTTP source unavailable")
+                if error_type == "source"
+                else DownloadError("FFmpeg container failure")
+            )
+            raise error
+
+    service._run(task_id, FailingTask())
+
+    record = service.manager.get(task_id)
+    assert record is not None
+    assert record["state"] == "Failed"
+    assert service._progress[task_id]["source_failure"] is expected_source_failure
+    assert service._progress[task_id]["detail"]
+
+
 def test_service_rejects_unknown_command(tmp_path: Path) -> None:
     service = TransferService(tmp_path / "service.sock")
     response = service._dispatch({"command": "unknown"})
