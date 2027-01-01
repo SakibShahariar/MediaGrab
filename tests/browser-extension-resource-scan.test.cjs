@@ -387,12 +387,12 @@ for (const browserName of EXTENSIONS) {
     assert.match(source, /data-server-url/);
     assert.match(source, /const serverNodes = doc\.querySelectorAll/);
     const identityStart = source.indexOf("function candidateDedupKey(");
-    const identityEnd = source.indexOf("\\nfunction candidateIdentityKey(", identityStart);
+    const identityEnd = source.indexOf("function candidateIdentityKey(", identityStart);
     const start = source.indexOf("function isSafeCrawlPageUrl(");
-    const end = source.indexOf("\\nasync function fetchCrawlPage(", start);
+    const end = source.indexOf("async function fetchCrawlPage(", start);
     const context = {URL, DOMException, classify: () => "Video file", priorityFor: () => 2};
-    vm.runInNewContext(source.slice(identityStart, identityEnd) + "\\n" +
-      source.slice(start, end) + "\\nthis.crawlPages = crawlPages;", context);
+    vm.runInNewContext(source.slice(identityStart, identityEnd) + ";" +
+      source.slice(start, end) + ";this.crawlPages = crawlPages;", context);
     const visited = [];
     const graph = {
       "https://watch.example.org/": {resources: [], pages: ["https://embed.example.net/player/42"]},
