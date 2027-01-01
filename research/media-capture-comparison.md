@@ -67,7 +67,7 @@ MediaGrab already supported HLS master-playlist parsing, quality variants, exter
 - The current-tab scanner mainly relied on resource timing and visible DOM resources. It did not comprehensively inspect inline scripts, embedded player configuration, common player APIs, or all accessible frames.
 - A direct media playlist was recognized as a video stream, but the direct-playlist choice did not carry the same segment-count, complete-duration, or sampled-size summary as a leaf variant expanded from a master playlist.
 - The browser handoff did not transfer cookies or arbitrary request headers. Background observation reads response Content-Type only; it does not collect request headers or response bodies.
-- Desktop manifest inspection and FFmpeg input creation did not have a general browser-origin request-context handoff. A CDN that requires a browser Referer or session cookie can therefore behave differently from Clint Gecko.
+- The initial audit found no general browser-origin request-context handoff. This is now partly closed: sanitized page Referer is carried through manifest inspection, FFmpeg inputs, and direct HTTP requests. Browser cookies and arbitrary request headers remain intentionally excluded, so authenticated-session-only sources can still behave differently from Clint Gecko.
 
 ## 3. Changes implemented on MediaGrab main
 
@@ -153,7 +153,7 @@ Getter models HLS master variants and renditions explicitly:
 - It probes a selected high-bandwidth media playlist for duration/live status and detects DRM before offering a normal download.
 - Where bandwidth metadata is clearly unreliable, it can measure variant and separate-audio resources to estimate actual bitrate.
 
-MediaGrab already expands master playlist audio groups and pairs compatible renditions with variants. The useful parity targets are stronger codec-aware audio-only identification, preserving all group metadata through nested masters, and testing default/in-band audio versus external audio renditions. The standalone-playlist work must remain conservative: `.m4s`/generic `.mp4` suffixes alone cannot distinguish audio from video CMAF.
+MediaGrab expands master playlist audio groups and pairs compatible renditions with variants. It now also classifies codec-declared audio-only variants separately (audio codec present, no video codec or resolution) and routes HLS audio renditions through the audio-only FFmpeg path. Remaining parity targets are preserving all group metadata through nested masters and testing default/in-band audio versus external audio renditions. Standalone-playlist work must remain conservative: `.m4s`/generic `.mp4` suffixes alone cannot distinguish audio from video CMAF.
 
 ### Resume, live recording and request context
 
