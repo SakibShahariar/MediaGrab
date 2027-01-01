@@ -16,6 +16,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from mediagrab.checksum import ChecksumMismatchError, verify_file
 from mediagrab.downloader import DownloadError, DownloadPaused, DownloadSourceError
 from mediagrab.task_factory import create_download_task
 from mediagrab.task_manager import TaskManager
@@ -125,6 +126,47 @@ def _remove_stale_ffmpeg_output(path: str | None) -> bool:
         return True
     except OSError:
         return False
+
+
+def _recovered_completed_output(task: dict[str, Any]) -> tuple[str, int] | None:
+    """Recognize an atomic final rename that happened just before service death."""
+    final_path = task.get("final_path")
+    temporary_path = task.get("temporary_path")
+    if not isinstance(final_path, str) or not final_path:
+        return None
+    if not isinstance(temporary_path, str) or not temporary_path:
+        return None
+    child_pid = task.get("child_process_pid")
+    child_started = task.get("child_process_started")
+    if (
+        isinstance(child_pid, int) and child_pid > 0
+        and isinstance(child_started, str) and child_started
+        and _process_start_identity(child_pid) == child_started
+    ):
+        # A live FFmpeg child cannot have completed its final atomic rename.
+        return None
+    target = Path(final_path)
+    partial = Path(temporary_path)
+    try:
+        if partial.exists() or partial.is_symlink():
+            return None
+        metadata = target.lstat()
+        if (
+            not stat.S_ISREG(metadata.st_mode)
+            or metadata.st_uid != os.getuid()
+            or metadata.st_size <= 0
+        ):
+            return None
+        expected_bytes = task.get("expected_bytes")
+        if isinstance(expected_bytes, int) and expected_bytes != metadata.st_size:
+            return None
+        options = task.get("payload", {}).get("options", {})
+        expected_checksum = options.get("expected_checksum") if isinstance(options, dict) else None
+        if expected_checksum:
+            verify_file(target, expected_checksum)
+        return str(target), metadata.st_size
+    except (OSError, ValueError, TypeError, ChecksumMismatchError):
+        return None
 
 
 def _read_message(stream: socket.socket) -> dict[str, Any]:
@@ -376,8 +418,11 @@ class TransferService:
                     }
                 temporary = getattr(task, "partial_path", None)
                 temporary_path = str(temporary) if isinstance(temporary, Path) else None
+                final = getattr(task, "final_path", None)
+                final_path = str(final) if isinstance(final, Path) else None
                 with _LOCK:
                     self._progress[task_id]["temporary_path"] = temporary_path
+                    self._progress[task_id]["final_path"] = final_path
                 child_pid = getattr(task, "process_pid", None)
                 child_started = getattr(task, "process_started", None)
                 try:
@@ -386,6 +431,7 @@ class TransferService:
                         temporary_path=temporary_path,
                         child_process_pid=child_pid,
                         child_process_started=child_started,
+                        final_path=final_path,
                     )
                 except (KeyError, ValueError):
                     pass
