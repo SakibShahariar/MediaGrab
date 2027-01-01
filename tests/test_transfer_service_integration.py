@@ -64,12 +64,12 @@ def test_http_transfer_runs_in_service_and_reconnects_over_ipc(
 
         # Submit from a separate short-lived client process. Its exit must not
         # own, cancel, or otherwise affect the service-side transfer worker.
-        submit_script = (
-            "import json\\n"
-            "from mediagrab.transfer_client import TransferClient\\n"
-            f"result = TransferClient(start=False).submit({task_id!r}, {url!r}, {str(destination)!r}, {{'filename': 'payload.bin'}})\\n"
-            "print(json.dumps(result))"
-        )
+        submit_script = "\\n".join([
+            "import json",
+            "from mediagrab.transfer_client import TransferClient",
+            f"result = TransferClient(start=False).submit({task_id!r}, {url!r}, {str(destination)!r}, {{'filename': 'payload.bin'}})",
+            "print(json.dumps(result))",
+        ])
         submitted = subprocess.run(
             [sys.executable, "-c", submit_script],
             check=True, capture_output=True, text=True,
@@ -79,21 +79,21 @@ def test_http_transfer_runs_in_service_and_reconnects_over_ipc(
 
         # A second process reconnects after the submitter has exited and waits
         # for the exact same task to finish under service ownership.
-        observe_script = (
-            "import json, time\\n"
-            "from mediagrab.transfer_client import TransferClient\\n"
-            "client = TransferClient(start=False)\\n"
-            f"task_id = {task_id!r}\\n"
-            "deadline = time.monotonic() + 10\\n"
-            "while time.monotonic() < deadline:\\n"
-            "    record = next((item for item in client.list() if item['task_id'] == task_id), None)\\n"
-            "    if record and record['state'] in {'Completed', 'Failed'}:\\n"
-            "        print(json.dumps(record))\\n"
-            "        break\\n"
-            "    time.sleep(0.05)\\n"
-            "else:\\n"
-            "    raise SystemExit('service task did not reach a terminal state')"
-        )
+        observe_script = "\\n".join([
+            "import json, time",
+            "from mediagrab.transfer_client import TransferClient",
+            "client = TransferClient(start=False)",
+            f"task_id = {task_id!r}",
+            "deadline = time.monotonic() + 10",
+            "while time.monotonic() < deadline:",
+            "    record = next((item for item in client.list() if item['task_id'] == task_id), None)",
+            "    if record and record['state'] in {'Completed', 'Failed'}:",
+            "        print(json.dumps(record))",
+            "        break",
+            "    time.sleep(0.05)",
+            "else:",
+            "    raise SystemExit('service task did not reach a terminal state')",
+        ])
         observed_process = subprocess.run(
             [sys.executable, "-c", observe_script],
             check=True, capture_output=True, text=True,
