@@ -283,7 +283,22 @@ api.permissions.onRemoved.addListener((removed) => {
 
 const SHARED_SCAN_LEASES_KEY = "mediagrabSharedScanLeases";
 let sharedScanLeaseQueue = Promise.resolve();
+const PAGE_CHANGE_KEY = "mediagrabPageChangeSignal";
 api.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message && message.type === "mediagrab:page-change") {
+    const tabId = sender && sender.tab && sender.tab.id;
+    if (!Number.isInteger(tabId) || tabId < 0) {
+      sendResponse({ok: false});
+      return false;
+    }
+    api.storage.session.set({[PAGE_CHANGE_KEY]: {
+      tabId, frameId: Number.isInteger(sender.frameId) ? sender.frameId : null,
+      pageUrl: typeof sender.url === "string" ? sender.url :
+        typeof message.pageUrl === "string" ? message.pageUrl : "",
+      at: Date.now()
+    }}).then(() => sendResponse({ok: true})).catch(() => sendResponse({ok: false}));
+    return true;
+  }
   if (message && message.type === "mediagrab:page-media") {
     const tabId = sender && sender.tab && sender.tab.id;
     if (!Number.isInteger(tabId) || tabId < 0 || !Array.isArray(message.candidates)) {
