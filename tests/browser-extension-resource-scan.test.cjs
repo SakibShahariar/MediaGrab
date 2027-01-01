@@ -1026,8 +1026,8 @@ for (const browserName of EXTENSIONS) {
           bandwidth:2600000, audioGroupId:"aud-main", subtitleGroupId:"subs-main"}
       ],
       audio: [
-        {url:"https://cdn.example.net/a/en.m3u8", groupId:"aud-main", language:"en",
-          label:"English", channels:"2", isDefault:true, autoSelect:true},
+        {url:"", groupId:"aud-main", language:"en",
+          label:"Embedded English", channels:"2", isDefault:true, autoSelect:true, inBand:true},
         {url:"https://cdn.example.net/a/pt.m3u8", groupId:"aud-main", language:"pt",
           label:"Portuguese", channels:"2"},
         {url:"https://cdn.example.net/a/unrelated.m3u8", groupId:"other", language:"fr",
@@ -1045,6 +1045,8 @@ for (const browserName of EXTENSIONS) {
     assert.match(master, /BANDWIDTH=5200000/);
     assert.match(master, /AVERAGE-BANDWIDTH=4700000/);
     assert.match(master, /https:\/\/cdn\.example\.net\/a\/pt\.m3u8/);
+    assert.match(master, /NAME="Embedded English"/);
+    assert.doesNotMatch(master, /URI=""/, "in-band audio must not be serialized with an empty URI");
     assert.doesNotMatch(master, /unrelated\.m3u8/);
     assert.equal(master.split("#EXT-X-STREAM-INF:").length - 1, 2);
   });
@@ -1061,7 +1063,7 @@ for (const browserName of EXTENSIONS) {
       "\nthis.expandHlsManifest = expandHlsManifest; this.splitHlsVariantRows = splitHlsVariantRows;";
     const masterUrl = "https://media.example.org/movie/master.m3u8";
     const playlist = ["#EXTM3U",
-      '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="English",LANGUAGE="en",DEFAULT=YES,AUTOSELECT=YES,URI="../audio/en.m3u8"',
+      '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="English",LANGUAGE="en",DEFAULT=YES,AUTOSELECT=YES',
       '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="Português",LANGUAGE="pt",URI="../audio/pt.m3u8"',
       '#EXT-X-STREAM-INF:BANDWIDTH=900000,AVERAGE-BANDWIDTH=780000,RESOLUTION=640x360,AUDIO="aud"', "hls-360p.m3u8",
       '#EXT-X-STREAM-INF:BANDWIDTH=2400000,AVERAGE-BANDWIDTH=1900000,RESOLUTION=1280x720,AUDIO="aud"', "hls-720p.m3u8", ""].join("\n");
@@ -1080,11 +1082,15 @@ for (const browserName of EXTENSIONS) {
       "https://media.example.org/movie/hls-360p.m3u8","https://media.example.org/movie/hls-720p.m3u8"]);
     assert.ok(videos.every(item=>!Array.isArray(item.variants)));
     assert.ok(videos.every(item=>item.observedUrl===masterUrl));
-    assert.ok(videos.every(item=>item.audioUrl==="https://media.example.org/audio/en.m3u8"));
+    assert.ok(videos.every(item=>item.audioUrl===null));
+    assert.ok(videos.every(item=>item.audioLabel==="Embedded audio · English"));
     assert.ok(videos.every(item=>item.audioChoices.length===2));
     assert.deepEqual(Array.from(videos[0].audioChoices, choice=>choice.language), ["en","pt"]);
     assert.deepEqual(Array.from(videos[0].audioChoices, choice=>choice.isDefault), [true,false]);
-    assert.equal(audio.length,2);
+    assert.deepEqual(Array.from(videos[0].audioChoices, choice=>choice.inBand), [true,false]);
+    assert.equal(videos[0].audioChoices[0].url, "");
+    assert.equal(audio.length,1);
+    assert.equal(audio[0].language, "pt");
     const single = await context.expandHlsManifest(masterUrl,{observed:false},
       {url:masterUrl,text:["#EXTM3U",'#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360',"hls-360p.m3u8",""].join("\n")});
     assert.equal(context.splitHlsVariantRows(single).filter(item=>item.kind==="Video file").length,1);
