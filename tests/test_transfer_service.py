@@ -332,3 +332,103 @@ def test_service_restart_stops_real_orphan_ffmpeg_and_removes_its_output(
             service._dispatch({"command": "shutdown"})
             worker.join(timeout=3)
             assert not worker.is_alive()
+
+
+
+def test_service_restart_recovers_completed_atomic_rename(
+    monkeypatch, tmp_path: Path,
+) -> None:
+    from mediagrab.task_manager import TaskManager
+
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    destination = tmp_path / "downloads"
+    destination.mkdir()
+    final_path = destination / "finished.bin"
+    payload = b"complete output persisted before service transition"
+    final_path.write_bytes(payload)
+    partial_path = destination / "finished.bin.part"
+
+    manager = TaskManager()
+    task_id = manager.submit(
+        "https://example.test/finished.bin",
+        output_path=str(destination), engine="http",
+    )
+    manager.transition(
+        task_id, "Running", process_pid=999999999,
+        process_started="dead-service",
+    )
+    manager.checkpoint(
+        task_id, bytes_received=len(payload), expected_bytes=len(payload),
+        temporary_path=str(partial_path), final_path=str(final_path),
+    )
+
+    service = TransferService(tmp_path / "runtime" / "service.sock")
+    worker = threading.Thread(target=service.serve_forever, daemon=True)
+    worker.start()
+    try:
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            recovered = manager.get(task_id)
+            if recovered is not None and recovered["state"] == "Completed":
+                break
+            time.sleep(0.02)
+        assert recovered is not None
+        assert recovered["state"] == "Completed"
+        assert recovered["output_path"] == str(final_path)
+        assert recovered["final_path"] == str(final_path)
+        assert recovered["temporary_path"] is None
+        assert recovered["bytes_received"] == len(payload)
+        assert recovered["expected_bytes"] == len(payload)
+        assert final_path.read_bytes() == payload
+    finally:
+        service._dispatch({"command": "shutdown"})
+        worker.join(timeout=3)
+        assert not worker.is_alive()
+
+
+def test_service_restart_does_not_finalize_when_partial_still_exists(
+    monkeypatch, tmp_path: Path,
+) -> None:
+    from mediagrab.task_manager import TaskManager
+
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    destination = tmp_path / "downloads"
+    destination.mkdir()
+    final_path = destination / "unfinished.bin"
+    final_path.write_bytes(b"some output")
+    partial_path = destination / "unfinished.bin.part"
+    partial_path.write_bytes(b"still writing")
+
+    manager = TaskManager()
+    task_id = manager.submit(
+        "https://example.test/unfinished.bin",
+        output_path=str(destination), engine="http",
+    )
+    manager.transition(
+        task_id, "Running", process_pid=999999999,
+        process_started="dead-service",
+    )
+    manager.checkpoint(
+        task_id, bytes_received=5, temporary_path=str(partial_path),
+        final_path=str(final_path),
+    )
+
+    service = TransferService(tmp_path / "runtime" / "service.sock")
+    worker = threading.Thread(target=service.serve_forever, daemon=True)
+    worker.start()
+    try:
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            recovered = manager.get(task_id)
+            if recovered is not None and recovered["state"] == "Interrupted":
+                break
+            time.sleep(0.02)
+        assert recovered is not None
+        assert recovered["state"] == "Interrupted"
+        assert recovered["output_path"] == str(destination)
+        assert recovered["temporary_path"] == str(partial_path)
+        assert partial_path.read_bytes() == b"still writing"
+    finally:
+        service._dispatch({"command": "shutdown"})
+        worker.join(timeout=3)
+        assert not worker.is_alive()
