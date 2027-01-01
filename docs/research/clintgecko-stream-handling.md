@@ -43,7 +43,7 @@ MediaGrab already improves on the three-sample approach: it samples up to twelve
 
 MediaGrab parses representation IDs, bandwidth, dimensions, MIME types, codecs, language, explicit BaseURL values, and dynamic-MPD timing metadata. It deliberately avoids fabricating a direct media URL for SegmentTemplate/SegmentList resources.
 
-A useful next enhancement is static-MPD duration-aware estimates for explicit representation combinations, with audio included only when selected. Dynamic MPDs must not be assigned a finite total based on a moving live window. This study records that as follow-up work rather than adding an unsafe estimate without duration/period and representation-selection semantics.
+**Implemented in 0.1.56–0.1.57:** For a single-period static MPD with a valid ISO-8601 `mediaPresentationDuration`, MediaGrab now exposes a per-representation approximate size using declared bandwidth × duration ÷ 8. Audio representations are estimated independently so the planner can account for a selected audio track without silently adding every audio rendition. Dynamic MPDs and multi-period static MPDs remain unknown rather than receiving a misleading finite estimate. This remains metadata-based, not exact segment accounting.
 
 ## 3. Request context and protected resources
 
@@ -95,7 +95,7 @@ Do not copy ClintGecko's retry counts blindly. Retry decisions must reflect Medi
 | fMP4 initialization | Includes initialization object in stream work | Initialization size counted separately |
 | Separate audio | Track-aware combinations | External audio renditions can be selected as FFmpeg inputs |
 | Live HLS | Polling and seen-segment persistence | FFmpeg live input; no total size claim |
-| DASH static VOD | Duration × selected representation bandwidth | Representation metadata parsed; finite size estimate remains follow-up |
+| DASH static VOD | Duration × selected representation bandwidth | 0.1.56–0.1.57 per-representation estimates for single-period MPDs; multi-period remains unknown |
 | DASH dynamic/live | Live MPD metadata and refresh | Dynamic metadata preserved; no fabricated finite total |
 | Missing HEAD length | Ranged GET fallback | HEAD then bounded ranged GET during inspection |
 | Cookie-protected media | Carries browser cookies/additional headers | Cookies/Auth are not collected or transferred |
@@ -124,6 +124,6 @@ MediaGrab:
 ## 8. Follow-up implementation priorities
 
 1. Design a native segmented HLS/DASH transfer engine with durable segment state and resume; keep FFmpeg as a fallback for unsupported manifests and containers.
-2. Add conservative static DASH size estimates only after MPD duration and selected audio/video combination semantics are represented explicitly.
+2. Extend static DASH estimates to multi-period MPDs only when each period's effective duration and selected audio/video combination can be derived safely.
 3. Improve authenticated request-context support only with a deliberate privacy/security design; Referer alone is not equivalent to cookies or Authorization.
 4. Continue testing HLS size estimates against actual completed outputs across VBR, byte-range, fMP4, separate audio, and unusual CDN behavior.
