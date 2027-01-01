@@ -1866,12 +1866,14 @@ async function expandHlsManifest(url, sourceItem, result = null) {
     } else if (line.startsWith("#EXT-X-MEDIA:")) {
       const attrs = parseHlsAttributes(line.slice(line.indexOf(":") + 1));
       const kind = (attrs.TYPE || "").toLowerCase();
-      if ((kind === "audio" || kind === "subtitles") && attrs.URI) {
+      if (kind === "audio" || kind === "subtitles") {
+        const rawUri = String(attrs.URI || "").trim();
+        if (kind === "subtitles" && !rawUri) continue;
         renditions.push({
           kind, name: attrs.NAME || "", language: attrs.LANGUAGE || attrs["ASSOC-LANGUAGE"] || "",
           group: attrs["GROUP-ID"] || "", isDefault: attrs.DEFAULT === "YES",
-          autoSelect: attrs.AUTOSELECT === "YES",
-          url: new URL(attrs.URI, playlist.url).href
+          autoSelect: attrs.AUTOSELECT === "YES", inBand: kind === "audio" && !rawUri,
+          url: rawUri ? new URL(rawUri, playlist.url).href : ""
         });
       }
     } else if (line && !line.startsWith("#") && pending) {
@@ -1896,15 +1898,21 @@ async function expandHlsManifest(url, sourceItem, result = null) {
     const audioTracks = renditions.filter(track =>
       track.kind === "audio" && track.group === variant.audioGroup);
     variant.audioChoices = audioTracks.map(track => ({
-      url: track.url,
-      label: track.name || track.language || "Audio",
+      url: track.url || "",
+      label: track.inBand
+        ? "Embedded audio · " + (track.name || track.language || "Default")
+        : track.name || track.language || "Audio",
       language: track.language || "",
+      inBand: track.inBand === true,
       isDefault: track.isDefault === true,
       autoSelect: track.autoSelect === true
     }));
     const audioTrack = audioTracks.find(track => track.isDefault) ||
       audioTracks.find(track => track.autoSelect) || audioTracks[0];
-    variant.audioUrl = audioTrack ? audioTrack.url : null;
+    variant.audioUrl = audioTrack?.url || null;
+    variant.audioLabel = audioTrack?.inBand
+      ? "Embedded audio · " + (audioTrack.name || audioTrack.language || "Default")
+      : audioTrack ? (audioTrack.name || audioTrack.language || "Audio") : "";
   }
   const output = [];
   const videoVariants = variants.filter(variant => variant.audioOnly !== true);
@@ -1917,6 +1925,9 @@ async function expandHlsManifest(url, sourceItem, result = null) {
       filename: "", size: null, estimatedSize: false, duration: null,
       format: "m4a", mediaKind: "hls", audioOnly: true,
       audioUrl: variant.audioUrl, audioChoices: variant.audioChoices,
+      audioLabel: selectedAudio?.inBand
+        ? "Embedded audio · " + (selectedAudio.name || selectedAudio.language || "Default")
+        : selectedAudio ? (selectedAudio.name || selectedAudio.language || "Audio") : "",
       language: selectedAudio?.language || "",
       bandwidth: variant.bandwidth, codecs: variant.codecs,
       label: "Audio-only HLS" + (selectedAudio?.language ? " · " + selectedAudio.language : "")
@@ -1930,7 +1941,7 @@ async function expandHlsManifest(url, sourceItem, result = null) {
       url, kind: "Video file", priority: 2, observed: sourceItem.observed,
       filename: "", format: "mp4", mediaKind: "hls", variants: videoVariants,
       height: preferred.height, bandwidth: preferred.bandwidth, label: preferred.label,
-      audioUrl: preferred.audioUrl, duration: pageMeta.videoUrl &&
+      audioUrl: preferred.audioUrl, audioLabel: preferred.audioLabel || "", duration: pageMeta.videoUrl &&
         candidateDedupKey(pageMeta.videoUrl) === candidateDedupKey(url) ? pageMeta.duration : null,
       thumbnail: pageMeta.videoUrl &&
         candidateDedupKey(pageMeta.videoUrl) === candidateDedupKey(url) ? pageMeta.thumbnail : ""
@@ -1949,6 +1960,7 @@ async function expandHlsManifest(url, sourceItem, result = null) {
     });
   }
   for (const track of renditions) {
+    if (track.kind === "audio" && !track.url) continue;
     const language = track.language || track.name;
     output.push({
       url: track.url, kind: track.kind === "audio" ? "Audio file" : "Subtitle file",
@@ -1979,6 +1991,7 @@ function splitHlsVariantRows(rows) {
         averageBandwidth: Number(variant.averageBandwidth) || 0,
         audioUrl: variant.audioUrl || null,
         audioChoices: Array.isArray(variant.audioChoices) ? variant.audioChoices : [],
+        audioLabel: variant.audioLabel || row.audioLabel || "",
         label: variant.label || (variant.height ? String(variant.height) + "p" : "HLS stream"),
         representationId: variant.representationId || row.representationId || null
       });
@@ -2132,6 +2145,7 @@ function candidateDetailRows(url, item, pageUrl, titleText, outputFormat) {
   if (language && (item.kind || "").includes("Subtitle")) {
     rows.push(["Language", languageLabel(String(language).split(/[-_]/, 1)[0])]);
   }
+  if (item.audioLabel) rows.push(["Audio track", item.audioLabel]);
   return rows;
 }
 
@@ -2606,7 +2620,7 @@ function addCandidate(url, item, tabId, pageUrl = "") {
   });
   actions.append(detailsToggle);
 
-  if (isVideoCandidate && audioChoices.length > 1) {
+  if ((isVideoCandidate || item.audioOnly === true) && audioChoices.length > 1) {
     const audioLabel = document.createElement("label");
     audioLabel.className = "audio-track-select-wrap";
     audioLabel.textContent = "Audio ";
@@ -2616,9 +2630,9 @@ function addCandidate(url, item, tabId, pageUrl = "") {
     for (const choice of audioChoices) {
       if (!choice || typeof choice.url !== "string") continue;
       const option = document.createElement("option");
-      option.value = choice.url;
+      option.value = choice.url || "";
       option.textContent = choice.label || choice.language || "Audio";
-      option.selected = choice.url === activeAudioUrl;
+      option.selected = (choice.url || null) === activeAudioUrl;
       audioSelect.append(option);
     }
     audioSelect.addEventListener("change", () => {
