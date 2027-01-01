@@ -750,7 +750,7 @@ def test_output_reservation_is_released_when_ffmpeg_cannot_start(
         raise FileNotFoundError("ffmpeg executable disappeared")
 
     monkeypatch.setattr("mediagrab.media_stream.subprocess.Popen", fail_to_start)
-    with pytest.raises(DownloadError, match="Could not run FFmpeg"):
+    with pytest.raises(DownloadError, match="FFmpeg executable was not found"):
         task.run()
 
     claimed = reserve_output_path(tmp_path, "same.mkv")
