@@ -382,6 +382,40 @@ for (const browserName of EXTENSIONS) {
     assert.ok(result.candidates.every(item=>item.sourceTitle));
   });
 
+  test(browserName + ": follows explicit alternate server pages but keeps each server crawl same-origin", async () => {
+    assert.match(source, /addPage\(element\.getAttribute\("src"\), true\)/);
+    assert.match(source, /data-server-url/);
+    assert.match(source, /const serverNodes = doc\.querySelectorAll/);
+    const identityStart = source.indexOf("function candidateDedupKey(");
+    const identityEnd = source.indexOf("\\nfunction candidateIdentityKey(", identityStart);
+    const start = source.indexOf("function isSafeCrawlPageUrl(");
+    const end = source.indexOf("\\nasync function fetchCrawlPage(", start);
+    const context = {URL, DOMException, classify: () => "Video file", priorityFor: () => 2};
+    vm.runInNewContext(source.slice(identityStart, identityEnd) + "\\n" +
+      source.slice(start, end) + "\\nthis.crawlPages = crawlPages;", context);
+    const visited = [];
+    const graph = {
+      "https://watch.example.org/": {resources: [], pages: ["https://embed.example.net/player/42"]},
+      "https://embed.example.net/player/42": {
+        title: "Alternate server",
+        resources: [{url: "https://cdn.example.net/stream/master.m3u8", hint: "hls"}],
+        pages: ["/related", "https://unrelated.example.com/other"]
+      },
+      "https://embed.example.net/related": {resources: [], pages: []}
+    };
+    const result = await context.crawlPages("https://watch.example.org/", 2, 5, async url => {
+      visited.push(url);
+      return graph[url];
+    });
+    assert.deepEqual(visited, [
+      "https://watch.example.org/",
+      "https://embed.example.net/player/42",
+      "https://embed.example.net/related"
+    ]);
+    assert.equal(result.candidates.length, 1);
+    assert.equal(result.candidates[0].sourceTitle, "Alternate server");
+  });
+
   test(browserName + ": canonicalizes duplicate crawled media URLs but preserves quality variants", async () => {
     const identityStart = source.indexOf("function candidateDedupKey(");
     const identityEnd = source.indexOf("\nfunction candidateIdentityKey(", identityStart);
