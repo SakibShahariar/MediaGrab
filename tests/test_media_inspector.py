@@ -483,6 +483,34 @@ shared.mp4
     assert exact is True
 
 
+def test_hls_incomplete_byte_range_metadata_does_not_probe_whole_resource(monkeypatch):
+    from mediagrab.media_inspector import _summarize_hls_media_playlist
+
+    probes = []
+    monkeypatch.setattr(
+        "mediagrab.media_inspector._hls_segment_size",
+        lambda url, **_kwargs: probes.append(url) or 50_000,
+    )
+    playlist = """#EXTM3U
+#EXTINF:4.0,
+#EXT-X-BYTERANGE:200@0
+shared.mp4
+#EXTINF:4.0,
+#EXT-X-BYTERANGE:invalid
+shared.mp4
+#EXT-X-ENDLIST
+"""
+    count, duration, estimate, exact = _summarize_hls_media_playlist(
+        "https://cdn.example.test/video/index.m3u8", playlist, timeout=2,
+    )
+
+    assert count == 2
+    assert duration == 8.0
+    assert estimate is None
+    assert exact is False
+    assert probes == []
+
+
 def test_hls_exact_size_handles_initialization_map(monkeypatch):
     from mediagrab.media_inspector import _hls_exact_size
 
