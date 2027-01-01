@@ -717,6 +717,7 @@ function scanTab(tabId) {
         if (typeof window === "undefined") return [];
         const found = [];
         const seen = new Set();
+        const sourcePage = (() => { try { return location.href; } catch { return ""; } })();
         const read = (object, name) => {
           try { return object ? object[name] : undefined; } catch { return undefined; }
         };
@@ -730,7 +731,7 @@ function scanTab(tabId) {
             const key = hint + "|" + value;
             if (seen.has(key)) return;
             seen.add(key);
-            found.push({url: value, hint, ...extra, sourcePage: location.href});
+            found.push({url: value, hint, ...extra, sourcePage});
           } catch {}
         };
         const scanned = new WeakSet();
