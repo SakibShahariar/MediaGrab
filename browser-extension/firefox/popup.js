@@ -657,8 +657,14 @@ function scanTab(tabId) {
                 if (!track) continue;
                 const url = readPlayerProp(track, "url");
                 if (typeof url !== "string") continue;
+                let normalizedTrackUrl;
+                try {
+                  const parsedTrackUrl = new URL(url, document.baseURI);
+                  if (!/^https?:$/.test(parsedTrackUrl.protocol) || parsedTrackUrl.username || parsedTrackUrl.password) continue;
+                  normalizedTrackUrl = parsedTrackUrl.href;
+                } catch { continue; }
                 const metadata = {
-                  url,
+                  url: normalizedTrackUrl,
                   language: String(readPlayerProp(track, "lang") || readPlayerProp(track, "language") || "").slice(0, 16),
                   label: String(readPlayerProp(track, "name") || readPlayerProp(track, "label") || "").slice(0, 80),
                   groupId: String(readPlayerProp(track, "groupId") || "").slice(0, 128),
