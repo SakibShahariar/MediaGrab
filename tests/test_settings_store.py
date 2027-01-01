@@ -259,7 +259,7 @@ def test_appearance_settings_are_validated(tmp_path: Path) -> None:
 def test_hidden_file_type_preferences_are_persisted_and_validated(tmp_path: Path) -> None:
     path = tmp_path / "settings.json"
     defaults = load_settings(path)
-    assert defaults["hidden_file_types"] == ["documents", "png"]
+    assert defaults["hidden_file_types"] == ["documents"]
     save_settings({
         "download_directory": str(tmp_path / "Downloads"),
         "hidden_file_types": ["archives", "fonts", "images"],
@@ -283,4 +283,4 @@ def test_invalid_saved_hidden_file_types_fall_back_to_safe_defaults(tmp_path: Pa
         "download_directory": str(tmp_path / "Downloads"),
         "hidden_file_types": ["documents", "unknown"],
     }), encoding="utf-8")
-    assert load_settings(path)["hidden_file_types"] == ["documents", "png"]
+    assert load_settings(path)["hidden_file_types"] == ["documents"]
