@@ -2838,11 +2838,17 @@ async function scanActiveTab(options = {}) {
         const flattened = await expandHlsVariantTree(group.variants, sourceItem, state);
         if (flattened.length) group.variants = flattened;
         const variantKeys = new Set(group.variants.map(variant => candidateDedupKey(variant.url)));
+        const renditionKeys = new Set([
+          ...(Array.isArray(playerItem.playerGroup.audio) ? playerItem.playerGroup.audio : []),
+          ...(Array.isArray(playerItem.playerGroup.subtitles) ? playerItem.playerGroup.subtitles : [])
+        ].map(track => track && typeof track.url === "string" ? candidateDedupKey(track.url) : ""));
         hiddenHlsChildren.add(candidateDedupKey(playerItem.url));
         for (const key of variantKeys) hiddenHlsChildren.add(key);
+        for (const key of renditionKeys) if (key) hiddenHlsChildren.add(key);
         for (const [key, candidate] of expanded.entries()) {
-          if (candidateDedupKey(candidate.url) === candidateDedupKey(playerItem.url) ||
-              variantKeys.has(candidateDedupKey(candidate.url))) expanded.delete(key);
+          const resourceKey = candidateDedupKey(candidate.url);
+          if (resourceKey === candidateDedupKey(playerItem.url) ||
+              variantKeys.has(resourceKey) || renditionKeys.has(resourceKey)) expanded.delete(key);
         }
         const preferred = [...group.variants].sort((a,b) =>
           (Number(b.height)||0)-(Number(a.height)||0) || (Number(b.bandwidth)||0)-(Number(a.bandwidth)||0))[0];
