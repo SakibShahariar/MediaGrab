@@ -11,7 +11,9 @@ def test_subtitle_only_manifests_do_not_offer_video_containers() -> None:
     source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
     block = source[source.index("    def _show_manifest_choices("):source.index("    def _variant_label(")]
     # Streams become selectable rows; MP4 is only used for real video.
-    assert 'output_format="mp4" if result.has_video_stream else None' in block
+    assert 'output_format="m4a" if audio_only else "mp4"' in block
+    assert "result.has_audio_stream" in block
+    assert "audio_only=audio_only" in block
     assert 'output_format="vtt"' in block
     assert 'audio_only=True' in block
     assert 'variant.url, label=label, output_format="mp4",' in block
