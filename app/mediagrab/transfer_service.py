@@ -64,7 +64,7 @@ def _stop_matching_ffmpeg(pid: int, started: str, temporary_path: str | None) ->
     proc = Path(f"/proc/{pid}")
     try:
         executable = os.path.basename(os.readlink(proc / "exe"))
-        arguments = (proc / "cmdline").read_bytes().split(b"\\0")
+        arguments = (proc / "cmdline").read_bytes().split(b"\0")
     except OSError:
         return False
     if executable not in {"ffmpeg", "ffmpeg_g"}:
