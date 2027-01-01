@@ -3026,7 +3026,13 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             or self.active_status != "All"
         )
         no_matches = bool(self._rows) and filtered and matching_count == 0
-        if no_matches:
+        hidden_only = bool(self._rows) and not filtered and matching_count == 0
+        if hidden_only:
+            self._empty_page.set_title(_("Files hidden by settings"))
+            self._empty_page.set_description(
+                "Change File visibility in Settings to show hidden documents, images, and other files."
+            )
+        elif no_matches:
             self._empty_page.set_title(_("No matching downloads"))
             self._empty_page.set_description(
                 "No downloads match the current search or filters."
