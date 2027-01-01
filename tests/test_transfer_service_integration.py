@@ -29,6 +29,19 @@ class _PayloadHandler(BaseHTTPRequestHandler):
         pass
 
 
+def _wait_for_transfer_client(timeout: float = 4.0) -> TransferClient:
+    """Wait for the service socket to become connectable, not merely to exist."""
+    deadline = time.monotonic() + timeout
+    last_error: OSError | None = None
+    while time.monotonic() < deadline:
+        try:
+            return TransferClient(start=False)
+        except OSError as exc:
+            last_error = exc
+            time.sleep(0.01)
+    raise AssertionError("transfer service did not become IPC-ready") from last_error
+
+
 def test_http_transfer_runs_in_service_and_reconnects_over_ipc(
     monkeypatch, tmp_path: Path,
 ) -> None:
@@ -299,11 +312,7 @@ def test_service_pause_resume_and_cancel_over_ipc(monkeypatch, tmp_path: Path) -
     service_thread = threading.Thread(target=service.serve_forever, daemon=True)
     service_thread.start()
     try:
-        deadline = time.monotonic() + 4
-        while not service.path.exists() and time.monotonic() < deadline:
-            time.sleep(0.01)
-        assert service.path.exists()
-        client = TransferClient(start=False)
+        client = _wait_for_transfer_client()
         url = f"http://127.0.0.1:{http.server_port}/resumable.bin"
         options = {"filename": "resumable.bin", "connections": 1}
         task_id = "service-pause-resume"
@@ -401,10 +410,7 @@ def test_service_exposes_source_failure_for_gtk_mirror_failover(
     service_thread = threading.Thread(target=service.serve_forever, daemon=True)
     service_thread.start()
     try:
-        deadline = time.monotonic() + 4
-        while not service.path.exists() and time.monotonic() < deadline:
-            time.sleep(0.01)
-        client = TransferClient(start=False)
+        client = _wait_for_transfer_client()
         task_id = "service-source-failure"
         url = f"http://127.0.0.1:{http.server_port}/missing.bin"
         assert client.submit(
@@ -636,11 +642,7 @@ def test_failed_source_can_retry_same_task_id_against_mirror(
     service_thread = threading.Thread(target=service.serve_forever, daemon=True)
     service_thread.start()
     try:
-        deadline = time.monotonic() + 4
-        while not service.path.exists() and time.monotonic() < deadline:
-            time.sleep(0.01)
-        assert service.path.exists()
-        client = TransferClient(start=False)
+        client = _wait_for_transfer_client()
         task_id = "service-mirror-failover"
         primary = f"http://127.0.0.1:{http.server_port}/primary.bin"
         mirror = f"http://127.0.0.1:{http.server_port}/mirror.bin"
