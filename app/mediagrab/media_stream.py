@@ -165,6 +165,7 @@ class MediaStreamTask:
         self._started = False
         self._process_lock = threading.Lock()
         self._process: subprocess.Popen[str] | None = None
+        self.partial_path: Path | None = None
         self._state = "queued"
         if not self.ffmpeg_path:
             raise ValueError("FFmpeg is required for HLS/DASH downloads; install it with: sudo dnf install ffmpeg")
@@ -235,6 +236,7 @@ class MediaStreamTask:
         self.destination.mkdir(parents=True, exist_ok=True)
         target = self._reserved_output_path
         temporary = self.destination / f".{target.stem}.mediagrab-part.{self.output_format}"
+        self.partial_path = temporary
         if temporary.exists():
             try:
                 temporary.unlink()
@@ -251,6 +253,10 @@ class MediaStreamTask:
             proxy_url=self.proxy_url,
         )
         self._set_state("downloading")
+        if on_progress:
+            # Publish the deterministic temporary path before FFmpeg starts so
+            # the service can checkpoint it even if FFmpeg emits no progress.
+            on_progress(DownloadProgress(0, None, 0.0, "starting"))
         started = time.monotonic()
         last_bytes = 0
         last_time = started
@@ -339,3 +345,4 @@ class MediaStreamTask:
             with self._process_lock:
                 if self._process is process:
                     self._process = None
+            self.partial_path = None
