@@ -145,7 +145,7 @@ function sendNative(url, type = "add-candidate", extra = {}) {
   });
   return sendNativeMessage({
     version: 1, type, url,
-    source_page_url: pageMeta.pageUrl || undefined,
+    source_page_url: extra.sourcePage || pageMeta.pageUrl || undefined,
     title: safeFilenamePart(extra.filename || extra.title || pageMeta.title) || undefined,
     format: extra.format || undefined,
     media_kind: extra.media_kind || (extra.kind === "HLS playlist" ? "hls" : extra.kind === "DASH manifest" ? "dash" : undefined),
@@ -1172,7 +1172,7 @@ async function addSelectedCandidates() {
       const response = await sendNative(item.url, "add-url", {
         filename, format: item.format || null, kind: item.kind, media_kind: item.mediaKind,
         audio_url: item.audioUrl, duration: item.duration, width: item.width, height: item.height,
-        size: item.size, estimatedSize: item.estimatedSize
+        size: item.size, estimatedSize: item.estimatedSize, sourcePage: item.sourcePage
       });
       if (!response || response.ok !== true) throw new Error((response && response.error) || "Rejected");
       added++;
@@ -2006,7 +2006,8 @@ function addCandidate(url, item, tabId, pageUrl = "") {
         const response = await sendNative(activeUrl, type, {
           filename, format: outputFormat, kind: liveItem.kind, media_kind: liveItem.mediaKind,
           audio_url: activeAudioUrl, thumbnailData, duration: liveItem.duration,
-          width: liveItem.width, height: liveItem.height, size: liveItem.size, estimatedSize: liveItem.estimatedSize
+          width: liveItem.width, height: liveItem.height, size: liveItem.size, estimatedSize: liveItem.estimatedSize,
+          sourcePage: liveItem.sourcePage
         });
         if (!response || response.ok !== true) throw new Error((response && response.error) || "MediaGrab rejected the URL");
         const reviewOnly = type === "review-url";
