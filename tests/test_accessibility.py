@@ -314,8 +314,8 @@ def test_add_download_keeps_optional_fields_collapsed_by_default() -> None:
 
 def test_mirror_failover_requires_a_source_failure() -> None:
     source = (Path(__file__).parents[1] / "app/mediagrab/main.py").read_text(encoding="utf-8")
-    assert "except DownloadSourceError as exc:" in source
-    assert "GLib.idle_add(self._download_finished, row, \"Failed\", str(exc), True)" in source
+    assert "bool(progress.get(\"source_failure\"))" in source
+    assert 'state == "Failed" and source_failure' in source
     assert "not row.remove_after_cancel and row.has_mirror()" in source
 
 
@@ -983,7 +983,9 @@ def test_window_close_hides_while_background_downloads_continue() -> None:
     source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
     init = source.split("class MediaGrabWindow(", 1)[1].split("def _check_scheduled(", 1)[0]
     assert 'self.connect("close-request", self._on_close_request)' in init
-    assert "self._download_threads: dict[DownloadRow, threading.Thread] = {}" in init
+    assert "self._service_bridge: TransferBridge | None = None" in init
+    assert "self._service_rows: set[str] = set()" in init
+    assert "_run_download(" not in source
     start = source.split("    def _start_next_downloads(", 1)[1].split("    def pause_all_downloads(", 1)[0]
     assert "if self._shutdown_requested or not self._service_connected" in start
     assert "self._service_bridge.submit(" in start
@@ -996,6 +998,9 @@ def test_window_close_hides_while_background_downloads_continue() -> None:
     assert 'row.finish("Interrupted")' not in close
     assert "window.set_background_activity" not in close
     assert "set_background_activity(" in source
+    shutdown = source.split("    def _on_shutdown(", 1)[1].split("    def _on_dbus_startup(", 1)[0]
+    assert "if row.task_id in window._service_rows:" in shutdown
+    assert "continue" in shutdown
 
 
 def test_shutdown_stops_schedule_network_and_retry_callbacks() -> None:
