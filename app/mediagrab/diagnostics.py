@@ -137,16 +137,19 @@ _log_path: Path | None = None
 _crash_file: Any = None
 _crash_path: Path | None = None
 _hooks_installed = False
+_original_excepthook = sys.excepthook
+_original_threading_excepthook = threading.excepthook
+_original_unraisablehook = sys.unraisablehook
 _lock = threading.RLock()
 
 
 def _install_exception_hooks() -> None:
     """Capture uncaught Python exceptions and native fatal-signal tracebacks."""
     global _hooks_installed
-    if _hooks_installed:
-        return
-
     def handle_exception(exc_type: type[BaseException], exc_value: BaseException, traceback: Any) -> None:
+        if not _logger.handlers:
+            _original_excepthook(exc_type, exc_value, traceback)
+            return
         _logger.critical(
             "uncaught_python_exception",
             exc_info=(exc_type, exc_value, traceback),
@@ -154,6 +157,9 @@ def _install_exception_hooks() -> None:
         )
 
     def handle_thread_exception(args: threading.ExceptHookArgs) -> None:
+        if not _logger.handlers:
+            _original_threading_excepthook(args)
+            return
         _logger.critical(
             "uncaught_thread_exception",
             exc_info=(args.exc_type, args.exc_value, args.exc_traceback),
@@ -164,6 +170,9 @@ def _install_exception_hooks() -> None:
         )
 
     def handle_unraisable(args: Any) -> None:
+        if not _logger.handlers:
+            _original_unraisablehook(args)
+            return
         _logger.error(
             "unraisable_exception",
             exc_info=(args.exc_type, args.exc_value, args.exc_traceback),
