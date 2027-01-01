@@ -108,7 +108,13 @@ def test_handoff_uses_argument_vector_and_does_not_leak_url(
     assert seen["kwargs"]["stdout"] is not None
 
 
-def test_handoff_forwards_only_sanitized_source_page_for_hls_candidate(monkeypatch) -> None:
+@pytest.mark.parametrize(
+    ("message_type", "media_kind"),
+    [("add-url", None), ("add-candidate", "hls"), ("review-url", None)],
+)
+def test_handoff_forwards_only_sanitized_source_page_for_all_media_actions(
+    monkeypatch, message_type: str, media_kind: str | None,
+) -> None:
     seen = {}
 
     class Result:
@@ -121,11 +127,12 @@ def test_handoff_forwards_only_sanitized_source_page_for_hls_candidate(monkeypat
     monkeypatch.setattr("mediagrab.native_host.subprocess.run", fake_run)
     message = {
         "version": 1,
-        "type": "add-candidate",
-        "media_kind": "hls",
+        "type": message_type,
         "url": "https://cdn.example.test/master.m3u8?sig=secret",
         "source_page_url": "https://atlantic.bz/watch/672?session=private#player",
     }
+    if media_kind:
+        message["media_kind"] = media_kind
     assert handle_message(message) == {"version": 1, "ok": True}
     forwarded = json.loads(seen["args"][2])
     assert forwarded["source_page_url"] == "https://atlantic.bz/watch/672"
@@ -138,17 +145,23 @@ def test_handoff_forwards_only_sanitized_source_page_for_hls_candidate(monkeypat
     "file:///etc/passwd",
     "https://example.test/watch\nX-Evil: yes",
 ])
-def test_handoff_rejects_unsafe_source_page_url(monkeypatch, source_page_url: str) -> None:
+@pytest.mark.parametrize("message_type", ["add-url", "add-candidate", "review-url"])
+def test_handoff_rejects_unsafe_source_page_url(
+    monkeypatch, source_page_url: str, message_type: str,
+) -> None:
     monkeypatch.setattr(
         "mediagrab.native_host.subprocess.run",
         lambda *args, **kwargs: pytest.fail("unsafe source page reached subprocess"),
     )
+    message = {
+        "version": 1, "type": message_type,
+        "url": "https://cdn.example.test/master.m3u8",
+        "source_page_url": source_page_url,
+    }
+    if message_type == "add-candidate":
+        message["media_kind"] = "hls"
     with pytest.raises(ProtocolError):
-        handle_message({
-            "version": 1, "type": "add-candidate", "media_kind": "hls",
-            "url": "https://cdn.example.test/master.m3u8",
-            "source_page_url": source_page_url,
-        })
+        handle_message(message)
 
 
 @pytest.mark.parametrize(
@@ -282,6 +295,7 @@ def test_selected_video_and_audio_are_forwarded_as_one_stream_payload(tmp_path: 
         "url": "https://cdn.example.test/video.m3u8",
         "audio_url": "https://cdn.example.test/audio.m3u8",
         "title": "Episode", "format": "mp4",
+        "source_page_url": "https://atlantic.bz/watch/672?session=private#player",
     }, executable=str(fake))
     assert response["ok"] is True
     args = json.loads(log.read_text())
@@ -290,6 +304,40 @@ def test_selected_video_and_audio_are_forwarded_as_one_stream_payload(tmp_path: 
     assert payload["url"].endswith("video.m3u8")
     assert payload["audio_url"].endswith("audio.m3u8")
     assert payload["title"] == "Episode"
+    assert payload["source_page_url"] == "https://atlantic.bz/watch/672"
+
+
+@pytest.mark.parametrize("with_audio_url", [False, True])
+def test_audio_only_flag_is_forwarded_for_standalone_and_combined_streams(
+    tmp_path: Path, with_audio_url: bool,
+) -> None:
+    log = tmp_path / "audio-only.json"
+    fake = tmp_path / "fake-mediagrab"
+    fake.write_text(f'#!/usr/bin/env python3\nimport json,sys\nopen({str(log)!r},"w").write(json.dumps(sys.argv[1:]))\n')
+    fake.chmod(0o700)
+    message = {
+        "version": 1, "type": "add-url",
+        "url": "https://cdn.example.test/audio.m3u8",
+        "format": "m4a", "audio_only": True,
+    }
+    if with_audio_url:
+        message["audio_url"] = "https://cdn.example.test/audio-track.m3u8"
+    assert handle_message(message, executable=str(fake))["ok"] is True
+    args = json.loads(log.read_text())
+    payload = json.loads(args[1])
+    assert payload["audio_only"] is True
+    assert payload["format"] == "m4a"
+    assert payload["audio_url"] if with_audio_url else "audio_url" not in payload
+
+
+@pytest.mark.parametrize("audio_only", [1, "true", None])
+def test_audio_only_flag_must_be_boolean(audio_only: object) -> None:
+    with pytest.raises(ProtocolError, match="audio_only"):
+        handle_message({
+            "version": 1, "type": "add-url",
+            "url": "https://cdn.example.test/audio.m3u8",
+            "audio_only": audio_only,
+        })
 
 
 def test_batch_message_is_forwarded_as_json(tmp_path: Path) -> None:
