@@ -1,3 +1,8 @@
+## 0.1.60
+
+- Classify FFmpeg failures from explicit stderr diagnostics (authentication/authorization, missing or expired resources, rate limiting/server errors, network failures, invalid media data, and container incompatibility); do not infer a cause from the numeric exit code alone.
+- Log the diagnostic category while preserving the bounded, URL-redacted FFmpeg stderr for troubleshooting.
+
 ## 0.1.59
 
 - Refuse to retry an interrupted FFmpeg stream over an unreconciled partial output when the former child process could not be safely identified; preserve the file rather than risk truncating data still owned by an orphaned process.
