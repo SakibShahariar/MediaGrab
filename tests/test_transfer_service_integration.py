@@ -435,6 +435,7 @@ def test_service_exposes_source_failure_for_gtk_mirror_failover(
 def test_killed_service_reaps_real_ffmpeg_child_after_restart(
     monkeypatch, tmp_path: Path,
 ) -> None:
+    import pytest
     import shutil
     import subprocess
 
