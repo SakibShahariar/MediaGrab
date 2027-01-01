@@ -454,6 +454,35 @@ def test_hls_segment_size_parses_content_range_after_head_has_no_length(monkeypa
     assert calls == ["HEAD", "GET"]
 
 
+def test_hls_byte_ranges_do_not_use_unselected_backing_object_length(monkeypatch):
+    from mediagrab.media_inspector import _summarize_hls_media_playlist
+
+    # The backing MP4 is much larger than the ranges selected by this playlist.
+    # A HEAD Content-Length would describe the whole object, not this rendition.
+    monkeypatch.setattr(
+        "mediagrab.media_inspector._hls_segment_size",
+        lambda *_args, **_kwargs: 9_000_000,
+    )
+    playlist = """#EXTM3U
+#EXT-X-MAP:URI="shared.mp4",BYTERANGE="100@0"
+#EXTINF:4.0,
+#EXT-X-BYTERANGE:200@100
+shared.mp4
+#EXTINF:4.0,
+#EXT-X-BYTERANGE:300@300
+shared.mp4
+#EXT-X-ENDLIST
+"""
+    count, duration, estimate, exact = _summarize_hls_media_playlist(
+        "https://cdn.example.test/video/index.m3u8", playlist, timeout=2,
+    )
+
+    assert count == 3
+    assert duration == 8.0
+    assert estimate == 600
+    assert exact is True
+
+
 def test_hls_exact_size_handles_initialization_map(monkeypatch):
     from mediagrab.media_inspector import _hls_exact_size
 
