@@ -160,6 +160,25 @@ def test_real_gtk_process_can_exit_and_reopen_during_transfer(
         # process has exited, while retaining a long active window beforehand.
         _GtkLifecycleHandler.slow = False
 
+        # Keep every GTK process closed while the independent service finishes.
+        service_client = TransferClient(start=False)
+        completion_deadline = time.monotonic() + 25
+        service_record = None
+        while time.monotonic() < completion_deadline:
+            service_record = next(
+                (item for item in service_client.list() if item["task_id"] == task_id),
+                None,
+            )
+            if service_record and service_record["state"] in {"Completed", "Failed"}:
+                break
+            time.sleep(0.05)
+        assert service_record is not None
+        assert service_record["state"] == "Completed"
+        output = destination / "gtk-lifecycle.bin"
+        assert output.read_bytes() == _PAYLOAD
+        history_path = Path(env["XDG_STATE_HOME"]) / "mediagrab" / "history.json"
+        assert not history_path.exists()
+
         # A new GTK process reconstructs its row from the queue JSON and
         # reconnects to the still-running service. The terminal snapshot must
         # flow through the normal GTK completion/history projection.
