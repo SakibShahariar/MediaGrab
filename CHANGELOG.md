@@ -1,3 +1,7 @@
+## 0.1.57
+
+- Restrict duration-based DASH estimates to single-period static MPDs; avoid applying the full presentation duration independently to each representation in a multi-period manifest.
+
 ## 0.1.56
 
 - Estimate static DASH representation sizes from MPD presentation duration and declared representation bandwidth, including separate audio choices; leave dynamic/live DASH sizes unknown.

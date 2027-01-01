@@ -232,10 +232,10 @@ def parse_dash_representations(
                             adaptation.attrib.get("lang")
                             or adaptation.attrib.get("{http://www.w3.org/XML/1998/namespace}lang")
                         ),
-                        duration_seconds=(presentation_duration if mpd_type == "static" else None),
+                        duration_seconds=(presentation_duration if mpd_type == "static" and single_period else None),
                         estimated_size_bytes=(
                             round(bandwidth * presentation_duration / 8)
-                            if mpd_type == "static" and presentation_duration is not None
+                            if mpd_type == "static" and single_period and presentation_duration is not None
                             and (bandwidth := _nonnegative_int(attrs.get("bandwidth"))) is not None
                             and bandwidth > 0
                             else None

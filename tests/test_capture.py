@@ -459,3 +459,18 @@ def test_dash_inspection_keeps_dynamic_size_unknown(monkeypatch):
     from mediagrab.media_inspector import inspect_manifest
     result = inspect_manifest("https://cdn.example/live.mpd")
     assert result.representations[0].estimated_size_bytes is None
+
+
+def test_dash_multi_period_manifest_does_not_apply_full_duration_to_each_period():
+    manifest = '''<MPD type="static" mediaPresentationDuration="PT2H">
+      <Period><AdaptationSet mimeType="video/mp4">
+        <Representation id="part-one" bandwidth="2000000"/>
+      </AdaptationSet></Period>
+      <Period><AdaptationSet mimeType="video/mp4">
+        <Representation id="part-two" bandwidth="2000000"/>
+      </AdaptationSet></Period>
+    </MPD>'''
+    reps = parse_dash_representations("https://cdn.example/movie.mpd", manifest)
+    assert len(reps) == 2
+    assert all(item.duration_seconds is None for item in reps)
+    assert all(item.estimated_size_bytes is None for item in reps)
