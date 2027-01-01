@@ -4,6 +4,7 @@
 
 - Expand browser media discovery into inline scripts, embedded player configuration, common JW Player/Video.js/Plyr APIs, open Shadow DOM, and accessible frames.
 - Inspect standalone HLS media playlists for segment count, completed VOD duration, and exact or sampled size estimates; distinguish live-window counts from complete totals.
+- Use a sanitized source-page Referer for browser-side HLS manifest inspection, stripping query strings/fragments and suppressing self-referrers and HTTPS-to-HTTP downgrade referrers; continue omitting cookies.
 
 ## 0.1.50
 
