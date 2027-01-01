@@ -64,7 +64,7 @@ def test_http_transfer_runs_in_service_and_reconnects_over_ipc(
 
         # Submit from a separate short-lived client process. Its exit must not
         # own, cancel, or otherwise affect the service-side transfer worker.
-        submit_script = "\\n".join([
+        submit_script = "\n".join([
             "import json",
             "from mediagrab.transfer_client import TransferClient",
             f"result = TransferClient(start=False).submit({task_id!r}, {url!r}, {str(destination)!r}, {{'filename': 'payload.bin'}})",
@@ -79,7 +79,7 @@ def test_http_transfer_runs_in_service_and_reconnects_over_ipc(
 
         # A second process reconnects after the submitter has exited and waits
         # for the exact same task to finish under service ownership.
-        observe_script = "\\n".join([
+        observe_script = "\n".join([
             "import json, time",
             "from mediagrab.transfer_client import TransferClient",
             "client = TransferClient(start=False)",
