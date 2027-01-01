@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Expand browser media discovery into inline scripts, embedded player configuration, common JW Player/Video.js/Plyr APIs, open Shadow DOM, and accessible frames.
+- Inspect standalone HLS media playlists for segment count, completed VOD duration, and exact or sampled size estimates; distinguish live-window counts from complete totals.
+
 ## 0.1.50
 
 - Preserve the last known expected size when a later progress checkpoint has no new size value, just as temporary-path metadata is preserved.
