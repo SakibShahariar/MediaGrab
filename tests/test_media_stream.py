@@ -107,6 +107,8 @@ def test_ffmpeg_failure_does_not_expose_url_or_leave_partial_output(
     assert "secret" not in str(error.value)
     assert "exit code 183" in str(error.value)
     assert "HTTP error 403 Forbidden" in str(error.value)
+    assert "diagnostic: authentication" in str(error.value)
+    assert "denied access" in str(error.value)
     assert "[media URL redacted]" in str(error.value)
     assert task.state == "failed"
     assert not (tmp_path / ".master.mediagrab-part.mkv").exists()
