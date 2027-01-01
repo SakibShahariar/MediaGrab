@@ -417,7 +417,7 @@ def test_hls_size_fallback_prefers_average_bandwidth_over_peak(monkeypatch):
     from mediagrab.capture import HLSVariant
     from mediagrab.media_inspector import _expand_hls_variants
 
-    playlist = "#EXTM3U\\n#EXTINF:10,\\nseg.ts\\n#EXT-X-ENDLIST\\n"
+    playlist = "#EXTM3U\n#EXTINF:10,\nseg.ts\n#EXT-X-ENDLIST\n"
     monkeypatch.setattr(
         "mediagrab.media_inspector._fetch_hls_playlist",
         lambda url, **_kwargs: (url, playlist),
