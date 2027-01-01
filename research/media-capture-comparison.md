@@ -193,3 +193,8 @@ To discover all qualities/tracks, the original watch/player page or the master p
 ### HLS bitrate estimate refinement
 
 MediaGrab now preserves peak `BANDWIDTH` separately from `AVERAGE-BANDWIDTH` in each HLS variant. Peak bitrate remains available for stream metadata; duration-based size fallback prefers average bitrate when reliable segment measurements are unavailable. Exact byte-range totals and per-quality segment sampling remain higher-confidence sources. The Chromium and Firefox player scanners also retain hls.js `averageBitrate` values and carry them through candidate normalization and synthetic-master generation, so the browser fallback does not discard player-supplied average rates.
+
+
+### HLS segment observation path correction
+
+A follow-up audit found that the browser size aggregator accepted observed segment samples, but the background response handler deliberately nulled every `Media segment` size and the popup filtered segment records before building its observation set. That meant the segment-sampling estimator had no real browser response sizes to consume. Chromium and Firefox now store complete HTTP 200 segment `Content-Length` observations in a separate bounded (512-entry), 30-minute session-only store, scoped to the tab. Partial HTTP 206 responses are excluded because the recorded content-range total is not the selected segment length. The popup passes those samples to the HLS size aggregator but never renders them as independent download candidates. Samples are cleared on navigation, tab close, and removal of optional host permissions. No follow-up requests or request-header/cookie capture are introduced.
