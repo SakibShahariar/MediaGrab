@@ -320,6 +320,11 @@ class TransferService:
                         changes["temporary_path"] = None
                     elif state == "Failed":
                         changes["error"] = detail
+                    # FFmpeg removes its temporary stream output on ordinary
+                    # failure/cancellation. HTTP failures retain their partial
+                    # file for a later resume, so only clear absent paths.
+                    if getattr(task, "partial_path", None) is None:
+                        changes["temporary_path"] = None
                     self.manager.transition(task_id, state, **changes)
                 except (KeyError, ValueError):
                     pass
