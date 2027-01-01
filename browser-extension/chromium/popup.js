@@ -1339,8 +1339,16 @@ function applyCandidateFilter() {
     const matchesType = category === "all" || node.dataset.group === category;
     const matchesSize = candidatePassesSizeFilter(node._mediagrabItem, minimumBytes);
     const matchesAdded = !(hideAddedCheckbox && hideAddedCheckbox.checked && node.dataset.added === "true");
-    const matchesPreference = !candidateIsHiddenByPreference(node._mediagrabItem);\n    node.hidden = !matchesText || !matchesType || !matchesSize || !matchesAdded || !matchesPreference;
+    const matchesPreference = !candidateIsHiddenByPreference(node._mediagrabItem);
+    node.hidden = !matchesText || !matchesType || !matchesSize || !matchesAdded || !matchesPreference;
+    if (!matchesPreference && selectedCandidates.has(node.dataset.url)) {
+      selectedCandidates.delete(node.dataset.url);
+      const checkbox = node.querySelector(".candidate-select");
+      if (checkbox) checkbox.checked = false;
+      node.classList.remove("selected");
+    }
   }
+  updateSelectionSummary();
   for (const group of list.querySelectorAll(".resource-group")) {
     const visible = group.querySelectorAll(".candidate:not([hidden])").length;
     group.hidden = visible === 0;
