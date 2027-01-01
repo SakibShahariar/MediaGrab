@@ -52,6 +52,8 @@ class DASHRepresentation:
     suggested_presentation_delay: str | None = None
     stream_index: int | None = None
     language: str | None = None
+    duration_seconds: float | None = None
+    estimated_size_bytes: int | None = None
 
 
 @dataclass(frozen=True)
@@ -115,6 +117,23 @@ def _nonnegative_int(value: str | None) -> int | None:
         return None
     return number if number >= 0 else None
 
+def _parse_dash_duration(value: str | None) -> float | None:
+    """Parse the ISO-8601 day/time duration form used by MPD attributes."""
+    if not value:
+        return None
+    match = re.fullmatch(
+        r"P(?:(?P<days>\d+(?:\.\d+)?)D)?"
+        r"(?:T(?:(?P<hours>\d+(?:\.\d+)?)H)?"
+        r"(?:(?P<minutes>\d+(?:\.\d+)?)M)?"
+        r"(?:(?P<seconds>\d+(?:\.\d+)?)S)?)?",
+        value.strip(),
+    )
+    if not match or not any(match.groupdict().values()):
+        return None
+    parts = {key: float(number or 0) for key, number in match.groupdict().items()}
+    seconds = parts["days"] * 86400 + parts["hours"] * 3600 + parts["minutes"] * 60 + parts["seconds"]
+    return seconds if seconds > 0 else None
+
 
 def parse_dash_representations(
     manifest_url: str, manifest: str
@@ -155,6 +174,7 @@ def parse_dash_representations(
     time_shift_buffer_depth = mpd_attrs.get("timeShiftBufferDepth")
     minimum_update_period = mpd_attrs.get("minimumUpdatePeriod")
     suggested_presentation_delay = mpd_attrs.get("suggestedPresentationDelay")
+    presentation_duration = _parse_dash_duration(mpd_attrs.get("mediaPresentationDuration"))
 
     mpd_base = find_base(root, manifest_url)
     result: list[DASHRepresentation] = []
@@ -211,6 +231,14 @@ def parse_dash_representations(
                         language=(
                             adaptation.attrib.get("lang")
                             or adaptation.attrib.get("{http://www.w3.org/XML/1998/namespace}lang")
+                        ),
+                        duration_seconds=(presentation_duration if mpd_type == "static" else None),
+                        estimated_size_bytes=(
+                            round(bandwidth * presentation_duration / 8)
+                            if mpd_type == "static" and presentation_duration is not None
+                            and (bandwidth := _nonnegative_int(attrs.get("bandwidth"))) is not None
+                            and bandwidth > 0
+                            else None
                         ),
                     )
                 )

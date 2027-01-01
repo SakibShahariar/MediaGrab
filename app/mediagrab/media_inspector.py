@@ -661,7 +661,8 @@ def format_inspection(result: ManifestInspection) -> str:
             for index, item in enumerate(sorted(result.representations, key=lambda r: (r.height or 0, r.bandwidth or 0)), 1):
                 resolution = f"{item.width}x{item.height}" if item.width and item.height else "resolution unknown"
                 media_type = item.mime_type or "type unknown"
-                lines.append(f"  {index}. {resolution}, {_format_bandwidth(item.bandwidth)}, {media_type}")
+                estimate = f", ~{format_size(item.estimated_size_bytes)}" if item.estimated_size_bytes is not None else ""
+                lines.append(f"  {index}. {resolution}, {_format_bandwidth(item.bandwidth)}, {media_type}{estimate}")
     lines.append("Note: this reports declared manifest metadata; it does not guarantee every choice is playable.")
     return "\n".join(lines)
 
@@ -678,7 +679,8 @@ def format_dash_representation_label(item: DASHRepresentation) -> str:
     codecs = f" · {item.codecs}" if item.codecs else ""
     media_type = f" · {item.mime_type}" if item.mime_type else ""
     language = f" · {format_language_name(item.language)}" if item.language else ""
-    return resolution + bitrate + codecs + media_type + language
+    estimate = f" · ~{format_size(item.estimated_size_bytes)}" if item.estimated_size_bytes is not None else ""
+    return resolution + bitrate + codecs + media_type + language + estimate
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Inspect HLS/DASH quality and alternate-track metadata.")

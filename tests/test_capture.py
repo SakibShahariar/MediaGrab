@@ -386,3 +386,76 @@ def test_dash_adaptation_language_is_preserved():
     reps = parse_dash_representations("https://cdn.example/movie.mpd", manifest)
     assert len(reps) == 1
     assert reps[0].language == "en"
+
+
+@pytest.mark.parametrize(
+    ("duration", "expected"),
+    [
+        ("PT2H3M4.5S", 7384.5),
+        ("P1DT2H", 93600.0),
+        ("PT90S", 90.0),
+        ("P0D", None),
+        ("not-a-duration", None),
+        (None, None),
+    ],
+)
+def test_dash_static_duration_and_size_estimates(duration, expected) -> None:
+    manifest = (
+        f'<MPD type="static" mediaPresentationDuration="{duration or ""}"><Period>'
+        '<AdaptationSet mimeType="video/mp4"><Representation id="v" bandwidth="2000000"/>'
+        '</AdaptationSet><AdaptationSet mimeType="audio/mp4">'
+        '<Representation id="a" bandwidth="128000"/></AdaptationSet></Period></MPD>'
+    )
+    reps = parse_dash_representations("https://cdn.example/movie.mpd", manifest)
+    assert len(reps) == 2
+    assert reps[0].duration_seconds == expected
+    assert reps[0].estimated_size_bytes == (round(2_000_000 * expected / 8) if expected else None)
+    assert reps[1].estimated_size_bytes == (round(128_000 * expected / 8) if expected else None)
+
+
+def test_dash_dynamic_duration_never_becomes_finite_size_estimate() -> None:
+    manifest = '''<MPD type="dynamic" mediaPresentationDuration="PT2H">
+      <Period><AdaptationSet mimeType="video/mp4">
+        <Representation id="live" bandwidth="2000000"/>
+      </AdaptationSet></Period></MPD>'''
+    rep = parse_dash_representations("https://cdn.example/live.mpd", manifest)[0]
+    assert rep.duration_seconds is None
+    assert rep.estimated_size_bytes is None
+
+
+def test_dash_inspection_formats_static_representation_estimates(monkeypatch):
+    from mediagrab.media_inspector import inspect_manifest, format_inspection, format_dash_representation_label
+    mpd = b'''<MPD type="static" mediaPresentationDuration="PT1H">
+      <Period><AdaptationSet mimeType="video/mp4">
+        <Representation id="720" bandwidth="2000000" width="1280" height="720"/>
+      </AdaptationSet><AdaptationSet mimeType="audio/mp4">
+        <Representation id="audio" bandwidth="128000"/>
+      </AdaptationSet></Period></MPD>'''
+    class Response:
+        headers = {"Content-Type": "application/dash+xml"}
+        def __enter__(self): return self
+        def __exit__(self, *_args): return False
+        def geturl(self): return "https://cdn.example/movie.mpd"
+        def read(self, _limit): return mpd
+    monkeypatch.setattr("mediagrab.media_inspector.urlopen", lambda *_args, **_kwargs: Response())
+    result = inspect_manifest("https://cdn.example/movie.mpd")
+    assert [item.estimated_size_bytes for item in result.representations] == [900_000_000, 57_600_000]
+    assert "~858.3 MiB" in format_dash_representation_label(result.representations[0])
+    assert "~858.3 MiB" in format_inspection(result)
+
+
+def test_dash_inspection_keeps_dynamic_size_unknown(monkeypatch):
+    mpd = b'''<MPD type="dynamic" mediaPresentationDuration="PT1H">
+      <Period><AdaptationSet mimeType="video/mp4">
+        <Representation id="live" bandwidth="2000000"/>
+      </AdaptationSet></Period></MPD>'''
+    class Response:
+        headers = {"Content-Type": "application/dash+xml"}
+        def __enter__(self): return self
+        def __exit__(self, *_args): return False
+        def geturl(self): return "https://cdn.example/live.mpd"
+        def read(self, _limit): return mpd
+    monkeypatch.setattr("mediagrab.media_inspector.urlopen", lambda *_args, **_kwargs: Response())
+    from mediagrab.media_inspector import inspect_manifest
+    result = inspect_manifest("https://cdn.example/live.mpd")
+    assert result.representations[0].estimated_size_bytes is None
