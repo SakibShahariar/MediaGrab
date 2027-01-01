@@ -451,7 +451,136 @@ function scanTab(tabId) {
         // not every thumbnail/retina rendition as a separate download result.
         add(best[1], hint);
       };
-      const nodes = document.querySelectorAll("a[href], area[href], img, video, audio, source, track[src], iframe[src], frame[src], embed[src], object[data], link[href], meta[content], [style*='url(']");
+      const MEDIA_EXTENSIONS = "(?:mp4|m4v|webm|mkv|mov|ogv|avi|mpeg|mpg|mp3|m4a|aac|ogg|opus|wav|flac|weba|m3u8|mpd|vtt|srt|ass|ssa|ttml|dfxp)";
+      const ABS_MEDIA_URL = /https?:\/\/[^\s"'<>()[\]{}|^\\]+?\.(?:mp4|m4v|webm|mkv|mov|ogv|avi|mpeg|mpg|mp3|m4a|aac|ogg|opus|wav|flac|weba|m3u8|mpd|vtt|srt|ass|ssa|ttml|dfxp)(?:[?#][^\s"'<>\\]*)?/gi;
+      const QUOTED_MEDIA_URL = /["']((?:\.{0,2}\/)?[^\s"'<>()[\]{}|^\\:]{1,2048}?\.(?:mp4|m4v|webm|mkv|mov|ogv|avi|mpeg|mpg|mp3|m4a|aac|ogg|opus|wav|flac|weba|m3u8|mpd|vtt|srt|ass|ssa|ttml|dfxp)(?:\?[^\s"'<>\\]*)?)["']/gi;
+      const DATA_SELECTOR = "[data-setup],[data-config],[data-video],[data-videos],[data-sources],[data-src],[data-file],[data-url],[data-hls],[data-mp4],[data-stream],[data-source],[data-video-src],[data-video-url],[data-media],[data-mp4-url],[data-hls-url],[data-dash],[flashvars]";
+      const MAX_INLINE_SCRIPT_CHARS = 4 * 1024 * 1024;
+      const normalizeEmbeddedText = (value) => String(value || "")
+        .replace(/\\u002[fF]/g, "/").replace(/\\u0026/g, "&")
+        .replace(/\\u003[dD]/g, "=").replace(/\\\//g, "/").replace(/&amp;/g, "&");
+      const scanEmbeddedText = (value, label = "", language = "") => {
+        if (!value || typeof value !== "string" || value.indexOf(".") < 0) return;
+        const text = normalizeEmbeddedText(value);
+        ABS_MEDIA_URL.lastIndex = 0;
+        for (const match of text.matchAll(ABS_MEDIA_URL)) add(match[0], "", {label, language});
+        QUOTED_MEDIA_URL.lastIndex = 0;
+        for (const match of text.matchAll(QUOTED_MEDIA_URL)) {
+          if (match[1].includes("/")) add(match[1], "", {label, language});
+        }
+      };
+      const labelOf = (element) => {
+        for (const name of ["label", "data-label", "title", "res", "data-res", "size", "data-size", "data-quality", "quality", "data-title"]) {
+          const value = element.getAttribute?.(name);
+          if (value) return String(value).slice(0, 80);
+        }
+        return "";
+      };
+      const scanDataAttributes = (root) => {
+        for (const element of root.querySelectorAll(DATA_SELECTOR)) {
+          const attrs = element.attributes || [];
+          for (const attribute of attrs) {
+            if (!attribute.name?.startsWith("data-") && attribute.name !== "flashvars") continue;
+            const value = attribute.value;
+            if (typeof value !== "string" || !value || value.length > 200000) continue;
+            scanEmbeddedText(value, labelOf(element));
+            if (value.length < 4096 && !/\s/.test(value)) add(value, "", {label: labelOf(element)});
+          }
+        }
+      };
+      const scanInlineScripts = (root) => {
+        let budget = MAX_INLINE_SCRIPT_CHARS;
+        for (const script of root.querySelectorAll("script:not([src])")) {
+          if (budget <= 0) break;
+          const type = (script.getAttribute("type") || "").toLowerCase();
+          if (type && !type.includes("javascript") && !type.includes("json") && type !== "module" && !type.startsWith("text/x-")) continue;
+          let text = script.textContent || "";
+          if (!text) continue;
+          if (text.length > budget) text = text.slice(0, budget);
+          budget -= text.length;
+          scanEmbeddedText(text);
+        }
+      };
+      const readPlayerProp = (object, name) => {
+        try { return object ? object[name] : undefined; } catch { return undefined; }
+      };
+      const scanPlayerList = (list) => {
+        const length = Math.min(Number(readPlayerProp(list, "length")) || 0, 50);
+        for (let index = 0; index < length; index++) {
+          const item = readPlayerProp(list, index);
+          if (!item) continue;
+          const file = readPlayerProp(item, "file") || readPlayerProp(item, "src") || readPlayerProp(item, "url");
+          if (typeof file === "string") {
+            const label = readPlayerProp(item, "label") || readPlayerProp(item, "res") ||
+              readPlayerProp(item, "size") || readPlayerProp(item, "quality") || "";
+            const type = String(readPlayerProp(item, "type") || "").toLowerCase();
+            add(file, type.startsWith("audio/") ? "audio" : "video", {label: String(label).slice(0, 80)});
+          }
+          const sources = readPlayerProp(item, "sources");
+          if (sources && sources !== list) scanPlayerList(sources);
+          const tracks = readPlayerProp(item, "tracks");
+          const trackCount = Math.min(Number(readPlayerProp(tracks, "length")) || 0, 50);
+          for (let index = 0; index < trackCount; index++) {
+            const track = readPlayerProp(tracks, index);
+            if (!track) continue;
+            const kind = String(readPlayerProp(track, "kind") || "captions").toLowerCase();
+            if (kind !== "captions" && kind !== "subtitles") continue;
+            const file = readPlayerProp(track, "file") || readPlayerProp(track, "src");
+            if (typeof file === "string") add(file, "subtitle", {
+              label: String(readPlayerProp(track, "label") || "").slice(0, 80),
+              language: String(readPlayerProp(track, "language") || readPlayerProp(track, "srclang") || "").slice(0, 16)
+            });
+          }
+        }
+      };
+      const scanPlayerApis = () => {
+        try {
+          const jw = window.jwplayer;
+          if (typeof jw === "function") {
+            for (let index = 0; index < 10; index++) {
+              let player;
+              try { player = jw(index); } catch { break; }
+              if (!player || typeof player.getPlaylist !== "function") break;
+              scanPlayerList(player.getPlaylist());
+            }
+          }
+        } catch {}
+        try {
+          const videojs = window.videojs;
+          const players = videojs && typeof videojs.getPlayers === "function" ? videojs.getPlayers() : null;
+          if (players) {
+            for (const key of Object.keys(players).slice(0, 10)) {
+              const player = players[key];
+              if (!player) continue;
+              if (typeof player.currentSources === "function") scanPlayerList(player.currentSources());
+              const options = readPlayerProp(player, "options_");
+              if (options) scanPlayerList(readPlayerProp(options, "sources"));
+            }
+          }
+        } catch {}
+        try {
+          const player = readPlayerProp(window, "player");
+          const source = player ? readPlayerProp(player, "source") : null;
+          if (source && typeof source === "object") scanPlayerList(readPlayerProp(source, "sources"));
+        } catch {}
+      };
+      const scanRoots = [document];
+      const shadowHosts = document.querySelectorAll("*");
+      for (const host of shadowHosts) {
+        if (scanRoots.length >= 200) break;
+        try { if (host.shadowRoot) scanRoots.push(host.shadowRoot); } catch {}
+      }
+      for (const root of scanRoots) {
+        scanDataAttributes(root);
+        scanInlineScripts(root);
+      }
+      const nodes = [];
+      const seenNodes = new Set();
+      for (const root of scanRoots) {
+        for (const element of root.querySelectorAll("a[href], area[href], img, video, audio, source, track[src], iframe[src], frame[src], embed[src], object[data], link[href], meta[content], [style*='url(']")) {
+          if (!seenNodes.has(element)) { seenNodes.add(element); nodes.push(element); }
+        }
+      }
       for (const element of nodes) {
         const tag = element.tagName.toLowerCase();
         if (tag === "a" || tag === "area") {
@@ -532,6 +661,9 @@ function scanTab(tabId) {
           }
         }
       }
+      // Read common player APIs that keep alternate qualities and tracks out
+      // of the live DOM until a user opens the player's quality menu.
+      scanPlayerApis();
       // Inspect same-origin child frames where the browser exposes their documents.
       for (const frame of document.querySelectorAll("iframe, frame")) {
         try {
