@@ -1,3 +1,9 @@
+## 0.1.53
+
+- Improve HLS VOD size estimates by sampling up to twelve segments distributed across the full playlist and weighting their sizes by segment duration; count initialization data separately.
+- Require multiple successful segment samples before extrapolating an estimated total, reducing misleading estimates from one or two atypical segments.
+- Keep compact popup/sidebar version-label expectations covered by tests and correct FFmpeg Referer argument-order coverage.
+
 ## 0.1.52
 
 - Keep all query parameters when matching observed HLS segment sizes so separate renditions cannot inherit one another's byte counts.
