@@ -238,12 +238,12 @@ def test_expands_audio_rendition_with_its_own_vod_size_estimate(monkeypatch):
     from mediagrab.media_inspector import _expand_hls_renditions
 
     master = (
-        '#EXTM3U\\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="English",'
-        'LANGUAGE="en",DEFAULT=YES,URI="audio/en.m3u8"\\n'
-        '#EXT-X-STREAM-INF:BANDWIDTH=2500000,RESOLUTION=1920x1080,AUDIO="aud"\\nvideo.m3u8\\n'
+        '#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="English",'
+        'LANGUAGE="en",DEFAULT=YES,URI="audio/en.m3u8"\n'
+        '#EXT-X-STREAM-INF:BANDWIDTH=2500000,RESOLUTION=1920x1080,AUDIO="aud"\nvideo.m3u8\n'
     )
     audio_url = "https://cdn.example/audio/en.m3u8"
-    audio_playlist = "#EXTM3U\\n#EXTINF:6,\\na.ts\\n#EXTINF:6,\\nb.ts\\n#EXT-X-ENDLIST\\n"
+    audio_playlist = "#EXTM3U\n#EXTINF:6,\na.ts\n#EXTINF:6,\nb.ts\n#EXT-X-ENDLIST\n"
     monkeypatch.setattr(
         "mediagrab.media_inspector._fetch_hls_playlist",
         lambda url, **_kwargs: (url, audio_playlist) if url == audio_url else None,
