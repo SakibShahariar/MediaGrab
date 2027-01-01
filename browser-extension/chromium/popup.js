@@ -981,13 +981,21 @@ function scanTab(tabId) {
 }
 
 async function getObservedCandidates(tabId) {
-  const stored = await api.storage.session.get(STORAGE_KEY);
+  const [stored, segmentStored] = await Promise.all([
+    api.storage.session.get(STORAGE_KEY),
+    api.storage.session.get("mediagrabObservedSegments")
+  ]);
   const now = Date.now();
-  const items = (Array.isArray(stored[STORAGE_KEY]) ? stored[STORAGE_KEY] : []).filter((item) =>
-    item && item.tabId === tabId && typeof item.url === "string" &&
-    Number.isFinite(item.lastSeenAt) && now - item.lastSeenAt >= 0 &&
-    now - item.lastSeenAt < 30 * 60 * 1000
-  );
+  const isFreshForTab = item => item && item.tabId === tabId &&
+    typeof item.url === "string" && Number.isFinite(item.lastSeenAt) &&
+    now - item.lastSeenAt >= 0 && now - item.lastSeenAt < 30 * 60 * 1000;
+  const items = (Array.isArray(stored[STORAGE_KEY]) ? stored[STORAGE_KEY] : [])
+    .filter(isFreshForTab);
+  const segments = (Array.isArray(segmentStored.mediagrabObservedSegments)
+    ? segmentStored.mediagrabObservedSegments : [])
+    .filter(item => isFreshForTab(item) && Number.isSafeInteger(item.size) && item.size > 0)
+    .map(item => ({...item, kind:"Media segment", sizeSource:"content-length"}));
+  items.push(...segments);
   console.info("[MediaGrab size-debug] popup received observed candidates", items.map(item => {
     let parsed;
     try { parsed = new URL(item.url); } catch { parsed = null; }
