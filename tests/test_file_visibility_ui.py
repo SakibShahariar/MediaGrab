@@ -10,7 +10,7 @@ def test_desktop_settings_exposes_persistent_file_visibility_switches() -> None:
     source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
     assert 'title="File visibility"' in source
     assert 'Gtk.Button.new_from_icon_name("preferences-system-symbolic")' in source
-    for key in ("documents", "png", "other_images", "archives", "fonts", "other"):
+    for key in ("documents", "images", "archives", "fonts", "other"):
         assert f'("{key}",' in source
     assert '"hidden_file_types": [' in source
     assert "self.hidden_file_types = {" in source
@@ -23,4 +23,4 @@ def test_desktop_settings_exposes_persistent_file_visibility_switches() -> None:
 
 def test_download_folder_changes_preserve_file_visibility_preferences() -> None:
     source = (ROOT / "app" / "mediagrab" / "main.py").read_text(encoding="utf-8")
-    assert '"hidden_file_types": settings.get("hidden_file_types", ["documents", "png"])' in source
+    assert '"hidden_file_types": settings.get("hidden_file_types", ["documents"])' in source
