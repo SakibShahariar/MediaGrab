@@ -136,7 +136,7 @@ def test_handoff_forwards_only_sanitized_source_page_for_hls_candidate(monkeypat
     "javascript:alert(1)",
     "https://user:pass@example.test/watch",
     "file:///etc/passwd",
-    "https://example.test/watch\\nX-Evil: yes",
+    "https://example.test/watch\nX-Evil: yes",
 ])
 def test_handoff_rejects_unsafe_source_page_url(monkeypatch, source_page_url: str) -> None:
     monkeypatch.setattr(
