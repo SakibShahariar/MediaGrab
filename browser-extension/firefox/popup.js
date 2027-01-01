@@ -1319,7 +1319,7 @@ function candidateIsHiddenByPreference(item) {
   const mime = String(item.mimeType || "").split(";", 1)[0].trim().toLowerCase();
   if (hiddenFileTypes.has("documents") &&
       (item.kind === "Document file" || /^(?:pdf|epub|mobi|azw3?|docx?|xlsx?|pptx?|odt|ods|odp|rtf|txt|csv)$/.test(extension) ||
-       /^(?:application\\/(?:pdf|msword|vnd\\.|epub)|text\\/(?:plain|csv))/.test(mime))) return true;
+       /^(?:application\/(?:pdf|msword|vnd\.|epub)|text\/(?:plain|csv))/.test(mime))) return true;
   if (hiddenFileTypes.has("png") && (extension === "png" || mime === "image/png")) return true;
   if (hiddenFileTypes.has("archives") &&
       (item.kind === "Archive file" || /^(?:zip|7z|rar|tar|gz|bz2|xz|zst|tgz)$/.test(extension))) return true;
