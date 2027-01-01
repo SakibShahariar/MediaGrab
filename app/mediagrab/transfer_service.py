@@ -372,6 +372,7 @@ class TransferService:
             "audio_url", "subtitle_url", "expected_checksum", "output_format",
             "dash_video_stream_index", "max_bytes_per_second", "filename",
             "connections", "proxy_url", "audio_only", "resume_urls",
+            "source_page_url",
         }
         if set(options) - allowed:
             raise ValueError("unsupported transfer options")
