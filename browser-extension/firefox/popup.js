@@ -27,7 +27,7 @@ const pinToggleButton = document.getElementById("pin-toggle");
 const isSidebarPage = location.pathname.endsWith("/sidebar.html");
 if (isSidebarPage) document.body.classList.add("sidebar-page");
 const MAX_CANDIDATES = 100;
-let pageMeta = {title: "", thumbnail: "", videoUrl: "", duration: 0, width: 0, height: 0};
+let pageMeta = {title: "", thumbnail: "", videoUrl: "", pageUrl: "", duration: 0, width: 0, height: 0};
 
 let capturedThumbnailUrl = "";
 let capturedThumbnailPromise = null;
@@ -275,17 +275,27 @@ function readPageMeta(tabId) {
           if (thumbnail) break;
         }
       }
+      let pageUrl = "";
+      try {
+        const currentPage = new URL(location.href);
+        if (/^https?:$/.test(currentPage.protocol) && !currentPage.username && !currentPage.password) {
+          currentPage.search = "";
+          currentPage.hash = "";
+          pageUrl = currentPage.href;
+        }
+      } catch {}
       return {
         title: document.title || "",
         thumbnail,
         videoUrl,
+        pageUrl,
         duration: video && Number.isFinite(video.duration) ? video.duration : 0,
         width: video ? video.videoWidth : 0,
         height: video ? video.videoHeight : 0
       };
     }
   }).then((results) => (results && results[0] && results[0].result) ||
-    {title: "", thumbnail: "", videoUrl: "", duration: 0, width: 0, height: 0});
+    {title: "", thumbnail: "", videoUrl: "", pageUrl: "", duration: 0, width: 0, height: 0});
 }
 
 function isSafeProbeUrl(rawUrl) {
@@ -1399,6 +1409,8 @@ async function fetchHlsManifestText(rawUrl) {
   try {
     const response = await fetch(rawUrl, {
       method: "GET", credentials: "omit", redirect: "error", cache: "no-store",
+      referrer: pageMeta.pageUrl || "no-referrer",
+      referrerPolicy: "strict-origin-when-cross-origin",
       headers: {Accept: "application/vnd.apple.mpegurl, application/x-mpegURL, text/plain"},
       signal: controller.signal
     });
