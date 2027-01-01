@@ -71,8 +71,6 @@ def test_service_preserves_source_failure_signal_for_mirror_fallback(
     error_type: str, expected_source_failure: bool, monkeypatch, tmp_path: Path,
 ) -> None:
     from mediagrab.downloader import DownloadError, DownloadSourceError
-    from mediagrab.task_manager import TaskManager
-
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     service = TransferService(tmp_path / "service.sock")
     task_id = service.manager.submit("https://example.test/stream.m3u8")
