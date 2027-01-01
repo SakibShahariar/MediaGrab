@@ -942,7 +942,9 @@ function scanTab(tabId) {
                   autoSelect: read(track, "autoselect") === true
                 };
                 target.push(metadata);
-                add(url, hint, metadata);
+                const candidateMetadata = {...metadata};
+                delete candidateMetadata.url;
+                add(url, hint, candidateMetadata);
               }
             }
             if (groupAnchor && playerLevels.length) {
