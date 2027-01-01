@@ -1781,7 +1781,15 @@ function parseHlsAttributes(value) {
   for (const match of value.matchAll(/([A-Z0-9-]+)=("(?:[^"\\]|\\.)*"|[^,]*)/g)) attrs[match[1]] = match[2].replace(/^"|"$/g, "");
   return attrs;
 }
-function inferSubtitleFormat(url) {
+function inferSubtitleFormat(url, mimeType = "") {
+  const mime = String(mimeType || "").split(";", 1)[0].trim().toLowerCase();
+  const mimeFormats = {
+    "text/vtt": "vtt", "application/webvtt": "vtt",
+    "application/x-subrip": "srt", "application/srt": "srt", "text/srt": "srt",
+    "text/x-ssa": "ssa", "text/x-ass": "ass", "application/x-ass": "ass",
+    "application/ttml+xml": "ttml", "application/ttaf+xml": "dfxp"
+  };
+  if (mimeFormats[mime]) return mimeFormats[mime];
   try {
     const suffix = new URL(url).pathname.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] || "";
     if (["vtt", "webvtt", "srt", "ass", "ssa", "ttml", "dfxp"].includes(suffix)) {
@@ -2387,7 +2395,6 @@ function addCandidate(url, item, tabId, pageUrl = "") {
   node.dataset.foundOrder = String(candidateFoundSequence++);
   node.dataset.added = "false";
   const parsed = new URL(url);
-  const chipText = item.format ? item.format.toUpperCase() : formatChip(url, item.kind);
   const isManifest = item.kind === "HLS playlist" || item.kind === "DASH manifest";
   const isPreview = item.kind === "Preview clip";
   const isVideoCandidate = isManifest || item.kind.includes("Video") || item.kind.includes("Media segment") || isPreview;
@@ -2395,7 +2402,10 @@ function addCandidate(url, item, tabId, pageUrl = "") {
   if (item.kind.includes("Audio")) titleText = item.label || titleText;
   if (item.kind.includes("Subtitle")) titleText = item.label || titleText;
   if (isPreview && !/preview|trailer|teaser|sample/i.test(titleText)) titleText = "Preview · " + titleText;
-  let outputFormat = item.format || (isVideoCandidate ? "mp4" : item.kind.includes("Subtitle") ? "vtt" : item.kind.includes("Audio") ? "m4a" : null);
+  let outputFormat = item.format || (item.kind.includes("Subtitle") ? inferSubtitleFormat(url, item.mimeType) :
+    isVideoCandidate ? "mp4" : item.kind.includes("Audio") ? "m4a" : null);
+  const chipText = item.kind.includes("Subtitle") ? outputFormat.toUpperCase() :
+    item.format ? item.format.toUpperCase() : formatChip(url, item.kind);
   let nameEntry = null;
 
   const body = document.createElement("div");
