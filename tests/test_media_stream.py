@@ -67,8 +67,9 @@ def test_successful_stream_is_finalized_as_mkv_and_reports_progress(
     assert updates[0][0].received == 0
     assert updates[0][1] == tmp_path / ".master.mediagrab-part.mkv"
     assert task.partial_path is None
-    assert updates[1][0].received == 5
-    assert updates[1][0].total is None
+    assert updates[1][0].state == "starting"
+    assert updates[2][0].received == 5
+    assert updates[2][0].total is None
     assert updates[-1][0].state == "completed"
     assert updates[-1][0].received == len(b"fake-matroska")
     command = captured["command"]
@@ -83,6 +84,7 @@ def test_successful_stream_is_finalized_as_mkv_and_reports_progress(
     assert captured["kwargs"]["stdin"] is not None
     assert captured["kwargs"]["stdout"] is not None
     assert captured["kwargs"]["stderr"] is not None
+    assert captured["kwargs"]["start_new_session"] is True
 
 
 def test_ffmpeg_failure_does_not_expose_url_or_leave_partial_output(
