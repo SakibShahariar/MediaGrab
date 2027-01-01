@@ -551,7 +551,7 @@ def _summarize_hls_media_playlist(
         for index, size in zip(sample_indices, samples)
         if size is not None and size > 0 and segment_durations[index] > 0
     ]
-    minimum_samples = min(3, len(sample_indices))
+    minimum_samples = max(1, (len(sample_indices) + 1) // 2)
     if len(known) < minimum_samples:
         return segment_count, duration, None, False
 
