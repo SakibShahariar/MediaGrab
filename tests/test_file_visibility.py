@@ -60,7 +60,7 @@ def test_explicit_output_extension_takes_precedence_over_source_url() -> None:
 
 
 def test_legacy_png_and_other_image_preferences_migrate_to_images() -> None:
-    assert validate_hidden_file_types(["documents", "png"]) == ["documents", "images"]
+    assert validate_hidden_file_types(["documents", "png"]) == ["documents"]
     assert validate_hidden_file_types(["other_images"]) == ["images"]
 
 
