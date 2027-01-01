@@ -255,6 +255,21 @@ class TransferService:
                     "A previous MediaGrab service process still matches the recorded identity; "
                     "refusing to start a second transfer owner"
                 )
+            completed_output = _recovered_completed_output(stale)
+            if completed_output is not None:
+                final_path, final_size = completed_output
+                try:
+                    self.manager.transition(
+                        stale["task_id"], "Completed",
+                        output_path=final_path, final_path=final_path,
+                        temporary_path=None, bytes_received=final_size,
+                        expected_bytes=final_size, process_pid=None,
+                        process_started=None, child_process_pid=None,
+                        child_process_started=None, error=None,
+                    )
+                    continue
+                except (KeyError, ValueError):
+                    pass
             child_pid = stale.get("child_process_pid")
             child_started = stale.get("child_process_started")
             temporary_path = stale.get("temporary_path")
