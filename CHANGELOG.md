@@ -1,3 +1,9 @@
+## 0.1.51
+
+- Capture uncaught main-thread, worker-thread, and unraisable Python exceptions in privacy-redacted diagnostics.
+- Enable private faulthandler tracebacks for native crashes in both the GTK application and independent transfer service.
+- Include transfer-service logs and native crash traces in the existing Copy Diagnostics export.
+
 # Changelog
 
 ## Unreleased
