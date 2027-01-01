@@ -573,6 +573,7 @@ The independent service is now connected to the GTK queue for new and retried tr
 - On restart, the service also recognizes the narrow atomic-rename crash window: it restores `Completed` only when the recorded final file is a user-owned regular file, the partial path is absent, expected size matches when known, and any requested checksum verifies. Incomplete partials remain `Interrupted` and resumable.
 - CI covers child identity, schema migration, completed-output reconciliation, real FFmpeg orphan termination/output cleanup, service IPC pause/resume/cancel, and a bridge-process exit/reconnect scenario. The dedicated FFmpeg job runs 20 transfer-service and IPC tests alongside HLS/DASH integration. The Python matrix passes on 3.11–3.14.
 - The full FFmpeg service-crash scenario is covered end-to-end: CI kills the actual service while a real FFmpeg child is active, restarts the service, and verifies the orphan exits, its temporary output is removed, and the task becomes `Interrupted`.
+- A service-level mirror-failover regression test now exercises the exact retry contract used by GTK: a primary returns a source failure, the same stable task ID is resubmitted against the next mirror after the worker exits, and the retry completes with the expected file contents.
 - FFmpeg recovery parses `/proc/<pid>/cmdline` using actual NUL separators. After a matching child is safely stopped, startup removes only the recorded user-owned regular `.mediagrab-part.*` output; symlinks and ordinary completed files are not removed.
 
 #### Still unproven or incomplete
