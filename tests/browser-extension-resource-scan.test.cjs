@@ -259,6 +259,8 @@ for (const browserName of EXTENSIONS) {
     const found = await context.scanTab(12);
     assert.ok(hlsEventHandlers.has("hlsManifestParsed"), "the live HLS instance is subscribed to manifest events");
     assert.ok(hlsEventHandlers.has("hlsAudioTracksUpdated"), "the live HLS instance is subscribed to audio-track updates");
+    assert.ok(hlsEventHandlers.has("hlsLevelUpdated"), "live level refreshes are observed");
+    assert.ok(hlsEventHandlers.has("hlsAudioTrackSwitching"), "audio track switches are observed");
     hlsEventHandlers.get("hlsAudioTracksUpdated")();
     assert.deepEqual(dispatchedEvents, ["mediagrab:hls-state-change"],
       "HLS event callbacks notify the isolated observer to rescan player metadata");
