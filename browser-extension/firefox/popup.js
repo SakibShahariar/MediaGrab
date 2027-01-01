@@ -2264,9 +2264,17 @@ function parseCrawlHtml(html, pageUrl) {
     if (!text) continue;
     if (text.length > scriptBudget) text = text.slice(0, scriptBudget);
     scriptBudget -= text.length;
-    text = text.replace(/\\\\\//g, "/").replace(/\\u002f/gi, "/");
-    const quotedUrls = /["']((?:https?:\\/\\/|\\/)[^"'\\s<>\\\\]{1,2048})["']/gi;
+    text = text.replaceAll("\\/", "/").replaceAll("\\u002f", "/");
+    const quotedUrls = /["']([^"']{1,2048})["']/g;
     for (const match of text.matchAll(quotedUrls)) {
+      const value = match[1]?.trim();
+      if (!value || !(value.startsWith("/") || /^https?:/i.test(value))) continue;
+      const before = text.slice(Math.max(0, match.index - 180), match.index);
+      if (!/(?:server|mirror|embed|player|iframe|sources?)/i.test(before)) continue;
+      addPage(value, true);
+      scriptTargets++;
+      if (scriptTargets >= 100) break;
+    }
       const before = text.slice(Math.max(0, match.index - 180), match.index);
       if (!/(?:server|mirror|embed|player|iframe|sources?)/i.test(before)) continue;
       addPage(match[1], true);
