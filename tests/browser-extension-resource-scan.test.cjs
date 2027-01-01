@@ -395,7 +395,7 @@ for (const browserName of EXTENSIONS) {
       source.slice(start, end) + ";this.crawlPages = crawlPages;", context);
     const visited = [];
     const graph = {
-      "https://watch.example.org/": {resources: [], pages: ["https://embed.example.net/player/42"]},
+      "https://watch.example.org/": {resources: [], pages: [{url: "https://embed.example.net/player/42", serverOption: true}]},
       "https://embed.example.net/player/42": {
         title: "Alternate server",
         resources: [{url: "https://cdn.example.net/stream/master.m3u8", hint: "hls"}],
