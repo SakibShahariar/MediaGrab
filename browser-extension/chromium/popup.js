@@ -2195,7 +2195,15 @@ function parseCrawlHtml(html, pageUrl) {
       addSrcset(element.getAttribute("srcset"), hint);
     } else if (tag === "track") addResource(element.getAttribute("src"), "subtitle");
     else if (tag === "iframe" || tag === "frame") {
-      addPage(element.getAttribute("src"), true);
+      const frameSrc = element.getAttribute("src") || "";
+      const frameMarker = [
+        element.getAttribute("id"), element.getAttribute("class"),
+        element.getAttribute("title"), element.getAttribute("name"),
+        element.getAttribute("aria-label")
+      ].filter(Boolean).join(" ");
+      const serverFrame = /(?:server|mirror|embed|player|video|stream)/i.test(frameMarker) ||
+        /\/(?:embed|player|video|stream|server|mirror)(?:\/|$)/i.test(frameSrc);
+      addPage(frameSrc, serverFrame);
       for (const name of ["data-server-url", "data-embed-url", "data-iframe-url", "data-src", "data-url"]) {
         const value = element.getAttribute(name);
         if (value) addPage(value, true);
