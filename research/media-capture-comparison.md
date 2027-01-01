@@ -163,15 +163,15 @@ Getter's live recorder separately follows changing media playlists, uses media s
 
 Getter's request session carries Referer, User-Agent, selected extra headers and optional cookies. Browser-cookie use can be disabled for incognito and is gated by its cookie preference. MediaGrab should not copy this policy blindly: any authenticated-session handoff needs an explicit user-visible permission, strict origin scoping, private-window isolation and a clear retention policy.
 
-The browser scanner reads bounded metadata from explicitly exposed hls.js instances: level URLs, dimensions, bitrate, codecs, frame rate, representation IDs, audio/subtitle group IDs, and track language/name/default/autoselect/channel/codec fields. When a usable master playlist is unavailable, it now builds an in-memory master from those exact group relationships and sends it through the existing HLS parser/variant pipeline. A fetched master remains authoritative. This does not patch hls.js event dispatch or capture private instances, and it does not collect request headers. Chromium inspects exposed instances in MAIN world; Firefox uses its wrapped page-object access.
+The browser scanner reads bounded metadata from explicitly exposed hls.js instances: level URLs, dimensions, bitrate, codecs, frame rate, representation IDs, audio/subtitle group IDs, and track language/name/default/autoselect/channel/codec fields. When a usable master playlist is unavailable, it builds an in-memory master from those exact group relationships and sends it through the existing HLS parser/variant pipeline. A fetched master remains authoritative. It subscribes to public lifecycle events on discovered instances, but does not monkey-patch Hls.prototype or capture instances hidden inside private closures. It does not collect request headers. Chromium inspects exposed instances in MAIN world; Firefox uses its wrapped page-object access.
 
 ### Practical implementation priorities for MediaGrab
 
-1. Broader hls.js player coverage, including instances hidden behind closures and event-only metadata, using a bounded non-invasive observer with tests.
+1. Broader hls.js player discovery for nonstandard wrappers and instances hidden behind private closures; current event subscriptions attach only to safely exposed instances.
 2. Codec/container-aware classification for standalone audio/video playlists; never infer audio/video from ambiguous CMAF suffixes.
 3. Stronger HLS resume/recovery design, initially around persisted FFmpeg state and verified partial outputs; only consider a segment engine if it can be integrated safely with current queue/service lifecycle.
 4. Dedicated live-stream support with an explicit recording workflow, rather than presenting a moving live window as a completed VOD.
-5. Explicit request-context design; no silent browser-cookie or credential collection.
+5. Preserve the credential-free request-context policy. Any authenticated browser-session support requires explicit user-visible permission, strict origin scoping, private-window isolation, and a clear retention policy.
 
 ## 5. Remaining gaps
 
