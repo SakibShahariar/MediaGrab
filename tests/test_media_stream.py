@@ -178,7 +178,7 @@ def test_build_command_uses_sanitized_source_page_referer():
     )
     referer_index = command.index("-referer")
     assert command[referer_index + 1] == "https://atlantic.bz/watch/672"
-    assert command[referer_index] < command.index("-i")
+    assert referer_index < command.index("-i")
     assert "session=private" not in " ".join(command)
 
 
