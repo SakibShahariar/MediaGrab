@@ -34,10 +34,11 @@ def validate_hidden_file_types(value: object) -> list[str]:
         raise ValueError("hidden_file_types must be a list of supported names")
     selected = set(value)
     # Migrate legacy split image preferences to one unified image category.
-    if "png" in selected or "other_images" in selected:
-        selected.discard("png")
+    if "other_images" in selected:
         selected.discard("other_images")
         selected.add("images")
+    # Legacy PNG was part of the old default; do not migrate it to hide all images.
+    selected.discard("png")
     unknown = selected.difference(HIDDEN_FILE_TYPE_KEYS)
     if unknown:
         raise ValueError("unknown hidden file types: " + ", ".join(sorted(unknown)))
