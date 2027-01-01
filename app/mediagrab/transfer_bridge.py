@@ -12,6 +12,10 @@ from collections.abc import Callable
 from typing import Any
 
 from mediagrab.transfer_client import TransferClient
+from mediagrab.diagnostics import get_logger
+
+
+_LOG = get_logger("transfer_bridge")
 
 
 Dispatch = Callable[..., Any]
@@ -100,6 +104,7 @@ class TransferBridge:
                 try:
                     self._client = self._client_factory()
                 except Exception as exc:
+                    _LOG.warning("Transfer service connection failed: %s: %s", type(exc).__name__, exc)
                     self._publish_connection(False, f"{type(exc).__name__}: {exc}")
                     self._stop.wait(min(self._interval, 1.0))
                     continue
@@ -120,6 +125,7 @@ class TransferBridge:
                     if callback is not None:
                         self._dispatch(callback, result)
                 except Exception as exc:
+                    _LOG.exception("Transfer service command failed", extra={"event": "transfer_service_command_failed", "fields": {"command": command}})
                     self._client = None
                     result = {
                         "ok": False,
@@ -138,6 +144,7 @@ class TransferBridge:
                     self._dispatch(self._on_snapshot, snapshot)
                     next_poll = now + self._interval
                 except Exception as exc:
+                    _LOG.exception("Transfer service polling failed", extra={"event": "transfer_service_poll_failed", "fields": {}})
                     self._client = None
                     self._publish_connection(False, f"{type(exc).__name__}: {exc}")
                     continue
