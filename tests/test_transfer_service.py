@@ -81,6 +81,50 @@ def test_service_validates_transfer_options(tmp_path: Path) -> None:
     assert "unsupported transfer options" in response["error"]
 
 
+def test_retry_does_not_overwrite_unreconciled_ffmpeg_partial(monkeypatch, tmp_path: Path) -> None:
+    from mediagrab.task_manager import TaskManager
+
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    manager = TaskManager()
+    partial = tmp_path / ".orphan.mediagrab-part.mkv"
+    partial.write_bytes(b"possibly still owned by an orphaned ffmpeg process")
+    task_id = manager.submit(
+        "https://example.test/orphan.m3u8",
+        payload={"options": {"output_format": "mkv"}},
+        output_path=str(tmp_path),
+        engine="ffmpeg",
+    )
+    manager.transition(
+        task_id, "Running", process_pid=999999999,
+        process_started="dead-service",
+        temporary_path=str(partial),
+        child_process_pid=999999998,
+        child_process_started="unverifiable-child",
+    )
+    manager.transition(
+        task_id, "Interrupted",
+        process_pid=None, process_started=None,
+        child_process_pid=None, child_process_started=None,
+        error="Transfer service restarted; task requires reconciliation",
+    )
+
+    service = TransferService(tmp_path / "service.sock")
+    response = service._dispatch({
+        "command": "submit", "task_id": task_id,
+        "url": "https://example.test/orphan.m3u8",
+        "destination": str(tmp_path),
+        "options": {"output_format": "mkv"},
+    })
+
+    assert response["ok"] is False
+    assert "will not overwrite" in response["error"]
+    assert partial.read_bytes() == b"possibly still owned by an orphaned ffmpeg process"
+    record = manager.get(task_id)
+    assert record is not None
+    assert record["state"] == "Interrupted"
+    assert record["temporary_path"] == str(partial)
+
+
 def test_service_refuses_duplicate_owner_when_process_identity_matches(monkeypatch, tmp_path: Path) -> None:
     import threading
 
