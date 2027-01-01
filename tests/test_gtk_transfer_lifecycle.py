@@ -145,7 +145,7 @@ def test_real_gtk_process_can_exit_and_reopen_during_transfer(
             "        record = next((item for item in bridge._client.list() if item['task_id'] == row.task_id), None)",
             "        if record and record['state'] == 'Running':",
             "            print(json.dumps({'task_id': row.task_id}), flush=True)",
-            "        os._exit(0)",
+            "            os._exit(0)",
             "    return GLib.SOURCE_CONTINUE",
             "GLib.timeout_add(20, tick)",
             "GLib.MainLoop().run()",
