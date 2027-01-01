@@ -313,6 +313,7 @@ class DownloadRow(Adw.ActionRow):
         self.replacement_target = replacement_target
         self.replacement_signature = replacement_signature
         self.task = task
+        self.source_page_url = getattr(task, "source_page_url", None)
         self.output_path: Path | None = None
         self.error_detail: str | None = None
         self.remove_after_cancel = False
