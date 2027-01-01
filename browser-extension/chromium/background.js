@@ -58,7 +58,49 @@ function sizeDebugUrl(rawUrl) {
   } catch { return {host: "", path: ""}; }
 }
 const OPTIONAL_ORIGIN = "*://*/*";
+const MAX_REQUEST_LIFECYCLE = 2048;
+const REQUEST_LIFECYCLE_TTL_MS = 2 * 60 * 1000;
+const requestLifecycle = new Map();
 let writeQueue = Promise.resolve();
+
+function rememberRequestStart(details) {
+  if (!details || typeof details.requestId !== "string" ||
+      !Number.isInteger(details.tabId) || details.tabId < 0 ||
+      typeof details.url !== "string") return;
+  const now = Number.isFinite(details.timeStamp) ? details.timeStamp : Date.now();
+  for (const [requestId, entry] of requestLifecycle) {
+    if (now - entry.startedAt > REQUEST_LIFECYCLE_TTL_MS) requestLifecycle.delete(requestId);
+  }
+  if (requestLifecycle.size >= MAX_REQUEST_LIFECYCLE) {
+    requestLifecycle.delete(requestLifecycle.keys().next().value);
+  }
+  requestLifecycle.set(details.requestId, {
+    url: details.url, tabId: details.tabId,
+    frameId: Number.isInteger(details.frameId) ? details.frameId : null,
+    parentFrameId: Number.isInteger(details.parentFrameId) ? details.parentFrameId : null,
+    initiator: typeof details.initiator === "string" ? details.initiator : null,
+    startedAt: now
+  });
+}
+
+function withRequestLifecycle(details) {
+  if (!details || typeof details.requestId !== "string") return details;
+  const start = requestLifecycle.get(details.requestId);
+  if (!start || start.tabId !== details.tabId || start.url !== details.url) return details;
+  const endedAt = Number.isFinite(details.timeStamp) ? details.timeStamp : Date.now();
+  return {
+    ...start, ...details,
+    frameId: Number.isInteger(details.frameId) ? details.frameId : start.frameId,
+    parentFrameId: Number.isInteger(details.parentFrameId) ? details.parentFrameId : start.parentFrameId,
+    initiator: typeof details.initiator === "string" ? details.initiator : start.initiator,
+    requestStartedAt: start.startedAt,
+    requestDurationMs: Math.max(0, Math.round(endedAt - start.startedAt))
+  };
+}
+
+function finishRequest(details) {
+  if (details && typeof details.requestId === "string") requestLifecycle.delete(details.requestId);
+}
 
 function responseContentType(details) {
   const header = (details.responseHeaders || []).find(
@@ -255,7 +297,11 @@ function rememberCandidate(details) {
       if (!existing.language && metadata.language) existing.language = metadata.language;
       if (!existing.requestId && typeof details.requestId === "string") existing.requestId = details.requestId;
       if (!Number.isInteger(existing.frameId) && Number.isInteger(details.frameId)) existing.frameId = details.frameId;
+      if (!Number.isInteger(existing.parentFrameId) && Number.isInteger(details.parentFrameId)) existing.parentFrameId = details.parentFrameId;
       if (!existing.initiator && typeof details.initiator === "string") existing.initiator = details.initiator;
+      if (!Number.isSafeInteger(existing.requestDurationMs) && Number.isSafeInteger(details.requestDurationMs)) {
+        existing.requestDurationMs = details.requestDurationMs;
+      }
       // A later response must not replace an already-known size with weaker data.
       if (existing.size === null && metadata.size !== null) {
         existing.size = metadata.size;
@@ -269,7 +315,9 @@ function rememberCandidate(details) {
       url: details.url, kind, ...metadata, tabId: details.tabId,
       requestId: typeof details.requestId === "string" ? details.requestId : null,
       frameId: Number.isInteger(details.frameId) ? details.frameId : null,
+      parentFrameId: Number.isInteger(details.parentFrameId) ? details.parentFrameId : null,
       initiator: typeof details.initiator === "string" ? details.initiator : null,
+      requestDurationMs: Number.isSafeInteger(details.requestDurationMs) ? details.requestDurationMs : null,
       sourcePage: typeof details.documentUrl === "string" ? details.documentUrl :
         typeof details.originUrl === "string" ? details.originUrl : null,
       firstSeenAt: now, lastSeenAt: now
@@ -289,11 +337,19 @@ function clearCandidates() {
   return mutateCandidates(() => []);
 }
 
+const mediaRequestFilter = {
+  urls: [OPTIONAL_ORIGIN],
+  types: ["media", "xmlhttprequest", "other", "sub_frame", "object"]
+};
+api.webRequest.onBeforeRequest.addListener(rememberRequestStart, mediaRequestFilter);
 api.webRequest.onHeadersReceived.addListener(
-  (details) => { rememberCandidate(details); },
-  {urls: [OPTIONAL_ORIGIN], types: ["media", "xmlhttprequest", "other", "sub_frame", "object"]},
+  (details) => { rememberCandidate(withRequestLifecycle(details)); },
+  mediaRequestFilter,
   ["responseHeaders"]
 );
+api.webRequest.onBeforeRedirect.addListener(finishRequest, mediaRequestFilter);
+api.webRequest.onCompleted.addListener(finishRequest, mediaRequestFilter);
+api.webRequest.onErrorOccurred.addListener(finishRequest, mediaRequestFilter);
 api.tabs.onUpdated.addListener((tabId, changeInfo) => {
   if (changeInfo.status === "loading") removeTabCandidates(tabId);
 });
