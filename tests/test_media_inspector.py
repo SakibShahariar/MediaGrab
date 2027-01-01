@@ -193,6 +193,54 @@ def manifest_server():
         server.server_close()
 
 
+
+def test_inspects_standalone_audio_hls_playlist(monkeypatch) -> None:
+    import io
+
+    from mediagrab.media_inspector import _hls_media_playlist_has_audio
+
+    playlist = b"#EXTM3U\\n#EXTINF:6.0,\\naudio/part-1.aac\\n#EXTINF:6.0,\\naudio/part-2.aac\\n#EXT-X-ENDLIST\\n"
+    assert _hls_media_playlist_has_audio(playlist.decode())
+    # MPEG-TS and fragmented MP4 are ambiguous containers; do not guess audio.
+    assert not _hls_media_playlist_has_audio(
+        "#EXTM3U\\n#EXTINF:6.0,\\nsegment.ts\\n#EXT-X-ENDLIST\\n"
+    )
+
+    class Response:
+        headers = {"Content-Type": "application/vnd.apple.mpegurl"}
+        status = 200
+
+        def __init__(self):
+            self.body = io.BytesIO(playlist)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def geturl(self):
+            return "https://cdn.example.test/audio/index.m3u8"
+
+        def read(self, size=-1):
+            return self.body.read(size)
+
+    monkeypatch.setattr("mediagrab.media_inspector.urlopen", lambda *_args, **_kwargs: Response())
+    monkeypatch.setattr(
+        "mediagrab.media_inspector._summarize_hls_media_playlist",
+        lambda *_args, **_kwargs: (2, 12.0, 1024, False),
+    )
+
+    result = inspect_manifest("https://cdn.example.test/audio/index.m3u8")
+    assert result.has_audio_stream is True
+    assert result.has_video_stream is False
+    assert result.segment_count == 2
+    assert result.duration_seconds == 12.0
+    assert result.estimated_size_bytes == 1024
+    assert result.size_is_exact is False
+
+
+
 def test_inspects_hls_variants_and_alternate_tracks(manifest_server):
     result = inspect_manifest(manifest_server + "/hls?token=secret")
     assert len(result.variants) == 2
