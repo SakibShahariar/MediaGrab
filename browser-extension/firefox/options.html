@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>MediaGrab Settings</title><link rel="stylesheet" href="options.css"></head>
+<body>
+<main>
+  <header><div class="brand-mark" aria-hidden="true">M</div><div><h1>MediaGrab settings</h1><p>Choose which detected files stay out of the results list.</p></div></header>
+  <section class="panel" aria-labelledby="hidden-heading">
+    <h2 id="hidden-heading">Always hide these file types</h2>
+    <p class="help">Hidden files are still detected in the background but are not shown in the popup or sidebar. Your choices apply to future scans and existing results.</p>
+    <label class="setting"><input type="checkbox" data-hidden-type="documents"><span><strong>Documents</strong><small>PDF, Word, Excel, PowerPoint, EPUB, text and CSV files</small></span></label>
+    <label class="setting"><input type="checkbox" data-hidden-type="png"><span><strong>PNG images</strong><small>Hide PNG files only; other image formats remain visible</small></span></label>
+    <label class="setting"><input type="checkbox" data-hidden-type="archives"><span><strong>Archives</strong><small>ZIP, 7z, RAR, TAR and compressed archives</small></span></label>
+    <label class="setting"><input type="checkbox" data-hidden-type="fonts"><span><strong>Font files</strong><small>WOFF, WOFF2, TTF, OTF and EOT</small></span></label>
+    <label class="setting"><input type="checkbox" data-hidden-type="other"><span><strong>Other downloads and web pages</strong><small>Unclassified downloadable files and detected page links</small></span></label>
+    <div class="actions"><button id="reset" type="button">Reset defaults</button><span id="status" role="status" aria-live="polite">Saving preferences…</span></div>
+  </section>
+  <p class="footnote">Media streams, video, audio and subtitles are never hidden by these file-type settings.</p>
+</main>
+<script src="options.js"></script>
+</body></html>
