@@ -32,6 +32,7 @@ function element(tagName, attrs = {}, extra = {}) {
     track: extra.track,
     parentElement: extra.parentElement || null,
     contentDocument: extra.contentDocument,
+    textContent: extra.textContent || "",
     attributes: extra.attributes || Object.entries(attrs).map(([name, value]) => ({name, value})),
     getAttribute(name) { return Object.prototype.hasOwnProperty.call(attrs, name) ? attrs[name] : null; },
     hasAttribute(name) { return Object.prototype.hasOwnProperty.call(attrs, name); },
