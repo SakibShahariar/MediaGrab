@@ -26,6 +26,6 @@ def safe_source_referer(source_page_url: str | None, target_url: str) -> str | N
             or (source.scheme == target.scheme and source.netloc == target.netloc and source.path == target.path)
         ):
             return None
-        return urlunparse((source.scheme, source.netloc, source.path or "/", "", ""))
+        return urlunparse((source.scheme, source.netloc, source.path or "/", "", "", ""))
     except (TypeError, ValueError):
         return None
