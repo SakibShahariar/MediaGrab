@@ -248,7 +248,7 @@ def _hls_segment_size(url: str, *, timeout: float, source_page_url: str | None =
         referer = _safe_source_referer(source_page_url, url)
         if referer:
             headers["Referer"] = referer
-        request = Request(url, headers=headers)
+        request = Request(url, headers=headers, method=method)
         try:
             with urlopen(request, timeout=timeout) as response:
                 final = urlparse(response.geturl())
