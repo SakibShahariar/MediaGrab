@@ -408,7 +408,8 @@ function scanTab(tabId) {
   const pageScan = api.scripting.executeScript({
     target,
     func: () => {
-      const resources = performance.getEntriesByType("resource").slice(-1000).map((entry) => ({url: entry.name, hint: ""}));
+      const sourcePage = (() => { try { return location.href; } catch { return ""; } })();
+      const resources = performance.getEntriesByType("resource").slice(-1000).map((entry) => ({url: entry.name, hint: "", sourcePage}));
       const candidates = [];
       const subtitleTracks = [];
       const seen = new Map();
@@ -455,7 +456,7 @@ function scanTab(tabId) {
           return;
         }
         seen.set(key, candidates.length);
-        candidates.push({url: value, hint, ...extra});
+        candidates.push({url: value, hint, ...extra, sourcePage});
       };
       const addSrcset = (value, hint) => {
         if (!value || typeof value !== "string") return;
@@ -729,7 +730,7 @@ function scanTab(tabId) {
             const key = hint + "|" + value;
             if (seen.has(key)) return;
             seen.add(key);
-            found.push({url: value, hint, ...extra});
+            found.push({url: value, hint, ...extra, sourcePage: location.href});
           } catch {}
         };
         const scanned = new WeakSet();
