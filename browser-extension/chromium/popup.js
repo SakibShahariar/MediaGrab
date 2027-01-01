@@ -866,6 +866,76 @@ function scanTab(tabId) {
           const playerSource = player ? read(player, "source") : null;
           if (playerSource && typeof playerSource === "object") scanList(read(playerSource, "sources"));
         } catch {}
+        // Chromium's isolated-world scan cannot see page-owned hls.js objects.
+        // Inspect exposed instances in MAIN world, preserving rendition/track
+        // relationships without patching Hls.prototype or observing credentials.
+        try {
+          const instances = new Set();
+          const remember = value => {
+            if (value && (typeof value === "object" || typeof value === "function")) instances.add(value);
+          };
+          for (const name of ["hls", "_hls", "hlsInstance", "hlsPlayer"]) remember(read(window, name));
+          for (const name of Object.keys(window).filter(name => /hls/i.test(name)).slice(0, 40)) {
+            remember(read(window, name));
+          }
+          const player = read(window, "player");
+          if (player) {
+            remember(read(player, "hls"));
+            remember(read(player, "_hls"));
+          }
+          const groupValue = value => {
+            if (Array.isArray(value)) return value.filter(item => typeof item === "string").slice(0, 8).join(",");
+            return typeof value === "string" ? value.slice(0, 128) : "";
+          };
+          for (const instance of instances) {
+            const levels = read(instance, "levels");
+            const levelCount = Math.min(Number(read(levels, "length")) || 0, 64);
+            for (let index = 0; index < levelCount; index++) {
+              const level = read(levels, index);
+              if (!level) continue;
+              const rawUrls = read(level, "url");
+              const urls = Array.isArray(rawUrls) ? rawUrls.slice(0, 4) : [rawUrls];
+              const height = Number(read(level, "height")) || null;
+              const width = Number(read(level, "width")) || null;
+              const bandwidth = Number(read(level, "bitrate") || read(level, "maxBitrate")) || null;
+              const attrs = read(level, "attrs");
+              const audioGroupId = groupValue(read(level, "audioGroupIds")) ||
+                String(read(attrs, "AUDIO") || "").slice(0, 128);
+              const subtitleGroupId = groupValue(read(level, "subtitleGroupIds")) ||
+                String(read(attrs, "SUBTITLES") || "").slice(0, 128);
+              const codecs = String(read(level, "codecs") ||
+                [read(level, "videoCodec"), read(level, "audioCodec")].filter(Boolean).join(",") || "").slice(0, 160);
+              const frameRate = Number(read(level, "frameRate")) || null;
+              const representationId = String(read(level, "id") ?? read(level, "urlId") ?? "").slice(0, 80);
+              for (const url of urls) if (typeof url === "string") add(url, "video", {
+                label: height ? height + "p" : "", width, height, bandwidth,
+                audioGroupId, subtitleGroupId, codecs, frameRate, representationId
+              });
+            }
+            for (const [trackType, hint, limit] of [
+              ["audioTracks", "audio", 32], ["subtitleTracks", "subtitle", 32]
+            ]) {
+              const tracks = read(instance, trackType);
+              const count = Math.min(Number(read(tracks, "length")) || 0, limit);
+              for (let index = 0; index < count; index++) {
+                const track = read(tracks, index);
+                if (!track) continue;
+                const url = read(track, "url");
+                if (typeof url !== "string") continue;
+                add(url, hint, {
+                  language: String(read(track, "lang") || read(track, "language") || "").slice(0, 16),
+                  label: String(read(track, "name") || read(track, "label") || "").slice(0, 80),
+                  groupId: String(read(track, "groupId") || "").slice(0, 128),
+                  assocLanguage: String(read(track, "assocLang") || "").slice(0, 16),
+                  channels: String(read(track, "channels") || "").slice(0, 32),
+                  codec: String(read(track, "audioCodec") || read(track, "textCodec") || "").slice(0, 80),
+                  isDefault: read(track, "default") === true,
+                  autoSelect: read(track, "autoselect") === true
+                });
+              }
+            }
+          }
+        } catch {}
         return found;
       }
     }).then((results) => Array.isArray(results)
