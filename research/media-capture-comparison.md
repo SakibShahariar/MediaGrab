@@ -159,11 +159,11 @@ Getter's live recorder separately follows changing media playlists, uses media s
 
 Getter's request session carries Referer, User-Agent, selected extra headers and optional cookies. Browser-cookie use can be disabled for incognito and is gated by its cookie preference. MediaGrab should not copy this policy blindly: any authenticated-session handoff needs an explicit user-visible permission, strict origin scoping, private-window isolation and a clear retention policy.
 
-The browser scanner now also reads bounded metadata from explicitly exposed hls.js instances: level URLs, dimensions, bitrate, codecs, frame rate, representation IDs, audio/subtitle group IDs, and track language/name/default/autoselect/channel/codec fields. This is metadata-only inspection; it does not patch hls.js event dispatch or capture private instances. The current candidate pipeline preserves these fields during merging, but does not yet synthesize a fully linked player-derived master when the player hides its original master URL. That relationship reconstruction remains a separate implementation task.
+The browser scanner reads bounded metadata from explicitly exposed hls.js instances: level URLs, dimensions, bitrate, codecs, frame rate, representation IDs, audio/subtitle group IDs, and track language/name/default/autoselect/channel/codec fields. When a usable master playlist is unavailable, it now builds an in-memory master from those exact group relationships and sends it through the existing HLS parser/variant pipeline. A fetched master remains authoritative. This does not patch hls.js event dispatch or capture private instances, and it does not collect request headers. Chromium inspects exposed instances in MAIN world; Firefox uses its wrapped page-object access.
 
 ### Practical implementation priorities for MediaGrab
 
-1. HLS.js event capture and relationship-preserving track metadata, implemented as a separate observer with bounded work and tests.
+1. Broader hls.js player coverage, including instances hidden behind closures and event-only metadata, using a bounded non-invasive observer with tests.
 2. Codec/container-aware classification for standalone audio/video playlists; never infer audio/video from ambiguous CMAF suffixes.
 3. Stronger HLS resume/recovery design, initially around persisted FFmpeg state and verified partial outputs; only consider a segment engine if it can be integrated safely with current queue/service lifecycle.
 4. Dedicated live-stream support with an explicit recording workflow, rather than presenting a moving live window as a completed VOD.
