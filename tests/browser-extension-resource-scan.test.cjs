@@ -1023,10 +1023,10 @@ for (const browserName of EXTENSIONS) {
       ...playlist,
       url:"https://hls.example.net/video/2160p.m3u8",
       text: [
-        ...playlist.text.split("\\n").slice(0, -2)
-          .map(line => line.replace(/^(seg-[123]\\.ts)$/, "$1?rendition=2160")),
+        ...playlist.text.split("\n").slice(0, -2)
+          .map(line => line.replace(/^(seg-[123]\.ts)$/, "$1?rendition=2160")),
         "#EXTINF:6,", "seg-4.ts?rendition=2160", "#EXT-X-ENDLIST", ""
-      ].join("\\n")
+      ].join("\n")
     };
     variantSpecific.push({url:"https://hls.example.net/video/seg-3.ts?rendition=2160",size:27000});
     assert.deepEqual(
