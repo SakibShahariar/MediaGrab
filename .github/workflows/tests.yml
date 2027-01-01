@@ -104,7 +104,7 @@ jobs:
 
       - name: Set up Python environment with system GI bindings
         run: |
-          python3 -m venv --system-site-packages .venv
+          /usr/bin/python3 -m venv --system-site-packages .venv
           .venv/bin/python -m pip install -e ".[test]"
 
       - name: Exercise actual GTK process exit and reconnect
