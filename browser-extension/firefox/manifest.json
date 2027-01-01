@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "MediaGrab — Send to desktop",
-  "version": "0.1.58",
+  "version": "0.1.59",
   "description": "Send links to MediaGrab and discover downloadable resources on webpages.",
   "browser_specific_settings": {
     "gecko": {
