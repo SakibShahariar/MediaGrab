@@ -10,6 +10,7 @@ for (const browserName of ["chromium", "firefox"]) {
   test(browserName + ": observes player source changes without reopening the scanner", () => {
     const sent = [];
     const timers = [];
+    const documentListeners = new Map();
     let mutationCallback = null;
     const mediaListeners = new Map();
     const textTrackListeners = new Map();
@@ -43,7 +44,7 @@ for (const browserName of ["chromium", "firefox"]) {
         if (selector === "video, audio, source, track") return [video, subtitleTrack];
         return [];
       },
-      addEventListener() {}
+      addEventListener(name, callback) { documentListeners.set(name, callback); }
     };
     class MutationObserver {
       constructor(callback) { mutationCallback = callback; }
@@ -76,6 +77,12 @@ for (const browserName of ["chromium", "firefox"]) {
     assert.ok(mediaListeners.has("loadstart"), "media load lifecycle is observed");
     assert.ok(textTrackListeners.has("addtrack"), "text track additions are observed");
     assert.ok(audioTrackListeners.has("change"), "audio track changes are observed");
+
+    documentListeners.get("mediagrab:hls-state-change")();
+    assert.equal(timers.length, 1, "hls.js state changes schedule a player rescan");
+    timers.shift()();
+    assert.ok(sent.some(item => item.type === "mediagrab:page-change"),
+      "hls.js state changes notify the popup to reinspect live player tracks");
 
     textTracks.fire("addtrack");
     assert.equal(timers.length, 1, "a newly available subtitle track schedules a rescan");
