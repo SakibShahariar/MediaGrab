@@ -1008,16 +1008,18 @@ function scanTab(tabId) {
               for (let index = 0; index < count; index++) {
                 const track = read(tracks, index);
                 if (!track) continue;
-                const url = read(track, "url");
-                if (typeof url !== "string") continue;
-                let normalizedTrackUrl;
-                try {
-                  const parsedTrackUrl = new URL(url, document.baseURI);
-                  if (!/^https?:$/.test(parsedTrackUrl.protocol) || parsedTrackUrl.username || parsedTrackUrl.password) continue;
-                  normalizedTrackUrl = parsedTrackUrl.href;
-                } catch { continue; }
+                const rawUrl = read(track, "url");
+                let normalizedTrackUrl = "";
+                if (typeof rawUrl === "string" && rawUrl) {
+                  try {
+                    const parsedTrackUrl = new URL(rawUrl, document.baseURI);
+                    if (!/^https?:$/.test(parsedTrackUrl.protocol) || parsedTrackUrl.username || parsedTrackUrl.password) continue;
+                    normalizedTrackUrl = parsedTrackUrl.href;
+                  } catch { continue; }
+                } else if (hint !== "audio") continue;
                 const metadata = {
-                  url: normalizedTrackUrl, language: String(read(track, "lang") || read(track, "language") || "").slice(0, 16),
+                  url: normalizedTrackUrl, inBand: hint === "audio" && !normalizedTrackUrl,
+                  language: String(read(track, "lang") || read(track, "language") || "").slice(0, 16),
                   label: String(read(track, "name") || read(track, "label") || "").slice(0, 80),
                   groupId: String(read(track, "groupId") || "").slice(0, 128),
                   assocLanguage: String(read(track, "assocLang") || "").slice(0, 16),
@@ -1027,9 +1029,11 @@ function scanTab(tabId) {
                   autoSelect: read(track, "autoselect") === true
                 };
                 target.push(metadata);
-                const candidateMetadata = {...metadata};
-                delete candidateMetadata.url;
-                add(url, hint, candidateMetadata);
+                if (normalizedTrackUrl) {
+                  const candidateMetadata = {...metadata};
+                  delete candidateMetadata.url;
+                  add(normalizedTrackUrl, hint, candidateMetadata);
+                }
               }
             }
             if (groupAnchor && playerLevels.length) {
@@ -1821,7 +1825,7 @@ function buildPlayerHlsMasterText(playerGroup) {
       "AUTOSELECT=" + (track.autoSelect ? "YES" : "NO")];
     if (track.language) attrs.push("LANGUAGE=" + quote(track.language));
     if (track.kind === "audio" && track.channels) attrs.push("CHANNELS=" + quote(track.channels));
-    attrs.push("URI=" + quote(track.url));
+    if (track.url) attrs.push("URI=" + quote(track.url));
     lines.push("#EXT-X-MEDIA:" + attrs.join(","));
   };
   for (const level of playerGroup.levels.slice(0, 64)) {
