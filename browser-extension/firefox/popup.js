@@ -1323,16 +1323,22 @@ async function loadHiddenFileTypes() {
 function candidateIsHiddenByPreference(item) {
   if (!item) return false;
   const path = (() => { try { return new URL(item.url).pathname.toLowerCase(); } catch { return ""; } })();
-  const extension = path.match(/\\.([a-z0-9]{1,12})$/)?.[1] || "";
+  const filename = String(item.filename || "").toLowerCase().replace(/\\/g, "/").split("/").pop() || "";
+  // URL.pathname excludes query strings, so signed URLs remain classifiable.
+  const extension = (filename.match(/\.([a-z0-9]{1,12})$/) ||
+    path.match(/\.([a-z0-9]{1,12})$/) || [])[1] || "";
   const mime = String(item.mimeType || "").split(";", 1)[0].trim().toLowerCase();
   if (hiddenFileTypes.has("documents") &&
       (item.kind === "Document file" || /^(?:pdf|epub|mobi|azw3?|docx?|xlsx?|pptx?|odt|ods|odp|rtf|txt|csv)$/.test(extension) ||
        /^(?:application\/(?:pdf|msword|vnd\.|epub)|text\/(?:plain|csv))/.test(mime))) return true;
-  if (hiddenFileTypes.has("images") && (/^(?:png|jpe?g|gif|webp|avif|bmp|svg|ico|tiff?)$/.test(extension) || mime.startsWith("image/"))) return true;
+  if (hiddenFileTypes.has("images") &&
+      (item.kind === "Image file" || /^(?:png|jpe?g|gif|webp|avif|bmp|svg|ico|tiff?)$/.test(extension) || mime.startsWith("image/"))) return true;
   if (hiddenFileTypes.has("archives") &&
-      (item.kind === "Archive file" || /^(?:zip|7z|rar|tar|gz|bz2|xz|zst|tgz)$/.test(extension))) return true;
+      (item.kind === "Archive file" || /^(?:zip|7z|rar|tar|gz|bz2|xz|zst|tgz)$/.test(extension) ||
+       /^(?:application\/(?:zip|x-7z-compressed|x-rar-compressed|x-tar|gzip|x-bzip2|x-xz))$/.test(mime))) return true;
   if (hiddenFileTypes.has("fonts") &&
-      (item.kind === "Font file" || /^(?:woff2?|ttf|otf|eot)$/.test(extension))) return true;
+      (item.kind === "Font file" || /^(?:woff2?|ttf|otf|eot)$/.test(extension) ||
+       /^(?:font\/|application\/(?:font|x-font|vnd\.ms-fontobject))/.test(mime))) return true;
   if (hiddenFileTypes.has("other") &&
       (item.kind === "Downloadable file" || item.kind === "Web page")) return true;
   return false;
@@ -2553,6 +2559,14 @@ function scheduleCandidateRefresh() {
 
 if (api.storage && api.storage.onChanged) {
   api.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName === "local" && changes[HIDDEN_FILE_TYPES_KEY]) {
+      const values = changes[HIDDEN_FILE_TYPES_KEY].newValue;
+      const allowed = new Set(["documents", "images", "archives", "fonts", "other"]);
+      hiddenFileTypes = new Set(Array.isArray(values)
+        ? values.map(value => value === "other_images" ? "images" : value).filter(value => allowed.has(value))
+        : DEFAULT_HIDDEN_FILE_TYPES);
+      applyCandidateFilter();
+    }
     if (areaName === "session" && changes[STORAGE_KEY] &&
         candidateStorageChangeRequiresScan(changes[STORAGE_KEY], candidateMetadataCacheTabId)) {
       invalidateSharedScanSnapshot(candidateMetadataCacheTabId).finally(() => scheduleCandidateRefresh());
