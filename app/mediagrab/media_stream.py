@@ -12,7 +12,7 @@ from typing import Callable
 from urllib.parse import urlparse
 
 from mediagrab.checksum import ChecksumMismatchError, parse_expected_checksum, verify_file
-from mediagrab.downloader import DownloadError, DownloadProgress, filename_from_url, output_path_reservation, safe_output_filename
+from mediagrab.downloader import DownloadError, DownloadSourceError, DownloadProgress, filename_from_url, output_path_reservation, safe_output_filename
 from mediagrab.diagnostics import get_logger, log_event
 
 _LOG = get_logger("media_stream")
@@ -415,10 +415,19 @@ class MediaStreamTask:
                     output_name=target.name,
                 )
                 detail = f" FFmpeg says: {stderr_summary}" if stderr_summary else ""
-                raise DownloadError(
+                error_message = (
                     f"FFmpeg could not download this stream (exit code {return_code}; "
                     f"diagnostic: {failure_kind}). {guidance}{detail}"
                 )
+                # Only source-specific HTTP failures should advance an explicitly
+                # configured mirror. Rate limits, network errors, malformed media,
+                # and muxer failures keep their own retry/failure semantics.
+                error_type = (
+                    DownloadSourceError
+                    if failure_kind in {"authentication", "missing_or_expired"}
+                    else DownloadError
+                )
+                raise error_type(error_message)
             if not temporary.is_file() or temporary.stat().st_size == 0:
                 self._set_state("failed")
                 raise DownloadError("FFmpeg finished without producing a media file")
