@@ -6,6 +6,7 @@ const vm = require("node:vm");
 
 const ROOT = path.resolve(__dirname, "..");
 const STORAGE_KEY = "mediagrabDetectedCandidates";
+const SEGMENT_STORAGE_KEY = "mediagrabObservedSegments";
 
 function makeEvent() {
   const listeners = [];
@@ -235,6 +236,55 @@ for (const browserName of ["firefox", "chromium"]) {
     h.permissionRemoved.fire({origins: ["*://*/*"]});
     await settle();
     assert.equal(h.session[STORAGE_KEY].length, 0);
+  });
+
+  test(browserName + ": stores HLS segment Content-Length separately for size estimation", async () => {
+    const h = loadBackground(browserName);
+    const observe = h.webRequestRegistration.listener;
+    for (const [name, size] of [["seg-1.ts", 1100], ["seg-2.ts", 2200], ["seg-3.ts", 3300]]) {
+      observe({
+        url: "https://cdn.example.test/hls/" + name + "?rendition=1080&sig=private",
+        tabId: 44, type: "xmlhttprequest", statusCode: 200,
+        responseHeaders: [
+          {name: "Content-Type", value: "video/mp2t"},
+          {name: "Content-Length", value: String(size)}
+        ]
+      });
+    }
+    observe({
+      url: "https://cdn.example.test/hls/partial.ts?rendition=1080",
+      tabId: 44, type: "xmlhttprequest", statusCode: 206,
+      responseHeaders: [
+        {name: "Content-Type", value: "video/mp2t"},
+        {name: "Content-Length", value: "700"},
+        {name: "Content-Range", value: "bytes 0-699/9000"}
+      ]
+    });
+    await settle();
+    const segments = h.session[SEGMENT_STORAGE_KEY] || [];
+    assert.equal(segments.length, 3, "only complete 200 responses are stored as segment samples");
+    assert.deepEqual(segments.map(item => item.size).sort((a,b)=>a-b), [1100,2200,3300]);
+    assert.ok(segments.every(item => item.tabId === 44));
+    assert.ok(segments.every(item => item.url.includes("sig=private")),
+      "exact signed segment URLs are retained for playlist matching in session-only storage");
+    assert.ok(!(h.session[STORAGE_KEY] || []).some(item => item.kind === "Media segment"),
+      "segments never become visible download candidates");
+
+    h.tabsUpdated.fire(44, {status: "loading"}, {});
+    await settle();
+    assert.equal((h.session[SEGMENT_STORAGE_KEY] || []).length, 0,
+      "navigation clears the previous page's segment samples");
+
+    observe({
+      url: "https://cdn.example.test/hls/seg-after.ts",
+      tabId: 44, type: "xmlhttprequest", statusCode: 200,
+      responseHeaders: [{name: "Content-Length", value: "1234"}]
+    });
+    await settle();
+    h.permissionRemoved.fire({origins: ["*://*/*"]});
+    await settle();
+    assert.equal((h.session[SEGMENT_STORAGE_KEY] || []).length, 0,
+      "removing optional host permissions clears segment samples");
   });
 
   test(browserName + ": labels preview resources separately from main video", async () => {
