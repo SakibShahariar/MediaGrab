@@ -112,6 +112,44 @@ def test_ffmpeg_failure_does_not_expose_url_or_leave_partial_output(
     assert not (tmp_path / ".master.mediagrab-part.mkv").exists()
 
 
+@pytest.mark.parametrize(("stderr", "expected_kind", "guidance"), [
+    ("HTTP error 403 Forbidden", "authentication", "denied access"),
+    ("Server returned 404 Not Found", "missing_or_expired", "Re-scan the page"),
+    ("HTTP error 429 Too Many Requests", "server_or_rate_limit", "rate limiting"),
+    ("HTTP error 503 Service Unavailable", "server_or_rate_limit", "temporarily"),
+    ("Connection timed out", "network", "connectivity"),
+    ("Invalid data found when processing input", "invalid_media_data", "could not parse"),
+    ("Could not write header: muxer does not support codec", "container_incompatibility", "container"),
+    ("unclassified diagnostic", "unknown", "does not identify the cause"),
+])
+def test_ffmpeg_failure_classification_uses_diagnostic_not_exit_code(
+    stderr: str, expected_kind: str, guidance: str,
+) -> None:
+    from mediagrab.media_stream import _classify_ffmpeg_failure
+
+    kind, message = _classify_ffmpeg_failure(stderr)
+    assert kind == expected_kind
+    assert guidance.lower() in message.lower()
+
+
+def test_unknown_ffmpeg_exit_code_is_not_misdiagnosed(tmp_path: Path, monkeypatch) -> None:
+    task = MediaStreamTask(
+        "https://cdn.example/master.m3u8", tmp_path, ffmpeg_path="/fake/ffmpeg",
+    )
+    monkeypatch.setattr(
+        "mediagrab.media_stream.subprocess.Popen",
+        lambda *_a, **_k: FakeProcess("", 183, "unclassified failure"),
+    )
+    with pytest.raises(DownloadError) as error:
+        task.run()
+    message = str(error.value)
+    assert "exit code 183" in message
+    assert "diagnostic: unknown" in message
+    assert "URL may have expired" not in message
+    assert "browser authentication" not in message
+    assert "container" not in message.lower()
+
+
 def test_existing_stream_output_is_preserved_and_new_name_is_used(tmp_path: Path, monkeypatch) -> None:
     (tmp_path / "master.mkv").write_bytes(b"keep")
     task = MediaStreamTask(
