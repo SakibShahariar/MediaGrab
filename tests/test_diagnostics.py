@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
+import threading
 from pathlib import Path
 
 from mediagrab.diagnostics import (
@@ -89,3 +91,51 @@ def test_relative_xdg_state_home_uses_safe_default(monkeypatch) -> None:
     assert default_diagnostics_path() == (
         Path.home() / ".local" / "state" / "mediagrab" / "diagnostics.jsonl"
     )
+
+
+
+def test_uncaught_main_and_thread_exceptions_are_recorded(tmp_path: Path) -> None:
+    path = tmp_path / "state" / "diagnostics.jsonl"
+    original_main = sys.excepthook
+    original_thread = threading.excepthook
+    try:
+        configure_logging("DEBUG", path)
+        try:
+            raise RuntimeError("main callback failed")
+        except RuntimeError:
+            exc_type, exc_value, traceback = sys.exc_info()
+        sys.excepthook(exc_type, exc_value, traceback)
+
+        try:
+            raise ValueError("worker failed")
+        except ValueError:
+            thread_type, thread_value, thread_traceback = sys.exc_info()
+        args = threading.ExceptHookArgs((thread_type, thread_value, thread_traceback, threading.current_thread()))
+        threading.excepthook(args)
+
+        records = [json.loads(line) for line in read_diagnostics(path).splitlines() if line.startswith("{")]
+        assert any(item["event"] == "uncaught_python_exception" and "main callback failed" in item["exception"] for item in records)
+        assert any(item["event"] == "uncaught_thread_exception" and "worker failed" in item["exception"] for item in records)
+    finally:
+        shutdown_logging()
+        sys.excepthook = original_main
+        threading.excepthook = original_thread
+
+
+def test_fatal_signal_traceback_file_is_private_and_included_in_diagnostics(tmp_path: Path) -> None:
+    path = tmp_path / "state" / "diagnostics.jsonl"
+    try:
+        configure_logging("DEBUG", path)
+        crash_path = path.with_name("crash.log")
+        assert crash_path.exists()
+        assert crash_path.stat().st_mode & 0o077 == 0
+        # faulthandler writes native crash stacks here; seed representative text
+        # to verify the copy/export path includes and redacts it.
+        with crash_path.open("a", encoding="utf-8") as stream:
+            stream.write("Fatal Python error: Segmentation fault\n  File \"/home/example/app.py\", line 42\n")
+        exported = read_diagnostics(path)
+        assert "Native crash tracebacks" in exported
+        assert "Segmentation fault" in exported
+        assert "/home/example" not in exported
+    finally:
+        shutdown_logging()
