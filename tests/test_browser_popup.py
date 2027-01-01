@@ -687,7 +687,7 @@ def test_persistent_hidden_file_type_preferences_are_available_in_both_extension
         matcher = popup.split("function candidateIsHiddenByPreference(item) {", 1)[1].split("\n}", 1)[0]
         assert "path.match(/\\.([a-z0-9]{1,12})$/)" in matcher
         assert 'item.kind === "Image file"' in matcher
-        assert "filename.match(/\\\\.([a-z0-9]{1,12})$/)" in matcher
+        assert "filename.match(/\\.([a-z0-9]{1,12})$/)" in matcher
         assert 'areaName === "local" && changes[HIDDEN_FILE_TYPES_KEY]' in popup
         assert "applyCandidateFilter();" in popup
         assert "api.storage.onChanged.addListener" in popup
