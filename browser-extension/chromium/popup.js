@@ -2226,7 +2226,7 @@ function parseCrawlHtml(html, pageUrl) {
   // Read server/mirror controls without clicking them. Alternate embed URLs are
   // commonly stored on buttons or tabs instead of ordinary links or iframe src.
   const serverNodes = doc.querySelectorAll(
-    'button, [role="button"], [data-server], [data-server-id], [data-server-url], [data-embed], [data-embed-url], [data-iframe-url], [data-player]'
+    'a[href], area[href], button, [role="button"], [role="tab"], [data-server], [data-server-id], [data-server-url], [data-embed], [data-embed-url], [data-iframe-url], [data-player]'
   );
   let inspectedServerNodes = 0;
   for (const element of serverNodes) {
