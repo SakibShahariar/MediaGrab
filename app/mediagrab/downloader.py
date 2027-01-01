@@ -237,6 +237,7 @@ def output_path_reservation(filename_for):
             # first claim its queued state and honor pre-start cancellation.
             target = reserve_output_path(self.destination, filename_for(self))
             self._reserved_output_path = target
+            self.final_path = target
             try:
                 return run(self, *args, **kwargs)
             finally:
