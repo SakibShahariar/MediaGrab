@@ -218,9 +218,14 @@ for (const browserName of EXTENSIONS) {
       videojs: {getPlayers: () => ({main: videojsPlayer})},
       player: {source: {sources: [{file: "/plyr/audio.m3u8", type: "audio/mpegurl"}]}},
       hls: {
-        levels: [{url: ["/hls/1080p.m3u8"], width: 1920, height: 1080, bitrate: 2400000}],
-        audioTracks: [{url: "/hls/audio-en.m3u8", name: "English", lang: "en"}],
-        subtitleTracks: [{url: "/hls/subs-bn.m3u8", name: "Bengali", lang: "bn"}]
+        levels: [{url: ["/hls/1080p.m3u8"], width: 1920, height: 1080, bitrate: 2400000,
+          audioGroupIds: ["main-audio"], subtitleGroupIds: ["main-subs"],
+          codecs: "avc1.640028,mp4a.40.2", frameRate: 59.94, id: "level-1080"}],
+        audioTracks: [{url: "/hls/audio-en.m3u8", name: "English", lang: "en",
+          groupId: "main-audio", default: true, autoselect: true, channels: "2",
+          audioCodec: "mp4a.40.2"}],
+        subtitleTracks: [{url: "/hls/subs-bn.m3u8", name: "Bengali", lang: "bn",
+          groupId: "main-subs", default: true, autoselect: true, textCodec: "wvtt"}]
       }
     };
     pageWindow.wrappedJSObject = pageWindow;
@@ -262,8 +267,21 @@ for (const browserName of EXTENSIONS) {
     assert.equal(byUrl.get("https://page.example.org/videojs/720.mp4").label, "720p");
     assert.equal(byUrl.get("https://page.example.org/hls/1080p.m3u8").height, 1080);
     assert.equal(byUrl.get("https://page.example.org/hls/1080p.m3u8").label, "1080p");
+    assert.equal(byUrl.get("https://page.example.org/hls/1080p.m3u8").bandwidth, 2400000);
+    assert.equal(byUrl.get("https://page.example.org/hls/1080p.m3u8").audioGroupId, "main-audio");
+    assert.equal(byUrl.get("https://page.example.org/hls/1080p.m3u8").subtitleGroupId, "main-subs");
+    assert.equal(byUrl.get("https://page.example.org/hls/1080p.m3u8").codecs, "avc1.640028,mp4a.40.2");
+    assert.equal(byUrl.get("https://page.example.org/hls/1080p.m3u8").frameRate, 59.94);
+    assert.equal(byUrl.get("https://page.example.org/hls/1080p.m3u8").representationId, "level-1080");
     assert.equal(byUrl.get("https://page.example.org/hls/audio-en.m3u8").language, "en");
     assert.equal(byUrl.get("https://page.example.org/hls/audio-en.m3u8").label, "English");
+    assert.equal(byUrl.get("https://page.example.org/hls/audio-en.m3u8").groupId, "main-audio");
+    assert.equal(byUrl.get("https://page.example.org/hls/audio-en.m3u8").isDefault, true);
+    assert.equal(byUrl.get("https://page.example.org/hls/audio-en.m3u8").autoSelect, true);
+    assert.equal(byUrl.get("https://page.example.org/hls/audio-en.m3u8").channels, "2");
+    assert.equal(byUrl.get("https://page.example.org/hls/audio-en.m3u8").codec, "mp4a.40.2");
+    assert.equal(byUrl.get("https://page.example.org/hls/subs-bn.m3u8").groupId, "main-subs");
+    assert.equal(byUrl.get("https://page.example.org/hls/subs-bn.m3u8").codec, "wvtt");
     assert.equal(byUrl.get("https://page.example.org/hls/subs-bn.m3u8").language, "bn");
 
     assert.ok(byUrl.has("https://frame.example.org/embed/video.m3u8"));
