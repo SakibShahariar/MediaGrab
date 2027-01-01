@@ -41,7 +41,7 @@ def _classify_ffmpeg_failure(stderr: str) -> tuple[str, str]:
     diagnostic = stderr.lower()
     http_codes = {
         int(code) for code in re.findall(
-            r"(?:http error|server returned)\\s+(\\d{3})",
+            r"(?:http error|server returned)\s+(\d{3})",
             diagnostic,
         )
     }
