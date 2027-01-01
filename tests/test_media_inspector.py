@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from mediagrab.media_inspector import inspect_manifest, format_inspection
+from mediagrab.media_inspector import inspect_manifest, format_inspection, _safe_source_referer
 
 
 HLS = b"""#EXTM3U
@@ -23,6 +23,63 @@ DASH = b"""<MPD><Period><AdaptationSet mimeType="video/mp4" codecs="avc1">
 <Representation id="low" bandwidth="700000" width="640" height="360"><BaseURL>low.mp4</BaseURL></Representation>
 <Representation id="high" bandwidth="3000000" width="1920" height="1080"><BaseURL>high.mp4</BaseURL></Representation>
 </AdaptationSet></Period></MPD>"""
+
+
+def test_source_page_referer_is_sanitized_and_downgrade_safe() -> None:
+    assert _safe_source_referer(
+        "https://atlantic.bz/watch/672?session=secret#player",
+        "https://totallyacdn.app/aws/hls/master.m3u8?sig=private",
+    ) == "https://atlantic.bz/watch/672"
+    assert _safe_source_referer(
+        "https://cdn.example.test/master.m3u8?sig=secret",
+        "https://cdn.example.test/master.m3u8?sig=other",
+    ) is None
+    assert _safe_source_referer(
+        "https://atlantic.bz/watch/672",
+        "http://cdn.example.test/master.m3u8",
+    ) is None
+    assert _safe_source_referer(
+        "https://user:pass@atlantic.bz/watch/672",
+        "https://cdn.example.test/master.m3u8",
+    ) is None
+
+
+def test_manifest_inspection_sends_sanitized_source_page_referer(monkeypatch) -> None:
+    import io
+
+    seen = []
+
+    class Response:
+        headers = {"Content-Type": "application/vnd.apple.mpegurl"}
+        status = 200
+
+        def __init__(self, url: str):
+            self.url = url
+            self.body = io.BytesIO(b"#EXTM3U\\n#EXTINF:6.0,\\nsegment.ts\\n")
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def geturl(self):
+            return self.url
+
+        def read(self, size=-1):
+            return self.body.read(size)
+
+    def fake_urlopen(request, timeout):
+        seen.append(request)
+        return Response(request.full_url)
+
+    monkeypatch.setattr("mediagrab.media_inspector.urlopen", fake_urlopen)
+    inspect_manifest(
+        "https://cdn.example.test/master.m3u8?sig=private",
+        source_page_url="https://atlantic.bz/watch/672?session=secret#player",
+    )
+    assert seen
+    assert seen[0].get_header("Referer") == "https://atlantic.bz/watch/672"
 
 
 @pytest.fixture()
