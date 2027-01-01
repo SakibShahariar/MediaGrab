@@ -451,7 +451,6 @@ function scanTab(tabId) {
         // not every thumbnail/retina rendition as a separate download result.
         add(best[1], hint);
       };
-      const MEDIA_EXTENSIONS = "(?:mp4|m4v|webm|mkv|mov|ogv|avi|mpeg|mpg|mp3|m4a|aac|ogg|opus|wav|flac|weba|m3u8|mpd|vtt|srt|ass|ssa|ttml|dfxp)";
       const ABS_MEDIA_URL = /https?:\/\/[^\s"'<>()[\]{}|^\\]+?\.(?:mp4|m4v|webm|mkv|mov|ogv|avi|mpeg|mpg|mp3|m4a|aac|ogg|opus|wav|flac|weba|m3u8|mpd|vtt|srt|ass|ssa|ttml|dfxp)(?:[?#][^\s"'<>\\]*)?/gi;
       const QUOTED_MEDIA_URL = /["']((?:\.{0,2}\/)?[^\s"'<>()[\]{}|^\\:]{1,2048}?\.(?:mp4|m4v|webm|mkv|mov|ogv|avi|mpeg|mpg|mp3|m4a|aac|ogg|opus|wav|flac|weba|m3u8|mpd|vtt|srt|ass|ssa|ttml|dfxp)(?:\?[^\s"'<>\\]*)?)["']/gi;
       const DATA_SELECTOR = "[data-setup],[data-config],[data-video],[data-videos],[data-sources],[data-src],[data-file],[data-url],[data-hls],[data-mp4],[data-stream],[data-source],[data-video-src],[data-video-url],[data-media],[data-mp4-url],[data-hls-url],[data-dash],[flashvars]";
@@ -504,7 +503,10 @@ function scanTab(tabId) {
       const readPlayerProp = (object, name) => {
         try { return object ? object[name] : undefined; } catch { return undefined; }
       };
+      const scannedPlayerLists = new WeakSet();
       const scanPlayerList = (list) => {
+        if (!list || (typeof list !== "object" && typeof list !== "function") || scannedPlayerLists.has(list)) return;
+        scannedPlayerLists.add(list);
         const length = Math.min(Number(readPlayerProp(list, "length")) || 0, 50);
         for (let index = 0; index < length; index++) {
           const item = readPlayerProp(list, index);
