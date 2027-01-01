@@ -253,9 +253,15 @@ for (const browserName of EXTENSIONS) {
       }
     };
     const api = {scripting: {executeScript({func}) { return Promise.resolve([{result: func()}]); }}};
-    const context = {URL, api, document: doc, performance: {getEntriesByType() { return []; }}};
+    let executionTarget = null;
+    const frameApi = {scripting: {executeScript({target, func}) {
+      executionTarget = target;
+      return Promise.resolve([{result: func()}]);
+    }}};
+    const context = {URL, api: frameApi, document: doc, performance: {getEntriesByType() { return []; }}};
     vm.runInNewContext(functionSource(source, "scanTab", "getObservedCandidates") + "\nthis.scanTab = scanTab;", context);
     const found = await context.scanTab(4);
+    assert.equal(executionTarget.allFrames, true);
     assert.equal(found.length, 0);
   });
   test(browserName + ": keeps resource timing and DOM scans independently bounded", async () => {
