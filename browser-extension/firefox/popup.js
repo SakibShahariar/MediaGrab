@@ -3028,7 +3028,7 @@ function observedHlsPlaylistSize(playlist, observedCandidates) {
   };
   const sizes = new Map();
   for (const item of Array.isArray(observedCandidates) ? observedCandidates : []) {
-    if (typeof item.url === "string" && Number.isSafeInteger(item.size) && item.size > 0) {
+    if (typeof item.url === "string" && Number.isSafeInteger(item.size) && item.size > 0 && item.sizeSource === "content-length") {
       const key = segmentKey(item.url);
       if (key) sizes.set(key, item.size);
     }
