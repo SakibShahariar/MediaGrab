@@ -2629,10 +2629,24 @@ function observedHlsPlaylistSize(playlist, observedCandidates) {
   // Byte-range playlists can reuse one URL for multiple slices; response
   // Content-Length values cannot safely be attributed to each segment.
   if (hasByteRanges || !segments.length) return null;
+  // Segment identity must retain every query parameter. The general candidate
+  // deduper intentionally drops unknown parameters, but CDNs sometimes encode
+  // the rendition (including 4K vs 1080p) in those parameters. Reusing that
+  // lossy key here can make a high-resolution stream inherit another stream's
+  // observed byte counts.
+  const segmentKey = (raw) => {
+    try {
+      const parsed = new URL(raw);
+      parsed.hash = "";
+      parsed.searchParams.sort();
+      return parsed.href;
+    } catch { return ""; }
+  };
   const sizes = new Map();
   for (const item of Array.isArray(observedCandidates) ? observedCandidates : []) {
     if (typeof item.url === "string" && Number.isSafeInteger(item.size) && item.size > 0) {
-      sizes.set(candidateDedupKey(item.url), item.size);
+      const key = segmentKey(item.url);
+      if (key) sizes.set(key, item.size);
     }
   }
   let knownTotal = 0;
@@ -2641,7 +2655,7 @@ function observedHlsPlaylistSize(playlist, observedCandidates) {
   let allKnown = true;
   let validSamples = 0;
   for (const segment of segments) {
-    const size = sizes.get(candidateDedupKey(segment.url));
+    const size = sizes.get(segmentKey(segment.url));
     if (!Number.isSafeInteger(size)) { allKnown = false; continue; }
     knownTotal += size;
     if (!Number.isSafeInteger(knownTotal)) return null;
