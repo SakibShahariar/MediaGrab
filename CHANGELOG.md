@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Add continuous, all-frame browser media observation so dynamic player source changes and newly navigated server iframes can add new media entries without reopening the scanner; observe DOM/player source mutations and resource timing, preserve frame/source-page identity, and include sub-frame network responses. Browser extension version: 0.1.67.
 - Add persistent desktop File visibility settings for documents, all images, archives, fonts, and miscellaneous non-media files; document hiding is enabled by default and changes immediately filter the download list without deleting or stopping downloads.
 - Add a persistent browser-extension settings page to hide document files, PNG images, archives, fonts, and other downloadable resources from detected results; document and PNG hiding are enabled by default, with immediate updates in open popups and sidebars.
 
