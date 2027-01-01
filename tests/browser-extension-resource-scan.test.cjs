@@ -1019,7 +1019,7 @@ for (const browserName of EXTENSIONS) {
       {size:4500,segmentCount:3,estimated:true,observedSegmentCount:2,observedDuration:12,totalDuration:18},
       "partial observations should produce a clearly-marked duration-based estimate"
     );
-    const fourKPlaylist = {...playlist, text: playlist.text.replaceAll("seg-", "seg-").replace("1080p.m3u8", "2160p.m3u8")};
+    const fourKPlaylist = {...playlist, url:"https://hls.example.net/video/2160p.m3u8", text: playlist.text.replace("seg-1.ts", "seg-1.ts?rendition=2160").replace("seg-2.ts", "seg-2.ts?rendition=2160").replace("seg-3.ts", "seg-3.ts?rendition=2160")};
     assert.deepEqual(
       JSON.parse(JSON.stringify(context.observedHlsPlaylistSize(fourKPlaylist, variantSpecific))),
       {size:40500,segmentCount:3,estimated:true,observedSegmentCount:2,observedDuration:12,totalDuration:18},
