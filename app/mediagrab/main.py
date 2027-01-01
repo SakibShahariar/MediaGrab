@@ -2429,6 +2429,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     key for key, row in visibility_rows.items() if row.get_active()
                 }
                 self._apply_category_filter()
+                self._refresh_sidebar_counts()
                 app = self.get_application()
                 if app is not None:
                     for action, row in binding_entries.items():
