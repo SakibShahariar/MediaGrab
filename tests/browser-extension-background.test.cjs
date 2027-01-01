@@ -130,12 +130,28 @@ for (const browserName of ["firefox", "chromium"]) {
     const candidate = (h.session[STORAGE_KEY] || []).find(item => item.requestId === "lifecycle-1");
     assert.ok(candidate, "the response is retained as a media candidate");
     assert.equal(candidate.requestDurationMs, 375, "request start and response timing are correlated");
+    assert.equal(candidate.mimeType, "video/mp4", "response MIME enriches the provisional request-start candidate");
     assert.equal(candidate.provisional, false, "response headers promote the early candidate to a confirmed response");
     assert.equal(candidate.parentFrameId, 0, "the initiating frame relationship is retained");
     assert.equal(candidate.frameId, 4);
     assert.equal(candidate.initiator, "https://player.example.test");
     assert.ok(!("requestHeaders" in candidate), "request headers and credentials are never copied");
     h.webRequestLifecycle.completed.fire({requestId: "lifecycle-1"});
+
+    h.webRequestLifecycle.beforeRequest.fire({
+      requestId: "subtitle-mime", url: "https://cdn.example.test/captions/episode.srt",
+      tabId: 61, frameId: 4, parentFrameId: 0, type: "xmlhttprequest", timeStamp: 1500
+    });
+    h.webRequestRegistration.listener({
+      requestId: "subtitle-mime", url: "https://cdn.example.test/captions/episode.srt",
+      tabId: 61, frameId: 4, type: "xmlhttprequest", statusCode: 200, timeStamp: 1550,
+      responseHeaders: [{name: "Content-Type", value: "text/vtt; charset=utf-8"}]
+    });
+    await settle();
+    const subtitle = (h.session[STORAGE_KEY] || []).find(item => item.requestId === "subtitle-mime");
+    assert.equal(subtitle.kind, "Subtitle resource");
+    assert.equal(subtitle.mimeType, "text/vtt",
+      "the real response MIME is retained even when the URL extension suggests another subtitle format");
 
     h.webRequestLifecycle.beforeRequest.fire({
       requestId: "lifecycle-failed", url: "https://cdn.example.test/failed.mp4",
