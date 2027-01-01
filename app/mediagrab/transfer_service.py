@@ -397,6 +397,7 @@ class TransferService:
                 task_id, "Running", process_pid=os.getpid(),
                 process_started=_process_start_identity(os.getpid()),
                 child_process_pid=None, child_process_started=None,
+                final_path=None,
             )
             self._tasks[task_id] = task
             self._progress[task_id] = {
