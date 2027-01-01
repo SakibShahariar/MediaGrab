@@ -289,7 +289,7 @@ class MediaStreamTask:
                 errors="replace", bufsize=1, start_new_session=True,
                 env={**os.environ, **({"http_proxy": self.proxy_url, "https_proxy": self.proxy_url} if self.proxy_url else {})},
             )
-            stderr_stream = process.stderr
+            stderr_stream = getattr(process, "stderr", None)
             if stderr_stream is not None:
                 def collect_stderr() -> None:
                     for diagnostic_line in stderr_stream:
