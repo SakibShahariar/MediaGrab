@@ -39,6 +39,7 @@ class ManifestInspection:
     renditions: tuple[HLSRendition, ...] = ()
     representations: tuple[DASHRepresentation, ...] = ()
     has_video_stream: bool | None = None
+    has_audio_stream: bool = False
     has_subtitle_stream: bool = False
     segment_count: int | None = None
     duration_seconds: float | None = None
@@ -121,12 +122,13 @@ def inspect_manifest(url: str, *, timeout: float = DEFAULT_TIMEOUT, source_page_
             final_url, text, timeout=min(timeout, 2.0), source_page_url=source_page_url,
         ))
         has_video = bool(variants) or _hls_media_playlist_has_video(text)
+        has_audio = not variants and _hls_media_playlist_has_audio(text)
         has_subtitles = any(item.kind == "subtitles" for item in renditions) or _hls_media_playlist_has_subtitles(text)
         segment_count = None
         duration = None
         estimated_size = None
         size_is_exact = False
-        if not declared_variants and has_video:
+        if not declared_variants and (has_video or has_audio) and not has_subtitles:
             summary = _summarize_hls_media_playlist(
                 final_url, text, timeout=min(timeout, 2.0), source_page_url=source_page_url,
             )
@@ -134,6 +136,7 @@ def inspect_manifest(url: str, *, timeout: float = DEFAULT_TIMEOUT, source_page_
         return ManifestInspection(
             final_url, kind, content_type, tuple(variants), renditions,
             has_video_stream=has_video,
+            has_audio_stream=has_audio,
             has_subtitle_stream=has_subtitles,
             segment_count=segment_count,
             duration_seconds=duration,
@@ -222,6 +225,24 @@ def _hls_media_playlist_has_video(playlist: str) -> bool:
         path = urlparse(line).path.lower()
         if path.endswith(media_extensions):
             return True
+    return False
+
+
+
+def _hls_media_playlist_has_audio(playlist: str) -> bool:
+    """Recognize standalone audio playlists from unambiguous audio segment suffixes."""
+    lines = [line.strip() for line in playlist.splitlines()]
+    if not lines or lines[0] != "#EXTM3U":
+        return False
+    audio_extensions = (".aac", ".m4a", ".mp3", ".ac3", ".ec3", ".opus", ".ogg", ".flac", ".weba")
+    for line in lines:
+        if line.startswith("#EXT-X-MAP:"):
+            match = re.search(r'URI="([^"]+)"', line)
+            if match and urlparse(match.group(1)).path.lower().endswith(audio_extensions):
+                return True
+        elif line and not line.startswith("#"):
+            if urlparse(line).path.lower().endswith(audio_extensions):
+                return True
     return False
 
 
