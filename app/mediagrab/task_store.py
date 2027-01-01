@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 TASK_STATES = {
     "Queued", "Scheduled", "Running", "Paused", "Interrupted",
     "Completed", "Failed", "Cancelled",
@@ -22,6 +22,7 @@ TASK_STATES = {
 _MUTABLE_FIELDS = {
     "state", "output_path", "temporary_path", "bytes_received",
     "expected_bytes", "engine", "process_pid", "process_started",
+    "child_process_pid", "child_process_started",
     "error",
 }
 
@@ -81,6 +82,8 @@ class TaskStore:
                     engine TEXT,
                     process_pid INTEGER,
                     process_started TEXT,
+                    child_process_pid INTEGER,
+                    child_process_started TEXT,
                     error TEXT,
                     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
                     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
@@ -95,6 +98,11 @@ class TaskStore:
                     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
                 )
             """)
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(tasks)").fetchall()}
+            if "child_process_pid" not in columns:
+                db.execute("ALTER TABLE tasks ADD COLUMN child_process_pid INTEGER")
+            if "child_process_started" not in columns:
+                db.execute("ALTER TABLE tasks ADD COLUMN child_process_started TEXT")
             db.execute("CREATE INDEX IF NOT EXISTS tasks_state_updated ON tasks(state, updated_at)")
             db.execute("CREATE INDEX IF NOT EXISTS task_events_task_id ON task_events(task_id, event_id)")
             db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
@@ -317,7 +325,7 @@ class TaskStore:
             not isinstance(changes["state"], str) or changes["state"] not in TASK_STATES
         ):
             raise ValueError(f"unsupported task state: {changes['state']}")
-        for key in ("bytes_received", "expected_bytes", "process_pid"):
+        for key in ("bytes_received", "expected_bytes", "process_pid", "child_process_pid"):
             value = changes.get(key)
             if value is not None and (not isinstance(value, int) or isinstance(value, bool) or value < 0):
                 raise ValueError(f"{key} must be a non-negative integer or null")
@@ -390,10 +398,13 @@ class TaskStore:
         self, task_id: str, *, bytes_received: int,
         expected_bytes: int | None = None,
         temporary_path: str | None = None,
+        child_process_pid: int | None = None,
+        child_process_started: str | None = None,
     ) -> None:
-        """Persist transfer progress without adding an event per checkpoint."""
+        """Persist transfer progress and child identity without noisy events."""
         for key, value in (
-            ("bytes_received", bytes_received), ("expected_bytes", expected_bytes)
+            ("bytes_received", bytes_received), ("expected_bytes", expected_bytes),
+            ("child_process_pid", child_process_pid)
         ):
             if value is not None and (
                 not isinstance(value, int) or isinstance(value, bool) or value < 0
@@ -414,20 +425,24 @@ class TaskStore:
                 db.execute(
                     """
                     UPDATE tasks SET bytes_received = ?, expected_bytes = COALESCE(?, expected_bytes),
+                        child_process_pid = COALESCE(?, child_process_pid),
+                        child_process_started = COALESCE(?, child_process_started),
                         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
                     WHERE task_id = ?
                     """,
-                    (bytes_received, expected_bytes, task_id),
+                    (bytes_received, expected_bytes, child_process_pid, child_process_started, task_id),
                 )
             else:
                 db.execute(
                     """
                     UPDATE tasks SET bytes_received = ?, expected_bytes = COALESCE(?, expected_bytes),
                         temporary_path = ?,
+                        child_process_pid = COALESCE(?, child_process_pid),
+                        child_process_started = COALESCE(?, child_process_started),
                         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
                     WHERE task_id = ?
                     """,
-                    (bytes_received, expected_bytes, temporary_path, task_id),
+                    (bytes_received, expected_bytes, temporary_path, child_process_pid, child_process_started, task_id),
                 )
 
     def get_task(self, task_id: str) -> dict[str, Any] | None:
