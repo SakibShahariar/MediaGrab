@@ -57,6 +57,31 @@
     if (pending.length) flushTimer = setTimeout(flush, 100);
   }
 
+  let lastPageChangeAt = 0;
+  function notifyPageChange() {
+    const now = Date.now();
+    if (now - lastPageChangeAt < 700) return;
+    lastPageChangeAt = now;
+    try {
+      const result = api.runtime.sendMessage({
+        type: "mediagrab:page-change",
+        pageUrl: location.href
+      });
+      if (result && typeof result.catch === "function") result.catch(() => {});
+    } catch {}
+  }
+
+  function isServerControl(element) {
+    if (!element || typeof element.getAttribute !== "function") return false;
+    const marker = [
+      element.id, element.className, element.getAttribute("name"),
+      element.getAttribute("title"), element.getAttribute("aria-label"),
+      element.getAttribute("data-server"), element.getAttribute("data-server-id"),
+      element.textContent
+    ].filter(value => typeof value === "string").join(" ").slice(0, 1200);
+    return /(?:server|mirror|embed|player|source|host|stream)/i.test(marker);
+  }
+
   function scanDom() {
     const media = document.querySelectorAll("video, audio, source, track");
     for (const element of Array.from(media).slice(0, 300)) {
@@ -71,6 +96,20 @@
           add(child.getAttribute("src"), childTag === "track" ? "subtitle" : hint,
             child.getAttribute("label") || "", child.getAttribute("srclang") || "");
         }
+      }
+    }
+
+    // Server selectors often switch an iframe or player config without
+    // changing the <video> element. Ask the popup scanner to rescan the whole
+    // tab when those controls or embedded-page URLs change.
+    const serverNodes = document.querySelectorAll(
+      'iframe[src], frame[src], [data-server-url], [data-embed-url], [data-iframe-url], [data-player-url], [data-server], [data-server-id], button, [role="button"], [role="tab"]'
+    );
+    for (const element of Array.from(serverNodes).slice(0, 300)) {
+      if (isServerControl(element) ||
+          element.matches("iframe[src], frame[src], [data-server-url], [data-embed-url], [data-iframe-url], [data-player-url]")) {
+        notifyPageChange();
+        break;
       }
     }
 
@@ -122,6 +161,9 @@
     const observer = new MutationObserver(records => {
       for (const record of records) {
         if (record.type === "attributes") {
+          if (/^(?:src|data-server-url|data-embed-url|data-iframe-url|data-player-url|data-server|data-server-id)$/.test(record.attributeName || "")) {
+            notifyPageChange();
+          }
           const element = record.target;
           add(element.currentSrc || element.getAttribute(record.attributeName), element.tagName === "AUDIO" ? "audio" : "");
         }
@@ -130,7 +172,7 @@
     });
     observer.observe(document.documentElement || document, {
       subtree: true, childList: true, attributes: true,
-      attributeFilter: ["src", "data-src", "data-file", "data-url", "data-hls", "data-mp4", "data-dash", "data-source", "data-video-src", "data-video-url"]
+      attributeFilter: ["src", "data-src", "data-file", "data-url", "data-hls", "data-mp4", "data-dash", "data-source", "data-video-src", "data-video-url", "data-server-url", "data-embed-url", "data-iframe-url", "data-player-url", "data-server", "data-server-id"]
     });
   } catch {}
 
@@ -140,6 +182,15 @@
   } catch {}
 
   scheduleScan();
+  document.addEventListener("click", event => {
+    let element = event.target;
+    for (let depth = 0; element && depth < 6; depth++, element = element.parentElement) {
+      if (isServerControl(element)) {
+        notifyPageChange();
+        break;
+      }
+    }
+  }, true);
   document.addEventListener("loadedmetadata", scheduleScan, true);
   document.addEventListener("playing", scheduleScan, true);
   document.addEventListener("load", scheduleScan, true);
