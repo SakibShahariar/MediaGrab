@@ -22,6 +22,12 @@ for (const browserName of ["chromium", "firefox"]) {
       addEventListener(name, callback) { audioTrackListeners.set(name, callback); },
       fire(name) { audioTrackListeners.get(name)?.(); }
     };
+    const subtitleTrack = {
+      tagName: "TRACK",
+      currentSrc: "",
+      getAttribute(name) { return name === "src" ? "https://cdn-a.example.test/captions/en/index.m3u8" : name === "srclang" ? "en" : null; },
+      querySelectorAll() { return []; }
+    };
     const video = {
       tagName: "VIDEO",
       currentSrc: "https://cdn-a.example.test/first.mp4",
@@ -34,7 +40,7 @@ for (const browserName of ["chromium", "firefox"]) {
       baseURI: "https://watch.example.test/title/42",
       documentElement: {},
       querySelectorAll(selector) {
-        if (selector === "video, audio, source, track") return [video];
+        if (selector === "video, audio, source, track") return [video, subtitleTrack];
         return [];
       },
       addEventListener() {}
@@ -63,6 +69,10 @@ for (const browserName of ["chromium", "firefox"]) {
     timers.shift()();
     assert.equal(sent.length, 1);
     assert.equal(sent[0].candidates[0].url, "https://cdn-a.example.test/first.mp4");
+    const subtitleCandidate = sent[0].candidates.find(item =>
+      item.url === "https://cdn-a.example.test/captions/en/index.m3u8");
+    assert.equal(subtitleCandidate.kind, "subtitle",
+      "a subtitle track URL ending in .m3u8 must retain its subtitle role");
     assert.ok(mediaListeners.has("loadstart"), "media load lifecycle is observed");
     assert.ok(textTrackListeners.has("addtrack"), "text track additions are observed");
     assert.ok(audioTrackListeners.has("change"), "audio track changes are observed");
