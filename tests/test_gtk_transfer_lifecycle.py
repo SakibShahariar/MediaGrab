@@ -78,6 +78,7 @@ def test_real_gtk_process_can_exit_and_reopen_during_transfer(
 ) -> None:
     """Kill the actual GTK process, then reconnect and project completion/history."""
     import pytest
+    pytest.importorskip("gi")
 
     for executable in ("dbus-run-session", "xvfb-run"):
         if subprocess.run(
@@ -268,6 +269,7 @@ def test_gtk_reconnect_switches_to_mirror_after_service_source_failure(
 ) -> None:
     """A closed GTK process leaves a failure signal for the reopened UI to fail over."""
     import pytest
+    pytest.importorskip("gi")
 
     for executable in ("dbus-run-session", "xvfb-run"):
         if subprocess.run(
@@ -443,6 +445,7 @@ def test_gtk_deletes_service_owned_partial_after_cancel_on_reopen(
 ) -> None:
     """Restore the service partial path, cancel, and delete it through the GTK row."""
     import pytest
+    pytest.importorskip("gi")
 
     for executable in ("dbus-run-session", "xvfb-run"):
         if subprocess.run(
