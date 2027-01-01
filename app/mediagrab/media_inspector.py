@@ -46,7 +46,31 @@ class ManifestInspection:
     size_is_exact: bool = False
 
 
-def inspect_manifest(url: str, *, timeout: float = DEFAULT_TIMEOUT) -> ManifestInspection:
+def _safe_source_referer(source_page_url: str | None, target_url: str) -> str | None:
+    """Sanitize a source-page Referer and suppress unsafe/self referrers."""
+    if not source_page_url:
+        return None
+    try:
+        from urllib.parse import urlunsplit
+        source = urlparse(source_page_url)
+        target = urlparse(target_url)
+        if (
+            source.scheme not in {"http", "https"} or not source.hostname
+            or source.username is not None or source.password is not None
+            or target.scheme not in {"http", "https"} or not target.hostname
+            or target.username is not None or target.password is not None
+        ):
+            return None
+        if source.scheme == "https" and target.scheme == "http":
+            return None
+        if source.scheme == target.scheme and source.netloc == target.netloc and source.path == target.path:
+            return None
+        return urlunsplit((source.scheme, source.netloc, source.path or "/", "", ""))
+    except (TypeError, ValueError):
+        return None
+
+
+def inspect_manifest(url: str, *, timeout: float = DEFAULT_TIMEOUT, source_page_url: str | None = None) -> ManifestInspection:
     """Fetch a bounded HTTP(S) manifest and parse available choices."""
     parsed = urlparse(url)
     if parsed.scheme not in {"http", "https"} or not parsed.hostname:
@@ -56,7 +80,11 @@ def inspect_manifest(url: str, *, timeout: float = DEFAULT_TIMEOUT) -> ManifestI
     if timeout <= 0:
         raise ValueError("timeout must be positive")
 
-    request = Request(url, headers={"User-Agent": "MediaGrab/0.1", "Accept": "*/*"})
+    headers = {"User-Agent": "MediaGrab/0.1", "Accept": "*/*"}
+    referer = _safe_source_referer(source_page_url, url)
+    if referer:
+        headers["Referer"] = referer
+    request = Request(url, headers=headers)
     try:
         with urlopen(request, timeout=timeout) as response:
             final_url = response.geturl()
@@ -87,10 +115,10 @@ def inspect_manifest(url: str, *, timeout: float = DEFAULT_TIMEOUT) -> ManifestI
         declared_variants = parse_hls_master_playlist(final_url, text)
         variants = _expand_hls_variants(
             final_url, declared_variants,
-            timeout=min(timeout, 2.0),
+            timeout=min(timeout, 2.0), source_page_url=source_page_url,
         )
         renditions = tuple(_expand_hls_renditions(
-            final_url, text, timeout=min(timeout, 2.0)
+            final_url, text, timeout=min(timeout, 2.0), source_page_url=source_page_url,
         ))
         has_video = bool(variants) or _hls_media_playlist_has_video(text)
         has_subtitles = any(item.kind == "subtitles" for item in renditions) or _hls_media_playlist_has_subtitles(text)
@@ -100,7 +128,7 @@ def inspect_manifest(url: str, *, timeout: float = DEFAULT_TIMEOUT) -> ManifestI
         size_is_exact = False
         if not declared_variants and has_video:
             summary = _summarize_hls_media_playlist(
-                final_url, text, timeout=min(timeout, 2.0),
+                final_url, text, timeout=min(timeout, 2.0), source_page_url=source_page_url,
             )
             segment_count, duration, estimated_size, size_is_exact = summary
         return ManifestInspection(
@@ -128,13 +156,17 @@ def inspect_manifest(url: str, *, timeout: float = DEFAULT_TIMEOUT) -> ManifestI
 
 
 
-def _fetch_hls_playlist(url: str, *, timeout: float) -> tuple[str, str] | None:
+def _fetch_hls_playlist(url: str, *, timeout: float, source_page_url: str | None = None) -> tuple[str, str] | None:
     """Fetch one bounded HLS playlist, validating both its URL and redirect."""
     parsed = urlparse(url)
     if (parsed.scheme not in {"http", "https"} or not parsed.hostname
             or parsed.username is not None or parsed.password is not None):
         return None
-    request = Request(url, headers={"User-Agent": "MediaGrab/0.1", "Accept": "*/*"})
+    headers = {"User-Agent": "MediaGrab/0.1", "Accept": "*/*"}
+    referer = _safe_source_referer(source_page_url, url)
+    if referer:
+        headers["Referer"] = referer
+    request = Request(url, headers=headers)
     try:
         with urlopen(request, timeout=timeout) as response:
             final = urlparse(response.geturl())
@@ -204,7 +236,7 @@ def _hls_media_playlist_has_subtitles(playlist: str) -> bool:
     )
 
 
-def _hls_segment_size(url: str, *, timeout: float) -> int | None:
+def _hls_segment_size(url: str, *, timeout: float, source_page_url: str | None = None) -> int | None:
     """Probe one HLS object without downloading its body."""
     parsed = urlparse(url)
     if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password:
@@ -213,7 +245,10 @@ def _hls_segment_size(url: str, *, timeout: float) -> int | None:
         ("HEAD", {"User-Agent": "MediaGrab/0.1", "Accept-Encoding": "identity"}),
         ("GET", {"User-Agent": "MediaGrab/0.1", "Accept-Encoding": "identity", "Range": "bytes=0-0"}),
     ):
-        request = Request(url, headers=headers, method=method)
+        referer = _safe_source_referer(source_page_url, url)
+        if referer:
+            headers["Referer"] = referer
+        request = Request(url, headers=headers)
         try:
             with urlopen(request, timeout=timeout) as response:
                 final = urlparse(response.geturl())
@@ -234,7 +269,7 @@ def _hls_segment_size(url: str, *, timeout: float) -> int | None:
     return None
 
 
-def _hls_exact_size(playlist_url: str, playlist: str, *, timeout: float) -> int | None:
+def _hls_exact_size(playlist_url: str, playlist: str, *, timeout: float, source_page_url: str | None = None) -> int | None:
     """Sum segment and initialization-object lengths only when every object is known.
 
     This intentionally declines huge playlists and byte-range playlists rather
@@ -255,7 +290,7 @@ def _hls_exact_size(playlist_url: str, playlist: str, *, timeout: float) -> int 
         return None
     with ThreadPoolExecutor(max_workers=min(8, len(urls))) as pool:
         sizes = list(pool.map(
-            lambda item: _hls_segment_size(item, timeout=min(timeout, 1.5)),
+            lambda item: _hls_segment_size(item, timeout=min(timeout, 1.5), source_page_url=source_page_url),
             urls,
         ))
     if any(size is None for size in sizes):
@@ -270,6 +305,7 @@ def _expand_hls_variants(
     timeout: float,
     max_depth: int = 2,
     max_variants: int = 32,
+    source_page_url: str | None = None,
 ) -> list[HLSVariant]:
     """Expand nested HLS masters and enrich leaf variants with VOD metadata.
 
@@ -296,7 +332,7 @@ def _expand_hls_variants(
         def fetch(item: tuple[HLSVariant, int]):
             variant, depth = item
             return variant, depth, _fetch_hls_playlist(
-                variant.url, timeout=timeout
+                variant.url, timeout=timeout, source_page_url=source_page_url,
             )
 
         with ThreadPoolExecutor(max_workers=min(6, len(batch))) as pool:
@@ -316,7 +352,7 @@ def _expand_hls_variants(
                 continue
             duration, complete = _hls_duration(playlist)
             exact_size = (
-                _hls_exact_size(final_url, playlist, timeout=timeout)
+                _hls_exact_size(final_url, playlist, timeout=timeout, source_page_url=source_page_url)
                 if complete else None
             )
             estimate = (
@@ -349,6 +385,7 @@ def _dash_representation_kind(item: DASHRepresentation) -> str | None:
 def _expand_hls_renditions(
     base_url: str, playlist: str, *, timeout: float, max_depth: int = 2,
     max_playlists: int = 32,
+    source_page_url: str | None = None,
 ) -> list[HLSRendition]:
     """Collect language-tagged tracks declared by the root and nested HLS masters."""
     output: list[HLSRendition] = []
@@ -375,7 +412,7 @@ def _expand_hls_renditions(
             continue
 
         def fetch_track_playlist(child: HLSVariant):
-            fetched = _fetch_hls_playlist(child.url, timeout=timeout)
+            fetched = _fetch_hls_playlist(child.url, timeout=timeout, source_page_url=source_page_url)
             return (fetched[0], fetched[1], depth + 1) if fetched else None
 
         with ThreadPoolExecutor(max_workers=min(6, len(children))) as pool:
@@ -386,7 +423,7 @@ def _expand_hls_renditions(
 
 
 def _summarize_hls_media_playlist(
-    playlist_url: str, playlist: str, *, timeout: float,
+    playlist_url: str, playlist: str, *, timeout: float, source_page_url: str | None = None,
 ) -> tuple[int | None, float | None, int | None, bool]:
     """Summarize a standalone HLS media playlist like Clint's segment estimator.
 
@@ -452,7 +489,7 @@ def _summarize_hls_media_playlist(
 
     if range_total is not None:
         if len(unique_urls) == 1:
-            whole_file_size = _hls_segment_size(unique_urls[0], timeout=min(timeout, 1.5))
+            whole_file_size = _hls_segment_size(unique_urls[0], timeout=min(timeout, 1.5), source_page_url=source_page_url)
             if whole_file_size is not None:
                 return segment_count, duration, whole_file_size, True
         return segment_count, duration, range_total, True
@@ -469,7 +506,7 @@ def _summarize_hls_media_playlist(
     if sample_urls:
         with ThreadPoolExecutor(max_workers=len(sample_urls)) as pool:
             samples = list(pool.map(
-                lambda item: _hls_segment_size(item, timeout=min(timeout, 1.5)),
+                lambda item: _hls_segment_size(item, timeout=min(timeout, 1.5), source_page_url=source_page_url),
                 sample_urls,
             ))
         known = [size for size in samples if size is not None and size > 0]
