@@ -33,7 +33,7 @@ def _process_start_identity(pid: int) -> str | None:
 def _safe_ffmpeg_stderr(lines: list[str]) -> str:
     """Return a bounded FFmpeg diagnostic without leaking signed media URLs."""
     text = " ".join(line.strip() for line in lines if line.strip())
-    text = re.sub(r"https?://[^\\s\\\"'<>]+", "[media URL redacted]", text)
+    text = re.sub(r"https?://\S+", "[media URL redacted]", text)
     return text[-4000:]
 
 
