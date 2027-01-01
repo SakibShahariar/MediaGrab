@@ -62,11 +62,15 @@ class TaskManager:
         self, task_id: str, *, bytes_received: int,
         expected_bytes: int | None = None,
         temporary_path: str | None = None,
+        child_process_pid: int | None = None,
+        child_process_started: str | None = None,
     ) -> None:
-        """Persist progress without appending a noisy lifecycle event."""
+        """Persist progress and child identity without noisy lifecycle events."""
         self.store.checkpoint_task(
             task_id, bytes_received=bytes_received,
             expected_bytes=expected_bytes, temporary_path=temporary_path,
+            child_process_pid=child_process_pid,
+            child_process_started=child_process_started,
         )
 
     def sync_queue_snapshot(self, entries: list[dict[str, Any]]) -> list[str]:
