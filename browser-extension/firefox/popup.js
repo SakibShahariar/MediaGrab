@@ -1497,6 +1497,7 @@ async function expandHlsManifest(url, sourceItem, result = null) {
       variants.push({
         url: new URL(line, playlist.url).href, height,
         bandwidth: Number(pending["AVERAGE-BANDWIDTH"] || pending.BANDWIDTH) || 0,
+        averageBandwidth: Number(pending["AVERAGE-BANDWIDTH"]) || 0,
         audioGroup: pending.AUDIO || "", audioUrl: null,
         label: height ? height + "p" : "Variant " + (variants.length + 1)
       });
@@ -1564,7 +1565,9 @@ function splitHlsVariantRows(rows) {
         ...row, url: variant.url, observedUrl: row.observedUrl || row.url,
         variants: undefined, width: Number(variant.width) || row.width || null,
         height: Number(variant.height) || row.height || null,
-        bandwidth: Number(variant.bandwidth) || 0, audioUrl: variant.audioUrl || null,
+        bandwidth: Number(variant.bandwidth) || 0,
+        averageBandwidth: Number(variant.averageBandwidth) || 0,
+        audioUrl: variant.audioUrl || null,
         label: variant.label || (variant.height ? String(variant.height) + "p" : "HLS stream"),
         representationId: variant.representationId || row.representationId || null
       });
@@ -1633,6 +1636,7 @@ async function expandHlsVariantTree(variants, sourceItem, state, depth = 0) {
           ...child,
           height,
           bandwidth: Number(child.bandwidth) || Number(variant.bandwidth) || 0,
+          averageBandwidth: Number(child.averageBandwidth) || Number(variant.averageBandwidth) || 0,
           audioUrl: child.audioUrl || variant.audioUrl || null,
           label: height ? height + "p" : (variant.label || child.label || "Variant")
         });
@@ -2591,9 +2595,11 @@ async function scanActiveTab(options = {}) {
         } catch (error) { console.debug("MediaGrab manifest expansion unavailable:", error.message); }
       } else upsertCandidate(expanded, item);
     }
-function estimateHlsVariantSize(playlist, bandwidth) {
+function estimateHlsVariantSize(playlist, bandwidth, averageBandwidth = 0) {
   if (!playlist || typeof playlist.text !== "string") return null;
-  const rate = Number(bandwidth);
+  const averageRate = Number(averageBandwidth);
+  const hasAverageRate = Number.isFinite(averageRate) && averageRate > 0;
+  const rate = hasAverageRate ? averageRate : Number(bandwidth);
   if (!Number.isFinite(rate) || rate <= 0) return null;
   let duration = 0;
   for (const line of playlist.text.split(/\r?\n/)) {
@@ -2602,10 +2608,10 @@ function estimateHlsVariantSize(playlist, bandwidth) {
     if (Number.isFinite(seconds) && seconds > 0) duration += seconds;
   }
   if (duration <= 0) return null;
-  // HLS BANDWIDTH is a peak segment rate, not a whole-file average.
-  // A conservative 80% factor avoids systematically treating peak bitrate
-  // as sustained bitrate when AVERAGE-BANDWIDTH is absent. Keep it marked estimated.
-  const size = Math.round(duration * rate * 0.8 / 8);
+  // AVERAGE-BANDWIDTH already describes the rendition's average rate.
+  // BANDWIDTH is a peak rate, so use a conservative fallback only when the
+  // master playlist omitted its average-rate attribute.
+  const size = Math.round(duration * rate * (hasAverageRate ? 1 : 0.8) / 8);
   return Number.isSafeInteger(size) && size > 0
     ? {size, duration, estimated:true} : null;
 }
@@ -2688,7 +2694,7 @@ function observedHlsPlaylistSize(playlist, observedCandidates) {
           result && typeof result.url === "string" &&
           candidateDedupKey(result.url) === candidateDedupKey(item.url));
       const aggregate = observedHlsPlaylistSize(playlist, observed);
-      const estimate = aggregate || estimateHlsVariantSize(playlist, item.bandwidth);
+      const estimate = aggregate || estimateHlsVariantSize(playlist, item.bandwidth, item.averageBandwidth);
       if (!estimate) continue;
       item.size = estimate.size;
       item.estimatedSize = estimate.estimated === true;
