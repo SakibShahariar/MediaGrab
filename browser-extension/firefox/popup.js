@@ -1847,6 +1847,15 @@ function buildPlayerHlsMasterText(playerGroup) {
   return lines.length > 2 ? lines.join("\n") + "\n" : "";
 }
 
+function isHlsAudioOnlyVariant(attrs) {
+  if (typeof attrs?.RESOLUTION === "string" && attrs.RESOLUTION.trim()) return false;
+  const codecs = String(attrs?.CODECS || "").toLowerCase();
+  if (!codecs) return false;
+  const hasVideoCodec = /(?:^|[,\s])(?:avc1|avc3|hvc1|hev1|hev2|dvh1|dvhe|vp0?8|vp0?9|av01|theora)(?:[.\s,]|$)/i.test(codecs);
+  const hasAudioCodec = /(?:^|[,\s])(?:mp4a|ac-3|ec-3|ac-4|opus|vorbis|flac|mp3|alac|dts)(?:[.\s,]|$)/i.test(codecs);
+  return hasAudioCodec && !hasVideoCodec;
+}
+
 async function expandHlsManifest(url, sourceItem, result = null) {
   const playlist = result || await fetchHlsManifestText(url, sourceItem?.sourcePage || pageMeta.pageUrl);
   if (!playlist.text.trimStart().startsWith("#EXTM3U")) return [];
@@ -1875,7 +1884,9 @@ async function expandHlsManifest(url, sourceItem, result = null) {
         bandwidth: Number(pending.BANDWIDTH || pending["AVERAGE-BANDWIDTH"]) || 0,
         averageBandwidth: Number(pending["AVERAGE-BANDWIDTH"]) || 0,
         audioGroup: pending.AUDIO || "", audioUrl: null,
-        label: height ? height + "p" : "Variant " + (variants.length + 1)
+        codecs: String(pending.CODECS || ""),
+        audioOnly: isHlsAudioOnlyVariant(pending),
+        label: height ? height + "p" : isHlsAudioOnlyVariant(pending) ? "Audio-only stream" : "Variant " + (variants.length + 1)
       });
       pending = null;
     }
@@ -1896,20 +1907,35 @@ async function expandHlsManifest(url, sourceItem, result = null) {
     variant.audioUrl = audioTrack ? audioTrack.url : null;
   }
   const output = [];
-  if (variants.length) {
-    const preferred = [...variants].sort((left, right) =>
+  const videoVariants = variants.filter(variant => variant.audioOnly !== true);
+  const audioOnlyVariants = variants.filter(variant => variant.audioOnly === true);
+  for (const variant of audioOnlyVariants) {
+    const selectedAudio = variant.audioChoices.find(track => track.isDefault) ||
+      variant.audioChoices.find(track => track.autoSelect) || variant.audioChoices[0] || null;
+    output.push({
+      url: variant.url, kind: "Audio file", priority: 3, observed: sourceItem.observed,
+      filename: "", size: null, estimatedSize: false, duration: null,
+      format: "m4a", mediaKind: "hls", audioOnly: true,
+      audioUrl: variant.audioUrl, audioChoices: variant.audioChoices,
+      language: selectedAudio?.language || "",
+      bandwidth: variant.bandwidth, codecs: variant.codecs,
+      label: "Audio-only HLS" + (selectedAudio?.language ? " · " + selectedAudio.language : "")
+    });
+  }
+  if (videoVariants.length) {
+    const preferred = [...videoVariants].sort((left, right) =>
       (Number(right.height) || 0) - (Number(left.height) || 0) ||
       right.bandwidth - left.bandwidth)[0];
     output.push({
       url, kind: "Video file", priority: 2, observed: sourceItem.observed,
-      filename: "", format: "mp4", mediaKind: "hls", variants,
+      filename: "", format: "mp4", mediaKind: "hls", variants: videoVariants,
       height: preferred.height, bandwidth: preferred.bandwidth, label: preferred.label,
       audioUrl: preferred.audioUrl, duration: pageMeta.videoUrl &&
         candidateDedupKey(pageMeta.videoUrl) === candidateDedupKey(url) ? pageMeta.duration : null,
       thumbnail: pageMeta.videoUrl &&
         candidateDedupKey(pageMeta.videoUrl) === candidateDedupKey(url) ? pageMeta.thumbnail : ""
     });
-  } else {
+  } else if (!audioOnlyVariants.length) {
     const duration = playlist.text.split(/\r?\n/).reduce((total, line) => {
       if (!line.startsWith("#EXTINF:")) return total;
       const seconds = Number.parseFloat(line.slice(8).split(",", 1)[0]);
