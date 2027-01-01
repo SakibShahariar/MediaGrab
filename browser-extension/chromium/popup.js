@@ -1403,9 +1403,9 @@ async function fetchManifestText(url) {
   return {url: response.url || url, text};
 }
 
-function safeHlsReferrer(rawUrl) {
+function safeHlsReferrer(rawUrl, sourcePageUrl = pageMeta.pageUrl) {
   try {
-    const page = new URL(pageMeta.pageUrl);
+    const page = new URL(sourcePageUrl);
     const target = new URL(rawUrl);
     if (!/^https?:$/.test(page.protocol) || !/^https?:$/.test(target.protocol) ||
         page.username || page.password || target.username || target.password) return "no-referrer";
@@ -1419,12 +1419,12 @@ function safeHlsReferrer(rawUrl) {
   }
 }
 
-async function fetchHlsManifestText(rawUrl) {
+async function fetchHlsManifestText(rawUrl, sourcePageUrl = pageMeta.pageUrl) {
   if (!isSafeProbeUrl(rawUrl)) throw new Error("Unsafe HLS playlist host");
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 6000);
   try {
-    const referrer = safeHlsReferrer(rawUrl);
+    const referrer = safeHlsReferrer(rawUrl, sourcePageUrl);
     const response = await fetch(rawUrl, {
       method: "GET", credentials: "omit", redirect: "error", cache: "no-store",
       referrer,
@@ -1471,7 +1471,7 @@ function parseHlsAttributes(value) {
   return attrs;
 }
 async function expandHlsManifest(url, sourceItem, result = null) {
-  const playlist = result || await fetchHlsManifestText(url);
+  const playlist = result || await fetchHlsManifestText(url, sourceItem?.sourcePage);
   if (!playlist.text.trimStart().startsWith("#EXTM3U")) return [];
   const variants = [];
   const renditions = [];
@@ -1593,7 +1593,7 @@ async function expandHlsVariantTree(variants, sourceItem, state, depth = 0) {
     let result = state.results.get(variant.url);
     if (!result) {
       try {
-        result = await fetchHlsManifestText(variant.url);
+        result = await fetchHlsManifestText(variant.url, sourceItem?.sourcePage);
         state.results.set(variant.url, result);
       } catch {
         flattened.push(variant);
@@ -2518,7 +2518,7 @@ async function scanActiveTab(options = {}) {
     // Failed inspections are deliberately fail-open: original rows remain.
     for (let offset = 0; offset < hlsCandidates.length; offset += 4) {
       await Promise.all(hlsCandidates.slice(offset, offset + 4).map(async item => {
-        try { hlsResults.set(item.url, await fetchHlsManifestText(item.url)); }
+        try { hlsResults.set(item.url, await fetchHlsManifestText(item.url, item.sourcePage)); }
         catch (error) { console.debug("MediaGrab HLS inspection unavailable:", error.message); }
       }));
       if (scanSequence !== activeScanSequence) return;
