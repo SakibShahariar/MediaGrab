@@ -257,6 +257,12 @@ for (const browserName of ["firefox", "chromium"]) {
     assert.ok(handled.includes(true), "the background keeps the async response channel open");
     await settle();
     assert.equal(JSON.stringify(response), JSON.stringify({ok: true, accepted: 5}));
+    h.webRequestRegistration.listener({
+      url: "https://cdn-b.example.test/captions/pt/index.m3u8",
+      tabId: 73, type: "xmlhttprequest", statusCode: 200,
+      responseHeaders: [{name: "Content-Type", value: "application/vnd.apple.mpegurl"}]
+    });
+    await settle();
     const candidates = h.session[STORAGE_KEY] || [];
     assert.equal(candidates.length, 5);
     const manifest = candidates.find(item => item.url.includes("master.m3u8"));
@@ -273,6 +279,8 @@ for (const browserName of ["firefox", "chromium"]) {
     assert.equal(subtitlePlaylist.kind, "Subtitle resource",
       "an HLS subtitle rendition must not be misclassified as a video master playlist");
     assert.equal(subtitlePlaylist.mimeType, "application/vnd.apple.mpegurl");
+    assert.equal(subtitlePlaylist.kind, "Subtitle resource",
+      "a later network response must not erase the page's explicit subtitle-track role");
     assert.ok(candidates.every(item => item.tabId === 73 && item.frameId === 4));
     assert.ok(candidates.every(item => item.sourcePage === "https://embed.example.test/player/42"));
     assert.ok(candidates.every(item => !("requestHeaders" in item)));
