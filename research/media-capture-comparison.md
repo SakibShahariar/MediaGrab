@@ -108,9 +108,66 @@ New tests cover:
 - Standalone VOD HLS segment count, duration, sampled size, and byte-range exact size.
 - Live playlist window counts without reporting a false total.
 
-The latest verified GitHub CI run for the implementation passed Python 3.11–3.14, GTK process lifecycle integration, and FFmpeg stream integration. Fedora RPM build/install/service smoke-test also passed on the preceding completed run. The browser scripts are still required to remain byte-identical.
+CI for the latest standalone-audio implementation initially exposed a malformed newline escape in its new test fixture (the rest of the Python suite and FFmpeg integration passed); the fixture has been corrected and the rerun is pending. The browser scripts are still required to remain byte-identical.
 
-## 4. Remaining gaps
+## 4. Additional reference: Getter (Boostryx/getter)
+
+Repository: https://github.com/Boostryx/getter
+
+Getter is an Android/Kotlin application, so its UI and platform APIs are not portable to MediaGrab. Its media-capture and HLS behavior is nevertheless a useful independent reference. The repository is GPL-3.0; this work records behavioral findings and does not copy its implementation.
+
+Inspected source:
+- `app/src/main/java/com/getter/media/MediaSniffer.kt`
+- `app/src/main/assets/scripts/media_sniffer.js`
+- `app/src/main/java/com/getter/media/HlsPlaylist.kt`
+- `app/src/main/java/com/getter/media/MediaExtractor.kt`
+- `app/src/main/java/com/getter/media/MediaDownloader.kt`
+- `app/src/main/java/com/getter/media/HlsResumeCheck.kt`
+- `app/src/main/java/com/getter/media/LiveRecorder.kt`
+- `app/src/main/java/com/getter/media/MediaHttp.kt`
+
+### Player-aware capture
+
+Getter's page-world sniffer observes fetch and XHR responses, recognizes manifests by content type or response bytes even when their URL has no `.m3u8`/ `.mpd` suffix, observes HTML media elements and subtitle tracks, and detects blob/MediaSource playback as evidence that a player exists.
+
+Its HLS.js integration is the most relevant finding:
+- Hooks the HLS.js `trigger` event path.
+- Reads manifest levels, audio tracks, subtitle tracks, group IDs, language, default/autoselect state, codecs, resolution and bandwidth from player events.
+- Reconstructs a synthetic master playlist that preserves the relationship between each video level and its declared audio/subtitle groups.
+- Uses a helper HLS instance to load otherwise-unrequested quality and audio playlists, within explicit time and count bounds.
+- Captures loaded VOD media-playlist text from player events, rather than assuming every observed network URL represents an independent quality.
+
+MediaGrab currently has bounded read-only scans of JW Player, Video.js and Plyr-style APIs, plus network response observation and manifest parsing. It does not currently instrument HLS.js player events. A future implementation should use a separate, narrowly scoped page-world observer, return only validated manifest/track metadata to the extension, and keep Firefox and Chromium behavior aligned. It must not collect cookies or arbitrary request headers as a side effect.
+
+### HLS track selection and download behavior
+
+Getter models HLS master variants and renditions explicitly:
+- Video variants retain bandwidth, average bandwidth, resolution, frame rate, codecs and audio-group identity.
+- Audio renditions retain group ID, name, language, URI, default state and channel metadata.
+- Audio selection is resolved against the variant's referenced group, not by pairing URLs that merely appeared on the same page.
+- It exposes standalone audio choices and handles the case where the default audio is multiplexed into the video variant.
+- It probes a selected high-bandwidth media playlist for duration/live status and detects DRM before offering a normal download.
+- Where bandwidth metadata is clearly unreliable, it can measure variant and separate-audio resources to estimate actual bitrate.
+
+MediaGrab already expands master playlist audio groups and pairs compatible renditions with variants. The useful parity targets are stronger codec-aware audio-only identification, preserving all group metadata through nested masters, and testing default/in-band audio versus external audio renditions. The standalone-playlist work must remain conservative: `.m4s`/generic `.mp4` suffixes alone cannot distinguish audio from video CMAF.
+
+### Resume, live recording and request context
+
+Getter's HLS downloader persists individual segment files and an assembled-state record, retries segment transfers, downloads multiple tracks concurrently, and checks a stream fingerprint before reusing partial segments. Its fingerprint deliberately ignores signed URL changes and instead compares segment count, durations, byte ranges, discontinuities, init-section presence and container type. This is a useful model for MediaGrab's future segment-aware recovery; MediaGrab currently delegates HLS transfer to FFmpeg and does not have equivalent per-segment recovery.
+
+Getter's live recorder separately follows changing media playlists, uses media sequence numbers to identify new pieces, persists recording sections, handles temporary network loss, and stops when a live playlist no longer advances. This is more than simply retrying a failed VOD download.
+
+Getter's request session carries Referer, User-Agent, selected extra headers and optional cookies. Browser-cookie use can be disabled for incognito and is gated by its cookie preference. MediaGrab should not copy this policy blindly: any authenticated-session handoff needs an explicit user-visible permission, strict origin scoping, private-window isolation and a clear retention policy.
+
+### Practical implementation priorities for MediaGrab
+
+1. HLS.js event capture and relationship-preserving track metadata, implemented as a separate observer with bounded work and tests.
+2. Codec/container-aware classification for standalone audio/video playlists; never infer audio/video from ambiguous CMAF suffixes.
+3. Stronger HLS resume/recovery design, initially around persisted FFmpeg state and verified partial outputs; only consider a segment engine if it can be integrated safely with current queue/service lifecycle.
+4. Dedicated live-stream support with an explicit recording workflow, rather than presenting a moving live window as a completed VOD.
+5. Explicit request-context design; no silent browser-cookie or credential collection.
+
+## 5. Remaining gaps
 
 1. **Request context:** The browser handoff now carries a sanitized page Referer into native HLS manifest inspection, including nested playlists and bounded size requests. FFmpeg transfer still does not inherit it. MediaGrab does not collect browser cookies, authorization headers, or arbitrary request headers. Do not silently add cookie collection; this needs an explicit privacy/security design.
 2. **Player coverage:** The scanner supports common player APIs and embedded URL patterns, not every proprietary player or obfuscated configuration scheme.
@@ -118,7 +175,7 @@ The latest verified GitHub CI run for the implementation passed Python 3.11–3.
 4. **Live HLS:** Segment count is a snapshot of the current playlist window, not a total file count or final size.
 5. **Live third-party URL verification:** The signed `totallyacdn.app` manifest supplied in the conversation could not be fetched from the research environment. The new tests use controlled local HLS fixtures; they prove parser behavior, not that this specific signed URL is currently valid or that its CDN accepts MediaGrab's request context.
 
-## 5. Interpretation of a direct `video_1080p.m3u8` URL
+## 6. Interpretation of a direct `video_1080p.m3u8` URL
 
 A URL whose path ends in `video_1080p.m3u8` looks like a single video rendition/media playlist rather than the top-level master playlist, but the path name alone cannot prove its contents.
 
@@ -128,4 +185,4 @@ To discover all qualities/tracks, the original watch/player page or the master p
 
 ---
 
-**Release policy:** These changes are accumulated under the existing development version. Do not bump the release metadata per commit. When the current compatible work is ready to ship, use **0.1.51** as the next patch release rather than jumping directly to 0.2.0.
+**Release policy:** Accumulate compatible development changes under the current version. The current project version is **0.1.66**; use **0.1.67** as the next patch release when this batch is ready to ship. Do not bump the version for every intermediate commit.
