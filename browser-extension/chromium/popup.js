@@ -2674,9 +2674,10 @@ function observedHlsPlaylistSize(playlist, observedCandidates) {
   if (allKnown) return {size:knownTotal, segmentCount:segments.length, estimated:false};
   const totalDuration = segments.reduce((sum, segment) =>
     sum + (Number.isFinite(segment.duration) ? segment.duration : 0), 0);
-  // Wait for at least 2 observed segments and 12 seconds of samples. This
-  // avoids pretending a handful of bytes is the complete video size.
-  if (validSamples < 2 || observedDuration < 12 || totalDuration <= observedDuration ||
+  // Require at least three observed segments and 18 seconds of sample
+  // duration before extrapolating. One or two atypical opening segments can
+  // differ dramatically from the rest of a variable-bitrate video.
+  if (validSamples < 3 || observedDuration < 18 || totalDuration <= observedDuration ||
       observedBytes <= 0) return null;
   const estimate = Math.round((observedBytes / observedDuration) * totalDuration);
   if (!Number.isSafeInteger(estimate) || estimate <= 0) return null;
