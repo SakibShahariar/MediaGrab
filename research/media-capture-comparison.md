@@ -96,7 +96,7 @@ Browser extension source remains byte-identical between Firefox and Chromium.
 - Otherwise, a size estimate from at most three distinct segment objects.
 - No fabricated total duration or size for a live playlist; only the moving-window segment count is exposed.
 
-The manifest-choice UI displays the resulting segment count, duration, and exact/estimated size. These bounded segment requests happen during manifest inspection, not as a post-selection transfer check. Browser-side HLS manifest expansion and native manifest inspection now send a sanitized source-page Referer to the root playlist, nested playlists and bounded segment-size requests; when a source is found inside an iframe, the iframe's own page URL is preferred over the top-level watch page. Query strings and fragments are removed, and self-referrers and HTTPS-to-HTTP downgrade referrers are suppressed. Browser cookies remain omitted. The selected FFmpeg transfer does not yet inherit this page Referer.
+The manifest-choice UI displays the resulting segment count, duration, and exact/estimated size. These bounded segment requests happen during manifest inspection, not as a post-selection transfer check. Browser-side HLS manifest expansion and native manifest inspection now send a sanitized source-page Referer to the root playlist, nested playlists and bounded segment-size requests; when a source is found inside an iframe, the iframe's own page URL is preferred over the top-level watch page. Query strings and fragments are removed, and self-referrers and HTTPS-to-HTTP downgrade referrers are suppressed. Browser cookies remain omitted. The selected FFmpeg transfer now inherits the sanitized Referer on each FFmpeg input, and direct HTTP transfers attach it to HEAD, range-probe, and body requests. The shared sanitizer strips query strings and fragments, rejects credentials, suppresses self-referrers and HTTPS-to-HTTP downgrades, and never forwards cookies or arbitrary browser headers.
 
 ### Regression coverage and CI
 
@@ -175,7 +175,7 @@ The browser scanner reads bounded metadata from explicitly exposed hls.js instan
 
 ## 5. Remaining gaps
 
-1. **Request context:** The browser handoff now carries a sanitized page Referer into native HLS manifest inspection, including nested playlists and bounded size requests. FFmpeg transfer still does not inherit it. MediaGrab does not collect browser cookies, authorization headers, or arbitrary request headers. Do not silently add cookie collection; this needs an explicit privacy/security design.
+1. **Request context:** A sanitized source-page Referer is now propagated to HLS/DASH manifest inspection, nested playlists, bounded size requests, FFmpeg inputs, and direct HTTP HEAD/range/body requests. Query strings and fragments are stripped; self-referrers, embedded credentials, and HTTPS-to-HTTP downgrade referrers are suppressed. MediaGrab does not collect browser cookies, authorization headers, or arbitrary request headers. Any authenticated-session handoff would need a separate explicit privacy/security design.
 2. **Player coverage:** The scanner supports common player APIs and embedded URL patterns, not every proprietary player or obfuscated configuration scheme.
 3. **Closed/opaque sources:** Closed Shadow DOM, blob/MediaSource URLs, DRM, and inaccessible frames may remain unavailable.
 4. **Live HLS:** Segment count is a snapshot of the current playlist window, not a total file count or final size.
