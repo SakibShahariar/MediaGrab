@@ -1370,7 +1370,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         destination_button.connect("clicked", self._on_choose_destination)
         foot.append(destination_button)
 
-        diagnostics_button = Gtk.Button.new_from_icon_name("dialog-information-symbolic")
+        diagnostics_button = Gtk.Button.new_from_icon_name("preferences-system-symbolic")
         diagnostics_button.set_tooltip_text("Settings and diagnostics")
         set_accessible_label(diagnostics_button, "Settings and diagnostics")
         diagnostics_button.add_css_class("flat")
