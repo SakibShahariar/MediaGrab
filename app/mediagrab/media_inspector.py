@@ -460,7 +460,12 @@ def _summarize_hls_media_playlist(
     # Sample no more than three distinct objects, matching Clint's bounded
     # HLS estimator. These are inspection-time metadata requests, not download
     # preflight checks or per-segment downloads.
-    sample_urls = unique_urls[:3]
+    sample_count = min(3, len(unique_urls))
+    sample_step = max(1, len(unique_urls) // sample_count) if sample_count else 1
+    sample_urls = [
+        unique_urls[index]
+        for index in range(0, len(unique_urls), sample_step)
+    ][:sample_count]
     if sample_urls:
         with ThreadPoolExecutor(max_workers=len(sample_urls)) as pool:
             samples = list(pool.map(
