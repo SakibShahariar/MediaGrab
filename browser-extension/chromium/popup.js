@@ -3250,6 +3250,7 @@ async function startLinkedCrawl() {
 crawlStartButton?.addEventListener("click", () => startLinkedCrawl());
 crawlCancelButton?.addEventListener("click", () => crawlController?.abort());
 
+document.getElementById("extension-settings")?.addEventListener("click", () => api.runtime.openOptionsPage());
 recheckButton?.addEventListener("click", () => scanActiveTab({force: true}));
 loadHiddenFileTypes().finally(() => scanActiveTab());
 
