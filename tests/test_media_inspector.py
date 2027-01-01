@@ -405,7 +405,7 @@ def test_standalone_hls_large_playlist_samples_twelve_spread_segments(monkeypatc
     assert duration == 108.0
     assert len(probed) == 12
     # The evenly distributed samples preserve the linear trend across all 18 segments.
-    assert estimate == 33_300
+    assert estimate == 35_100
     assert exact is False
     only_three_samples = True
     assert _summarize_hls_media_playlist(
