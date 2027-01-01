@@ -130,11 +130,25 @@ for (const browserName of ["firefox", "chromium"]) {
     const candidate = (h.session[STORAGE_KEY] || []).find(item => item.requestId === "lifecycle-1");
     assert.ok(candidate, "the response is retained as a media candidate");
     assert.equal(candidate.requestDurationMs, 375, "request start and response timing are correlated");
+    assert.equal(candidate.provisional, false, "response headers promote the early candidate to a confirmed response");
     assert.equal(candidate.parentFrameId, 0, "the initiating frame relationship is retained");
     assert.equal(candidate.frameId, 4);
     assert.equal(candidate.initiator, "https://player.example.test");
     assert.ok(!("requestHeaders" in candidate), "request headers and credentials are never copied");
     h.webRequestLifecycle.completed.fire({requestId: "lifecycle-1"});
+
+    h.webRequestLifecycle.beforeRequest.fire({
+      requestId: "lifecycle-failed", url: "https://cdn.example.test/failed.mp4",
+      tabId: 62, frameId: 2, parentFrameId: 0, type: "media", timeStamp: 2000
+    });
+    await settle();
+    assert.ok((h.session[STORAGE_KEY] || []).some(item =>
+      item.requestId === "lifecycle-failed" && item.provisional === true),
+    "recognizable media URLs are visible as provisional candidates at request start");
+    h.webRequestLifecycle.errorOccurred.fire({requestId: "lifecycle-failed"});
+    await settle();
+    assert.ok(!(h.session[STORAGE_KEY] || []).some(item => item.requestId === "lifecycle-failed"),
+      "failed requests remove only their unconfirmed provisional candidate");
   });
 
   test(browserName + ": uses only response-header size metadata and never makes follow-up requests", async () => {
