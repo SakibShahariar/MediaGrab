@@ -505,10 +505,10 @@ def _summarize_hls_media_playlist(
         unique_urls.append(init_url)
 
     if range_total is not None:
-        if len(unique_urls) == 1:
-            whole_file_size = _hls_segment_size(unique_urls[0], timeout=min(timeout, 1.5), source_page_url=source_page_url)
-            if whole_file_size is not None:
-                return segment_count, duration, whole_file_size, True
+        # EXT-X-BYTERANGE describes the bytes selected by this playlist, not
+        # necessarily the entire backing object. Content-Length on the shared
+        # resource may include unrelated media, other renditions, or metadata;
+        # never replace the declared selected-range total with that value.
         return segment_count, duration, range_total, True
 
     # Sample up to twelve segment objects spread evenly over the complete
