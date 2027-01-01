@@ -1,3 +1,9 @@
+## 0.1.54
+
+- Use HLS AVERAGE-BANDWIDTH directly for browser-side size estimates instead of discounting it as though it were peak BANDWIDTH.
+- Require at least three observed HLS segments spanning 18 seconds before extrapolating from browser-observed segment sizes.
+- Preserve average-bandwidth metadata through nested HLS variant expansion for both Chromium and Firefox.
+
 ## 0.1.53
 
 - Improve HLS VOD size estimates by sampling up to twelve segments distributed across the full playlist and weighting their sizes by segment duration; count initialization data separately.
