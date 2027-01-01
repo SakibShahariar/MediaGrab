@@ -54,6 +54,18 @@ def test_direct_and_unknown_urls_use_http_task(tmp_path: Path, monkeypatch) -> N
     assert limited.max_bytes_per_second == 65_536
 
 
+def test_direct_hls_webvtt_rendition_uses_vtt_filename_even_if_url_says_srt(tmp_path: Path) -> None:
+    task = task_factory.create_download_task(
+        "https://cdn.test/subtitles/english.srt?format=vtt",
+        tmp_path,
+        filename="Episode - Subtitles (VTT) - English",
+        output_format="vtt",
+    )
+
+    assert isinstance(task, task_factory.DownloadTask)
+    assert task._target_filename() == "Episode - Subtitles (VTT) - English.vtt"
+
+
 def test_missing_ffmpeg_error_is_preserved_for_ui(tmp_path: Path, monkeypatch) -> None:
     def missing_ffmpeg(_url, _destination, **_kwargs):
         raise ValueError("FFmpeg is required for HLS/DASH downloads")

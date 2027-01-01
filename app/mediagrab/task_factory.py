@@ -48,6 +48,15 @@ def create_download_task(
             proxy_url=proxy_url,
             source_page_url=source_page_url,
         )
+
+    # An HLS TYPE=SUBTITLES rendition is WebVTT by definition, but some
+    # providers expose it as a direct text file whose URL misleadingly ends
+    # in .srt. Keep the native HTTP transfer engine, while honoring the
+    # explicitly selected output format instead of inheriting that URL suffix.
+    if resolved_format == "vtt":
+        source_name = filename or Path(parsed.path).name or "subtitles"
+        filename = f"{Path(source_name).stem or 'subtitles'}.vtt"
+
     return DownloadTask(
         url, destination,
         expected_checksum=expected_checksum,

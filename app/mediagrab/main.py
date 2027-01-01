@@ -3798,6 +3798,11 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             )
             row.repeat = repeat
             row.source_page_url = source_page_url
+            if output_format is not None:
+                # Direct subtitle URLs use DownloadTask, which has no
+                # container field of its own; preserve the explicit HLS
+                # rendition format for review, retry and confirmation UI.
+                row.output_format = output_format
             row.metadata.update(_browser_candidate_metadata(original_url))
             row.finish("Detected")
             detail = label + ((" · " + metadata) if metadata else "")

@@ -102,7 +102,7 @@ def classify_media(url: str, content_type: str | None = None) -> MediaKind:
     if path.endswith(".mpd") or mime == "application/dash+xml":
         return MediaKind.DASH
     if mime.startswith(("video/", "audio/")) or path.endswith(
-        (".mp4", ".m4v", ".mkv", ".webm", ".mov", ".mp3", ".m4a", ".aac", ".ogg", ".opus", ".wav")
+        (".mp4", ".m4v", ".mkv", ".webm", ".mov", ".mp3", ".m4a", ".aac", ".ogg", ".opus", ".wav", ".vtt", ".srt", ".ass", ".ssa")
     ):
         return MediaKind.DIRECT
     return MediaKind.UNKNOWN

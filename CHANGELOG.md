@@ -2,6 +2,11 @@
 
 - Vendor reusable GTK4/libadwaita, Qt/QML, screenshot-to-QML, and PySide6 GUI design skills with upstream licences and agent-routing guidance.
 
+## 0.1.66
+
+- Preserve the declared WebVTT format for direct subtitle rendition URLs even when the source URL has a misleading `.srt` suffix; keep VTT format through review/retry and save as `.vtt`.
+- Classify direct WebVTT, SRT, ASS and SSA files as subtitle-capable direct resources.
+
 ## 0.1.65
 
 - Preserve distinct HLS variants that reuse a video playlist URL with different audio groups; fetch each shared playlist once but retain every playable language combination.

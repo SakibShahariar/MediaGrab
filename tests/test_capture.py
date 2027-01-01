@@ -22,6 +22,8 @@ from mediagrab.capture import (
         ("https://cdn.example/live", "application/vnd.apple.mpegurl", MediaKind.HLS),
         ("https://cdn.example/manifest.mpd", None, MediaKind.DASH),
         ("https://cdn.example/manifest", "application/dash+xml", MediaKind.DASH),
+        ("https://cdn.example/subtitles/en.vtt", None, MediaKind.DIRECT),
+        ("https://cdn.example/subtitles/en.srt", None, MediaKind.DIRECT),
         ("https://example.test/page", "text/html; charset=utf-8", MediaKind.UNKNOWN),
         ("file:///tmp/video.mp4", "video/mp4", MediaKind.UNKNOWN),
     ],
