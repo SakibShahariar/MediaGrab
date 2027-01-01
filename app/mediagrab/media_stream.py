@@ -20,6 +20,15 @@ ProgressCallback = Callable[[DownloadProgress], None]
 _OUTPUT_FORMATS = {"mkv": "matroska", "mp4": "mp4", "m4a": "mp4", "vtt": "webvtt"}
 
 
+def _process_start_identity(pid: int) -> str | None:
+    """Read Linux process start ticks so persisted child PIDs resist reuse."""
+    try:
+        stat_line = Path(f"/proc/{pid}/stat").read_text(encoding="ascii")
+        return stat_line[stat_line.rfind(")") + 2:].split()[19]
+    except (OSError, IndexError, UnicodeError):
+        return None
+
+
 def _validate_http_url(url: str, label: str = "URL") -> None:
     parsed = urlparse(url)
     if parsed.scheme not in {"http", "https"} or not parsed.hostname:
@@ -165,6 +174,8 @@ class MediaStreamTask:
         self._started = False
         self._process_lock = threading.Lock()
         self._process: subprocess.Popen[str] | None = None
+        self.process_pid: int | None = None
+        self.process_started: str | None = None
         self.partial_path: Path | None = None
         self._state = "queued"
         if not self.ffmpeg_path:
@@ -265,11 +276,15 @@ class MediaStreamTask:
             process = subprocess.Popen(
                 command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
-                errors="replace", bufsize=1,
+                errors="replace", bufsize=1, start_new_session=True,
                 env={**os.environ, **({"http_proxy": self.proxy_url, "https_proxy": self.proxy_url} if self.proxy_url else {})},
             )
             with self._process_lock:
                 self._process = process
+                self.process_pid = process.pid
+                self.process_started = _process_start_identity(process.pid)
+            if on_progress:
+                on_progress(DownloadProgress(0, None, 0.0, "starting"))
             log_event(_LOG, "ffmpeg_process_started", pid=os.getpid(), ppid=os.getppid(), ffmpeg_pid=getattr(process, "pid", None), output_name=target.name, url=self.url)
             if self._cancel.is_set():
                 self._terminate_process(process)
