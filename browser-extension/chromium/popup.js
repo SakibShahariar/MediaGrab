@@ -1675,7 +1675,7 @@ function buildPlayerHlsMasterText(playerGroup) {
     lines.push("#EXT-X-STREAM-INF:" + attrs.join(","));
     lines.push(level.urls[0]);
   }
-  return lines.length > 2 ? lines.join("\\n") + "\\n" : "";
+  return lines.length > 2 ? lines.join("\n") + "\n" : "";
 }
 
 async function expandHlsManifest(url, sourceItem, result = null) {
