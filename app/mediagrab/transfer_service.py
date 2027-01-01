@@ -93,6 +93,25 @@ def _stop_matching_ffmpeg(pid: int, started: str, temporary_path: str | None) ->
     return True
 
 
+def _remove_stale_ffmpeg_output(path: str | None) -> bool:
+    """Remove only a user-owned regular MediaGrab FFmpeg temporary output."""
+    if not path:
+        return False
+    candidate = Path(path)
+    if ".mediagrab-part." not in candidate.name:
+        return False
+    try:
+        metadata = candidate.lstat()
+        if not stat.S_ISREG(metadata.st_mode) or metadata.st_uid != os.getuid():
+            return False
+        candidate.unlink()
+        return True
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+
+
 def _read_message(stream: socket.socket) -> dict[str, Any]:
     data = bytearray()
     while not data.endswith(b"\n"):
@@ -185,9 +204,11 @@ class TransferService:
                 isinstance(child_pid, int) and child_pid > 0
                 and isinstance(child_started, str) and child_started
             ):
-                _stop_matching_ffmpeg(
+                matched_child = _stop_matching_ffmpeg(
                     child_pid, child_started, stale.get("temporary_path")
                 )
+                if matched_child:
+                    _remove_stale_ffmpeg_output(stale.get("temporary_path"))
             try:
                 self.manager.transition(
                     stale["task_id"], "Interrupted", process_pid=None,
