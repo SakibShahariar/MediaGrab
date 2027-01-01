@@ -8,6 +8,8 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from mediagrab.file_visibility import DEFAULT_HIDDEN_FILE_TYPES, load_hidden_file_types, validate_hidden_file_types
+
 DEFAULT_MAX_CONCURRENT_DOWNLOADS = 3
 MIN_MAX_CONCURRENT_DOWNLOADS = 1
 MAX_MAX_CONCURRENT_DOWNLOADS = 10
@@ -171,6 +173,7 @@ def load_settings(path: str | Path | None = None) -> dict[str, str | int]:
     monitor_clipboard = raw.get("monitor_clipboard", DEFAULT_MONITOR_CLIPBOARD)
     if not isinstance(monitor_clipboard, bool):
         monitor_clipboard = DEFAULT_MONITOR_CLIPBOARD
+    hidden_file_types = load_hidden_file_types(raw.get("hidden_file_types", list(DEFAULT_HIDDEN_FILE_TYPES)))
     return {
         "download_directory": str(candidate),
         "diagnostics_level": diagnostics_level.upper(),
@@ -189,6 +192,7 @@ def load_settings(path: str | Path | None = None) -> dict[str, str | int]:
         "reduced_motion": reduced_motion,
         "mini_window": mini_window,
         "monitor_clipboard": monitor_clipboard,
+        "hidden_file_types": hidden_file_types,
     }
 
 
@@ -256,6 +260,7 @@ def save_settings(settings: dict[str, str | int], path: str | Path | None = None
     monitor_clipboard = settings.get("monitor_clipboard", DEFAULT_MONITOR_CLIPBOARD)
     if not isinstance(monitor_clipboard, bool):
         raise ValueError("monitor_clipboard must be a boolean")
+    hidden_file_types = validate_hidden_file_types(settings.get("hidden_file_types", list(DEFAULT_HIDDEN_FILE_TYPES)))
     if auto_backup and settings_path.is_file():
         _backup_settings_file(settings_path)
     thumbnails = settings.get("extract_thumbnails", DEFAULT_THUMBNAILS)
@@ -279,6 +284,7 @@ def save_settings(settings: dict[str, str | int], path: str | Path | None = None
         "reduced_motion": reduced_motion,
         "mini_window": mini_window,
         "monitor_clipboard": monitor_clipboard,
+        "hidden_file_types": hidden_file_types,
     }, indent=2) + "\n"
     fd, temporary_name = tempfile.mkstemp(
         prefix=f".{settings_path.name}.", suffix=".tmp", dir=settings_path.parent
