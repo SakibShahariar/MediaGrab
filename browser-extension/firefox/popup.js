@@ -614,6 +614,41 @@ function scanTab(tabId) {
             ? value.filter(item => typeof item === "string").slice(0, 8).join(",")
             : typeof value === "string" ? value.slice(0, 128) : "";
           for (const instance of instances) {
+            // Subscribe to public hls.js events. The isolated observer turns
+            // these notifications into a fresh MAIN-world player inspection.
+            try {
+              const on = readPlayerProp(instance, "on");
+              const constructor = readPlayerProp(instance, "constructor");
+              const eventMap = readPlayerProp(constructor, "Events") ||
+                readPlayerProp(readPlayerProp(pageWindow, "Hls"), "Events");
+              let subscriptions = readPlayerProp(pageWindow, "__mediagrabHlsEventSubscriptions");
+              if (!subscriptions || typeof subscriptions.has !== "function") {
+                subscriptions = new WeakSet();
+                try { pageWindow.__mediagrabHlsEventSubscriptions = subscriptions; } catch {}
+              }
+              if (typeof on === "function" && subscriptions && !subscriptions.has(instance)) {
+                subscriptions.add(instance);
+                const eventFallbacks = {
+              MANIFEST_PARSED: "hlsManifestParsed",
+              LEVELS_UPDATED: "hlsLevelsUpdated",
+              LEVEL_LOADED: "hlsLevelLoaded",
+              LEVEL_SWITCHED: "hlsLevelSwitched",
+              AUDIO_TRACKS_UPDATED: "hlsAudioTracksUpdated",
+              AUDIO_TRACK_SWITCHED: "hlsAudioTrackSwitched",
+              SUBTITLE_TRACKS_UPDATED: "hlsSubtitleTracksUpdated",
+              SUBTITLE_TRACK_SWITCH: "hlsSubtitleTrackSwitch",
+              SUBTITLE_TRACK_SWITCHED: "hlsSubtitleTrackSwitched"
+            };
+                for (const [key, fallbackName] of Object.entries(eventFallbacks)) {
+                  const eventName = readPlayerProp(eventMap, key) || fallbackName;
+                  try {
+                    on.call(instance, eventName, () => {
+                      try { document.dispatchEvent(new Event("mediagrab:hls-state-change")); } catch {}
+                    });
+                  } catch {}
+                }
+              }
+            } catch {}
             const levels = readPlayerProp(instance, "levels");
             const levelCount = Math.min(Number(readPlayerProp(levels, "length")) || 0, 64);
             const playerLevels = [];
