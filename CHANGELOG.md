@@ -1,4 +1,4 @@
-## 0.1.62
+## 0.1.63\n\n- Prefer server-validated HLS byte-range totals over CDN HEAD metadata; only label complete segment sums exact when every segment returns a valid Content-Range total. Keep HEAD-only results approximate.\n\n## 0.1.62
 
 - Allow explicit FFmpeg stream mirrors to be tried after HTTP 401/403/404/410 source failures; do not switch mirrors for rate limits, transient network failures, invalid media, or container errors.
 

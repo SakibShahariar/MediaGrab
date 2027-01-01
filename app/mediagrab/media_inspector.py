@@ -236,15 +236,25 @@ def _hls_media_playlist_has_subtitles(playlist: str) -> bool:
     )
 
 
-def _hls_segment_size(url: str, *, timeout: float, source_page_url: str | None = None) -> int | None:
-    """Probe one HLS object without downloading its body."""
+def _hls_segment_size(
+    url: str, *, timeout: float, source_page_url: str | None = None,
+    require_range: bool = False,
+) -> int | None:
+    """Probe one HLS object, preferring a server-validated byte-range total.
+
+    HEAD Content-Length is only a fallback for estimates: some media CDNs return
+    stale or rendition-independent HEAD metadata. Exact playlist totals require
+    a 206 response with a matching Content-Range denominator.
+    """
     parsed = urlparse(url)
     if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password:
         return None
-    for method, headers in (
-        ("HEAD", {"User-Agent": "MediaGrab/0.1", "Accept-Encoding": "identity"}),
+    probes = [
         ("GET", {"User-Agent": "MediaGrab/0.1", "Accept-Encoding": "identity", "Range": "bytes=0-0"}),
-    ):
+    ]
+    if not require_range:
+        probes.append(("HEAD", {"User-Agent": "MediaGrab/0.1", "Accept-Encoding": "identity"}))
+    for method, headers in probes:
         referer = _safe_source_referer(source_page_url, url)
         if referer:
             headers["Referer"] = referer
@@ -254,20 +264,24 @@ def _hls_segment_size(url: str, *, timeout: float, source_page_url: str | None =
                 final = urlparse(response.geturl())
                 if final.scheme not in {"http", "https"} or not final.hostname or final.username or final.password:
                     return None
-                if method == "HEAD":
-                    raw = response.headers.get("Content-Length", "")
-                    if raw.isdigit():
-                        return int(raw)
+                if method == "GET":
+                    if getattr(response, "status", 200) != 206:
+                        continue
+                    value = response.headers.get("Content-Range", "")
+                    match = re.fullmatch(r"bytes\s+0-0/(\d+)", value, re.IGNORECASE)
+                    if match:
+                        total = int(match.group(1))
+                        return total if total > 0 else None
                     continue
-                if getattr(response, "status", 200) != 206:
-                    return None
-                value = response.headers.get("Content-Range", "")
-                match = re.fullmatch(r"bytes\s+0-0/(\d+)", value, re.IGNORECASE)
-                return int(match.group(1)) if match else None
+                if getattr(response, "status", 200) != 200:
+                    continue
+                raw = response.headers.get("Content-Length", "")
+                if raw.isdigit():
+                    size = int(raw)
+                    return size if size > 0 else None
         except (HTTPError, URLError, TimeoutError, OSError, ValueError):
             continue
     return None
-
 
 def _hls_exact_size(playlist_url: str, playlist: str, *, timeout: float, source_page_url: str | None = None) -> int | None:
     """Sum segment and initialization-object lengths only when every object is known.
@@ -290,7 +304,10 @@ def _hls_exact_size(playlist_url: str, playlist: str, *, timeout: float, source_
         return None
     with ThreadPoolExecutor(max_workers=min(8, len(urls))) as pool:
         sizes = list(pool.map(
-            lambda item: _hls_segment_size(item, timeout=min(timeout, 1.5), source_page_url=source_page_url),
+            lambda item: _hls_segment_size(
+                item, timeout=min(timeout, 1.5),
+                source_page_url=source_page_url, require_range=True,
+            ),
             urls,
         ))
     if any(size is None for size in sizes):

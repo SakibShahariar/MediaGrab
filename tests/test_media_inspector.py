@@ -455,7 +455,7 @@ def test_inspects_dash_audio_and_subtitle_language_metadata(manifest_server, mon
 
 
 
-def test_hls_segment_size_parses_content_range_after_head_has_no_length(monkeypatch):
+def test_hls_segment_size_prefers_validated_range_total_over_head_metadata(monkeypatch):
     from email.message import Message
     from mediagrab.media_inspector import _hls_segment_size
 
@@ -482,7 +482,61 @@ def test_hls_segment_size_parses_content_range_after_head_has_no_length(monkeypa
 
     monkeypatch.setattr("mediagrab.media_inspector.urlopen", fake_urlopen)
     assert _hls_segment_size("https://cdn.example.test/segment.ts", timeout=2) == 12345
-    assert calls == ["HEAD", "GET"]
+    assert calls == ["GET"]
+
+
+def test_hls_exact_size_uses_only_validated_range_totals(monkeypatch):
+    from email.message import Message
+    from mediagrab.media_inspector import _hls_exact_size
+
+    calls = []
+
+    class Response:
+        def __init__(self, status, headers):
+            self.status = status
+            self.headers = Message()
+            for key, value in headers.items():
+                self.headers[key] = value
+        def __enter__(self): return self
+        def __exit__(self, *_args): return False
+        def geturl(self): return "https://cdn.example.test/seg.ts"
+
+    def fake_urlopen(request, timeout):
+        calls.append(request.get_method())
+        if request.get_method() == "GET":
+            return Response(206, {"Content-Range": "bytes 0-0/321", "Content-Length": "1"})
+        return Response(200, {"Content-Length": "999"})
+
+    monkeypatch.setattr("mediagrab.media_inspector.urlopen", fake_urlopen)
+    playlist = "#EXTM3U\\n#EXTINF:4.0,\\nseg.ts\\n#EXT-X-ENDLIST\\n"
+    assert _hls_exact_size("https://cdn.example.test/index.m3u8", playlist, timeout=2) == 321
+    assert calls == ["GET"]
+
+
+def test_hls_exact_size_refuses_unverified_head_length(monkeypatch):
+    from email.message import Message
+    from mediagrab.media_inspector import _hls_exact_size
+
+    calls = []
+
+    class Response:
+        def __init__(self, status, headers):
+            self.status = status
+            self.headers = Message()
+            for key, value in headers.items():
+                self.headers[key] = value
+        def __enter__(self): return self
+        def __exit__(self, *_args): return False
+        def geturl(self): return "https://cdn.example.test/seg.ts"
+
+    def fake_urlopen(request, timeout):
+        calls.append(request.get_method())
+        return Response(200, {"Content-Length": "999"})
+
+    monkeypatch.setattr("mediagrab.media_inspector.urlopen", fake_urlopen)
+    playlist = "#EXTM3U\\n#EXTINF:4.0,\\nseg.ts\\n#EXT-X-ENDLIST\\n"
+    assert _hls_exact_size("https://cdn.example.test/index.m3u8", playlist, timeout=2) is None
+    assert calls == ["GET"]
 
 
 def test_hls_byte_ranges_do_not_use_unselected_backing_object_length(monkeypatch):
