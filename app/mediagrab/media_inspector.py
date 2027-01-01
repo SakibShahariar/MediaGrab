@@ -601,7 +601,15 @@ def _summarize_hls_media_playlist(
     # Weight by segment duration so playlists with nonuniform EXTINF values
     # estimate bytes/second rather than treating a 2s segment like a 10s one.
     sampled_bytes_per_second = sum(size for size, _item_duration in known) / sampled_duration
-    estimate = round(sampled_bytes_per_second * duration)
+    all_segments_measured = (
+        len(known) == len(segment_urls)
+        and abs(sampled_duration - duration) < 1e-6
+    )
+    estimate = (
+        sum(size for size, _item_duration in known)
+        if all_segments_measured
+        else round(sampled_bytes_per_second * duration)
+    )
 
     # fMP4 initialization data is outside EXTINF and must be counted separately.
     if init_url:
@@ -617,7 +625,7 @@ def _summarize_hls_media_playlist(
                 return segment_count, duration, None, False
             estimate += init_size
     if estimate > 0:
-        return segment_count, duration, estimate, False
+        return segment_count, duration, estimate, all_segments_measured
 
     return segment_count, duration, None, False
 
