@@ -32,6 +32,7 @@ function element(tagName, attrs = {}, extra = {}) {
     track: extra.track,
     parentElement: extra.parentElement || null,
     contentDocument: extra.contentDocument,
+    attributes: extra.attributes || Object.entries(attrs).map(([name, value]) => ({name, value})),
     getAttribute(name) { return Object.prototype.hasOwnProperty.call(attrs, name) ? attrs[name] : null; },
     hasAttribute(name) { return Object.prototype.hasOwnProperty.call(attrs, name); },
     querySelectorAll(selector) { return extra.children && extra.children[selector] || []; }
@@ -171,6 +172,72 @@ for (const browserName of EXTENSIONS) {
     const subtitle = found.find(item => item.hint === "subtitle");
     assert.equal(subtitle.language, "en");
     assert.equal(subtitle.label, "English");
+  });
+
+  test(browserName + ": discovers media in player configs, inline scripts, data attributes, and open shadow roots", async () => {
+    const data = element("div", {
+      "data-sources": '{"sources":[{"file":"https://cdn.example.net/config/1080.m3u8?sig=a","label":"1080p"}]}',
+      "data-quality": "1080p"
+    });
+    const script = element("script", {}, {
+      textContent: 'const sources = [{file: "https://cdn.example.net/inline/720.m3u8?sig=b"}, {file: "../inline/audio.m3u8"}];'
+    });
+    const shadowLink = element("a", {href: "/shadow/stream.m3u8"});
+    const shadowRoot = {querySelectorAll(selector) {
+      if (selector.startsWith("a[href]")) return [shadowLink];
+      return [];
+    }};
+    const shadowHost = element("div", {}, {shadowRoot});
+    const player = {
+      getPlaylist() {
+        return [{
+          file: "/jw/1080.m3u8", label: "1080p", type: "application/vnd.apple.mpegurl",
+          tracks: [{kind: "captions", file: "/jw/en.vtt", label: "English", srclang: "en"}]
+        }];
+      }
+    };
+    const videojsPlayer = {
+      currentSources: () => [{src: "/videojs/720.mp4", type: "video/mp4", label: "720p"}],
+      options_: {sources: [{src: "/videojs/720.mp4", type: "video/mp4"}]}
+    };
+    const doc = {
+      baseURI: "https://page.example.org/watch/",
+      querySelectorAll(selector) {
+        if (selector === "*") return [data, script, shadowHost];
+        if (selector.startsWith("[data-setup]")) return [data];
+        if (selector === "script:not([src])") return [script];
+        if (selector.startsWith("a[href]")) return [];
+        if (selector === "iframe, frame") return [];
+        return [];
+      }
+    };
+    const context = {
+      URL, document: doc,
+      window: {
+        jwplayer(index) { return index === 0 ? player : null; },
+        videojs: {getPlayers: () => ({main: videojsPlayer})},
+        player: {source: {sources: [{file: "/plyr/audio.m3u8", type: "audio/mpegurl"}]}}
+      },
+      api: {scripting: {executeScript({func}) { return Promise.resolve([{result: func()}]); }}},
+      performance: {getEntriesByType() { return []; }}
+    };
+    vm.runInNewContext(functionSource(source, "scanTab", "getObservedCandidates") + "\nthis.scanTab = scanTab;", context);
+    const found = await context.scanTab(12);
+    const byUrl = new Map(found.map(item => [item.url, item]));
+    for (const expected of [
+      "https://cdn.example.net/config/1080.m3u8?sig=a",
+      "https://cdn.example.net/inline/720.m3u8?sig=b",
+      "https://page.example.org/inline/audio.m3u8",
+      "https://page.example.org/jw/1080.m3u8",
+      "https://page.example.org/jw/en.vtt",
+      "https://page.example.org/videojs/720.mp4",
+      "https://page.example.org/plyr/audio.m3u8",
+      "https://page.example.org/shadow/stream.m3u8"
+    ]) assert.ok(byUrl.has(expected), "missing embedded media candidate " + expected);
+    assert.equal(byUrl.get("https://page.example.org/jw/en.vtt").language, "en");
+    assert.equal(byUrl.get("https://page.example.org/jw/en.vtt").label, "English");
+    assert.equal(byUrl.get("https://page.example.org/jw/1080.m3u8").label, "1080p");
+    assert.equal(byUrl.get("https://page.example.org/videojs/720.mp4").label, "720p");
   });
 
   test(browserName + ": ignores malformed and credential-bearing subtitle URLs", async () => {
