@@ -307,16 +307,17 @@ def test_selected_video_and_audio_are_forwarded_as_one_stream_payload(tmp_path: 
     assert payload["source_page_url"] == "https://atlantic.bz/watch/672"
 
 
+@pytest.mark.parametrize("message_type", ["add-url", "review-url"])
 @pytest.mark.parametrize("with_audio_url", [False, True])
 def test_audio_only_flag_is_forwarded_for_standalone_and_combined_streams(
-    tmp_path: Path, with_audio_url: bool,
+    tmp_path: Path, message_type: str, with_audio_url: bool,
 ) -> None:
     log = tmp_path / "audio-only.json"
     fake = tmp_path / "fake-mediagrab"
     fake.write_text(f'#!/usr/bin/env python3\nimport json,sys\nopen({str(log)!r},"w").write(json.dumps(sys.argv[1:]))\n')
     fake.chmod(0o700)
     message = {
-        "version": 1, "type": "add-url",
+        "version": 1, "type": message_type,
         "url": "https://cdn.example.test/audio.m3u8",
         "format": "m4a", "audio_only": True,
     }
@@ -324,6 +325,12 @@ def test_audio_only_flag_is_forwarded_for_standalone_and_combined_streams(
         message["audio_url"] = "https://cdn.example.test/audio-track.m3u8"
     assert handle_message(message, executable=str(fake))["ok"] is True
     args = json.loads(log.read_text())
+    expected_action = (
+        "--review-stream" if message_type == "review-url" else "--add-stream"
+    ) if with_audio_url else (
+        "--review-url-metadata" if message_type == "review-url" else "--add-url-metadata"
+    )
+    assert args[0] == expected_action
     payload = json.loads(args[1])
     assert payload["audio_only"] is True
     assert payload["format"] == "m4a"
