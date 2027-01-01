@@ -166,7 +166,7 @@ def test_bridge_process_can_exit_and_reconnect_while_service_finishes(
 
         task_id = "bridge-process-lifecycle"
         url = f"http://127.0.0.1:{http.server_port}/slow-payload.bin"
-        gui_process_script = "\\n".join([
+        gui_process_script = "\n".join([
             "import json, time",
             "from mediagrab.transfer_bridge import TransferBridge",
             "snapshots = []",
@@ -205,7 +205,7 @@ def test_bridge_process_can_exit_and_reconnect_while_service_finishes(
         assert json.loads(ui_exit.stdout)["state"] == "Running"
 
         # This is a new UI/client process after the first bridge process exited.
-        observe_script = "\\n".join([
+        observe_script = "\n".join([
             "import json, time",
             "from mediagrab.transfer_client import TransferClient",
             "client = TransferClient(start=False)",
@@ -548,8 +548,8 @@ def test_killed_service_reaps_real_ffmpeg_child_after_restart(
                 break
             time.sleep(0.03)
         assert record is not None
-        assert isinstance(child_pid, int)
-        assert isinstance(child_started, str)
+        assert isinstance(child_pid, int), f"FFmpeg child PID was not checkpointed: {record!r}"
+        assert isinstance(child_started, str), f"FFmpeg start identity was not checkpointed: {record!r}"
         assert temporary_path
         assert _process_start_identity(child_pid) == child_started
         assert segment_requested.is_set()
