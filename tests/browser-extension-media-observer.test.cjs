@@ -11,9 +11,22 @@ for (const browserName of ["chromium", "firefox"]) {
     const sent = [];
     const timers = [];
     let mutationCallback = null;
+    const mediaListeners = new Map();
+    const textTrackListeners = new Map();
+    const audioTrackListeners = new Map();
+    const textTracks = {
+      addEventListener(name, callback) { textTrackListeners.set(name, callback); },
+      fire(name) { textTrackListeners.get(name)?.(); }
+    };
+    const audioTracks = {
+      addEventListener(name, callback) { audioTrackListeners.set(name, callback); },
+      fire(name) { audioTrackListeners.get(name)?.(); }
+    };
     const video = {
       tagName: "VIDEO",
       currentSrc: "https://cdn-a.example.test/first.mp4",
+      audioTracks, textTracks,
+      addEventListener(name, callback) { mediaListeners.set(name, callback); },
       getAttribute(name) { return name === "src" ? this.currentSrc : null; },
       querySelectorAll() { return []; }
     };
@@ -50,6 +63,15 @@ for (const browserName of ["chromium", "firefox"]) {
     timers.shift()();
     assert.equal(sent.length, 1);
     assert.equal(sent[0].candidates[0].url, "https://cdn-a.example.test/first.mp4");
+    assert.ok(mediaListeners.has("loadstart"), "media load lifecycle is observed");
+    assert.ok(textTrackListeners.has("addtrack"), "text track additions are observed");
+    assert.ok(audioTrackListeners.has("change"), "audio track changes are observed");
+
+    textTracks.fire("addtrack");
+    assert.equal(timers.length, 1, "a newly available subtitle track schedules a rescan");
+    timers.shift()();
+    assert.ok(sent.some(item => item.type === "mediagrab:page-change"),
+      "track changes notify the popup to reinspect player metadata");
 
     video.currentSrc = "https://cdn-b.example.test/second.mp4";
     mutationCallback([{type: "attributes", target: video, attributeName: "src"}]);
