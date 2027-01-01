@@ -616,20 +616,15 @@ def test_both_browser_popups_forward_only_exact_direct_file_sizes() -> None:
         assert "Unknown size" in source
 
 
-def test_extension_version_is_visible_in_popup_and_sidebar() -> None:
+def test_extension_version_is_kept_in_manifest_without_taking_popup_space() -> None:
     for browser in ("firefox", "chromium"):
         directory = EXT / browser
         manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
         popup = (directory / "popup.html").read_text(encoding="utf-8")
         sidebar = (directory / "sidebar.html").read_text(encoding="utf-8")
-        script = (directory / "popup.js").read_text(encoding="utf-8")
-        css = (directory / "popup.css").read_text(encoding="utf-8")
         assert manifest["version"] == __version__
-        assert 'id="extension-version"' in popup
-        assert 'id="extension-version"' in sidebar
-        assert 'api.runtime.getManifest().version' in script
-        assert 'extensionVersionNode.textContent = "v" + extensionVersion' in script
-        assert ".version-label" in css
+        assert 'id="extension-version"' not in popup
+        assert 'id="extension-version"' not in sidebar
 
 
 def test_estimated_video_size_is_not_dropped_for_muxed_streams_or_hidden_by_popup_actions() -> None:
