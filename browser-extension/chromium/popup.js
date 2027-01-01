@@ -931,8 +931,14 @@ function scanTab(tabId) {
                 if (!track) continue;
                 const url = read(track, "url");
                 if (typeof url !== "string") continue;
+                let normalizedTrackUrl;
+                try {
+                  const parsedTrackUrl = new URL(url, document.baseURI);
+                  if (!/^https?:$/.test(parsedTrackUrl.protocol) || parsedTrackUrl.username || parsedTrackUrl.password) continue;
+                  normalizedTrackUrl = parsedTrackUrl.href;
+                } catch { continue; }
                 const metadata = {
-                  url, language: String(read(track, "lang") || read(track, "language") || "").slice(0, 16),
+                  url: normalizedTrackUrl, language: String(read(track, "lang") || read(track, "language") || "").slice(0, 16),
                   label: String(read(track, "name") || read(track, "label") || "").slice(0, 80),
                   groupId: String(read(track, "groupId") || "").slice(0, 128),
                   assocLanguage: String(read(track, "assocLang") || "").slice(0, 16),
