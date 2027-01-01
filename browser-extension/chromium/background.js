@@ -115,12 +115,12 @@ function classifyResponse(details) {
   if (path.endsWith(".m3u8") || /mpegurl/.test(mime)) return "HLS playlist";
   if (path.endsWith(".mpd") || mime.includes("dash+xml")) return "DASH manifest";
   if (/\.(vtt|srt|ass|ssa|ttml|dfxp)$/.test(path) || mime.includes("text/vtt")) return "Subtitle resource";
+  if (/\.(ts|m4s|cmfv|cmfa|mp4v)$/.test(path)) return "Media segment";
   if (/\.(mp4|m4v|mkv|webm|mov|ogv|avi|mpeg|mpg)$/.test(path) || mime.startsWith("video/")) {
     if (/(^|[._/-])(preview|trailer|teaser|sample|thumb)([._/-]|$)/i.test(path)) return "Preview clip";
     return "Video resource";
   }
   if (/\.(mp3|m4a|aac|ogg|opus|wav|flac|weba)$/.test(path) || mime.startsWith("audio/")) return "Audio resource";
-  if (/\.(ts|m4s|cmfv|cmfa|mp4v)$/.test(path)) return "Media segment";
 
   if (/\.(?:jpe?g|png|gif|webp|avif|bmp|svg|ico|tiff?)$/.test(path) || mime.startsWith("image/")) return "Image file";
   if (/\.(?:pdf|epub|mobi|azw3?|docx?|xlsx?|pptx?|odt|ods|odp|rtf|txt|csv)$/.test(path) ||
