@@ -388,8 +388,10 @@ def _expand_hls_variants(
                 segment_count = sampled_count or segment_count
                 duration = sampled_duration or duration
             estimate = exact_size if exact_size is not None else sampled_size
+            bandwidth_fallback = False
             if estimate is None and variant.bandwidth and duration is not None and complete:
                 estimate = round(variant.bandwidth * duration / 8)
+                bandwidth_fallback = True
             output.append(dataclass_replace(
                 variant,
                 duration_seconds=duration,
@@ -397,9 +399,29 @@ def _expand_hls_variants(
                 duration_is_complete=complete,
                 size_is_exact=exact_size is not None or sampled_exact,
                 segment_count=segment_count,
+                # RFC 8216 defines variant bandwidth as the aggregate of playable
+                # renditions, so an AUDIO group is already represented here.
+                size_includes_audio=bandwidth_fallback and bool(variant.audio_group),
             ))
     return output
 
+
+def combine_hls_size_estimate(
+    variant: HLSVariant,
+    audio: HLSRendition | None,
+) -> tuple[int | None, bool]:
+    """Combine video and external-audio sizes without double-counting aggregate bandwidth."""
+    combined_size = variant.estimated_size_bytes
+    combined_exact = variant.size_is_exact
+    if audio is not None and not variant.size_includes_audio:
+        if audio.estimated_size_bytes is None:
+            return None, False
+        if combined_size is not None:
+            combined_size += audio.estimated_size_bytes
+            combined_exact = combined_exact and audio.size_is_exact
+        else:
+            combined_size = None
+    return combined_size, combined_exact
 
 
 def _dash_representation_kind(item: DASHRepresentation) -> str | None:

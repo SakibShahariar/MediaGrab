@@ -8,6 +8,7 @@
 - Fall back to each video variant's own declared bandwidth and completed duration when validated samples are unavailable; leave unsupported audio estimates unknown.
 - Count an HLS `EXT-X-MAP` byte-range as initialization data alongside normal segment samples; never mistake its shared backing object's full length (or the init range alone) for the complete playlist size.
 - Mark a short VOD playlist exact when every media segment and its initialization data have been individually measured, rather than leaving a fully measured sum labelled approximate.
+- Avoid double-counting external audio when falling back to HLS variant bandwidth, which already represents the aggregate playable rendition combination.
 
 ## 0.1.63
 

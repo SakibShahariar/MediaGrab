@@ -76,6 +76,7 @@ class HLSVariant:
     duration_is_complete: bool = False
     size_is_exact: bool = False
     segment_count: int | None = None
+    size_includes_audio: bool = False
 
 
 def classify_media(url: str, content_type: str | None = None) -> MediaKind:

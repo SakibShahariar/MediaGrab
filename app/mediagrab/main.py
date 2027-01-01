@@ -29,7 +29,10 @@ from mediagrab.downloader import (
     safe_output_filename,
 )
 from mediagrab.formatting import file_type_chip, file_type_label, format_eta, media_title_from_url
-from mediagrab.media_inspector import ManifestInspection, inspect_manifest, format_dash_representation_label, format_duration, format_size
+from mediagrab.media_inspector import (
+    ManifestInspection, inspect_manifest, format_dash_representation_label,
+    format_duration, format_size, combine_hls_size_estimate,
+)
 from mediagrab.metadata import extract_thumbnail, probe_media
 from mediagrab.capture import MediaKind, HLSVariant, classify_media, format_language_name
 from mediagrab.categories import CATEGORIES, categorize_url
@@ -3817,19 +3820,12 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                 ]
                 default_audio = next((item for item in matching_audio if item.is_default), None)
                 selected_audio = default_audio or (matching_audio[0] if matching_audio else None)
-                # A separate HLS audio rendition is part of the actual muxed
-                # download. Never present the video-playlist size as the total
-                # when that selected audio track has an unknown size.
-                combined_size = variant.estimated_size_bytes
-                combined_exact = variant.size_is_exact
-                if selected_audio is not None:
-                    if selected_audio.estimated_size_bytes is None:
-                        combined_size = None
-                    elif combined_size is not None:
-                        combined_size += selected_audio.estimated_size_bytes
-                        combined_exact = combined_exact and selected_audio.size_is_exact
-                    else:
-                        combined_size = None
+                # Segment-derived video sizes need the selected external audio
+                # added. A bandwidth fallback already represents the aggregate
+                # playable variant, so adding audio again would overcount it.
+                combined_size, combined_exact = combine_hls_size_estimate(
+                    variant, selected_audio,
+                )
                 present(
                     variant.url, label=label, output_format="mp4",
                     audio_url=selected_audio.url if selected_audio else None,

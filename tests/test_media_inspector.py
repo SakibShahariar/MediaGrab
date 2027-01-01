@@ -215,8 +215,8 @@ def test_inspects_hls_variants_and_alternate_tracks(manifest_server):
 
 
 def test_hls_variant_sizes_use_each_renditions_sampled_segments(monkeypatch):
-    from mediagrab.capture import HLSVariant
-    from mediagrab.media_inspector import _expand_hls_variants
+    from mediagrab.capture import HLSVariant, HLSRendition
+    from mediagrab.media_inspector import _expand_hls_variants, combine_hls_size_estimate
 
     playlists = {
         "https://cdn.example/2160p.m3u8": (
@@ -241,19 +241,26 @@ def test_hls_variant_sizes_use_each_renditions_sampled_segments(monkeypatch):
         ),
     )
     variants = [
-        HLSVariant("https://cdn.example/2160p.m3u8", 5_000_000, 3840, 2160, "avc1"),
-        HLSVariant("https://cdn.example/1080p.m3u8", 2_000_000, 1920, 1080, "avc1"),
+        HLSVariant("https://cdn.example/2160p.m3u8", 5_000_000, 3840, 2160, "avc1", audio_group="aud"),
+        HLSVariant("https://cdn.example/1080p.m3u8", 2_000_000, 1920, 1080, "avc1", audio_group="aud"),
     ]
 
     result = _expand_hls_variants("https://cdn.example/master.m3u8", variants, timeout=2)
 
     assert [item.estimated_size_bytes for item in result] == [4_200_000, 1_100_000]
     assert all(item.size_is_exact is False for item in result)
+    assert all(item.size_includes_audio is False for item in result)
+    audio = HLSRendition(
+        kind="audio", group_id="aud", name="English", language="en",
+        url="https://cdn.example/audio.m3u8", is_default=True,
+        autoselect=True, forced=False, estimated_size_bytes=900_000,
+    )
+    assert combine_hls_size_estimate(result[0], audio) == (5_100_000, False)
 
 
 def test_hls_variant_falls_back_to_its_own_bandwidth_when_segment_ranges_are_unavailable(monkeypatch):
-    from mediagrab.capture import HLSVariant
-    from mediagrab.media_inspector import _expand_hls_variants
+    from mediagrab.capture import HLSVariant, HLSRendition
+    from mediagrab.media_inspector import _expand_hls_variants, combine_hls_size_estimate
 
     playlist = "#EXTM3U\n#EXTINF:10,\nseg.ts\n#EXT-X-ENDLIST\n"
     monkeypatch.setattr(
@@ -269,8 +276,8 @@ def test_hls_variant_falls_back_to_its_own_bandwidth_when_segment_ranges_are_una
         lambda *_args, **_kwargs: (1, 10.0, None, False),
     )
     variants = [
-        HLSVariant("https://cdn.example/2160p.m3u8", 8_000_000, 3840, 2160, "avc1"),
-        HLSVariant("https://cdn.example/1080p.m3u8", 2_000_000, 1920, 1080, "avc1"),
+        HLSVariant("https://cdn.example/2160p.m3u8", 8_000_000, 3840, 2160, "avc1", audio_group="aud"),
+        HLSVariant("https://cdn.example/1080p.m3u8", 2_000_000, 1920, 1080, "avc1", audio_group="aud"),
     ]
 
     result = _expand_hls_variants(
@@ -279,6 +286,13 @@ def test_hls_variant_falls_back_to_its_own_bandwidth_when_segment_ranges_are_una
 
     assert [item.estimated_size_bytes for item in result] == [10_000_000, 2_500_000]
     assert all(item.size_is_exact is False for item in result)
+    assert all(item.size_includes_audio is True for item in result)
+    audio = HLSRendition(
+        kind="audio", group_id="aud", name="English", language="en",
+        url="https://cdn.example/audio.m3u8", is_default=True,
+        autoselect=True, forced=False, estimated_size_bytes=900_000,
+    )
+    assert combine_hls_size_estimate(result[0], audio) == (10_000_000, False)
 
 
 def test_expands_audio_rendition_with_its_own_vod_size_estimate(monkeypatch):
