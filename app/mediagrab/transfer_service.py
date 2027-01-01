@@ -58,13 +58,18 @@ def _process_start_identity(pid: int) -> str | None:
 
 
 def _stop_matching_ffmpeg(pid: int, started: str, temporary_path: str | None) -> bool:
-    """Stop only the exact FFmpeg child recorded for a stale task."""
+    """Stop only the exact FFmpeg child, using a pidfd to prevent PID-reuse races."""
     if not temporary_path or _process_start_identity(pid) != started:
+        return False
+    pidfd_open = getattr(os, "pidfd_open", None)
+    pidfd_send_signal = getattr(signal, "pidfd_send_signal", None)
+    # If the kernel/runtime cannot pin a process identity, leave it untouched.
+    if not callable(pidfd_open) or not callable(pidfd_send_signal):
         return False
     proc = Path(f"/proc/{pid}")
     try:
         executable = os.path.basename(os.readlink(proc / "exe"))
-        arguments = (proc / "cmdline").read_bytes().split(b"\0")
+        arguments = (proc / "cmdline").read_bytes().split(b"\\0")
     except OSError:
         return False
     if executable not in {"ffmpeg", "ffmpeg_g"}:
@@ -72,25 +77,35 @@ def _stop_matching_ffmpeg(pid: int, started: str, temporary_path: str | None) ->
     if os.fsencode(temporary_path) not in arguments:
         return False
     try:
-        os.kill(pid, signal.SIGTERM)
-    except ProcessLookupError:
-        return True
-    except PermissionError:
+        pidfd = pidfd_open(pid, 0)
+    except OSError:
         return False
-    deadline = time.monotonic() + 1.5
-    while time.monotonic() < deadline:
+    try:
+        # The pidfd now pins the process object. Recheck its /proc identity
+        # before signalling in case the numeric PID changed before pidfd_open.
         if _process_start_identity(pid) != started:
-            return True
-        time.sleep(0.05)
-    # Re-check identity immediately before escalation; never signal a reused PID.
-    if _process_start_identity(pid) == started:
+            return False
         try:
-            os.kill(pid, signal.SIGKILL)
+            pidfd_send_signal(pidfd, signal.SIGTERM, None, 0)
+        except ProcessLookupError:
+            return True
+        except OSError:
+            return False
+        deadline = time.monotonic() + 1.5
+        while time.monotonic() < deadline:
+            if _process_start_identity(pid) != started:
+                return True
+            time.sleep(0.05)
+        # pidfd_send_signal targets the pinned process even if its PID is reused.
+        try:
+            pidfd_send_signal(pidfd, signal.SIGKILL, None, 0)
         except ProcessLookupError:
             pass
-        except PermissionError:
+        except OSError:
             return False
-    return True
+        return True
+    finally:
+        os.close(pidfd)
 
 
 def _remove_stale_ffmpeg_output(path: str | None) -> bool:
