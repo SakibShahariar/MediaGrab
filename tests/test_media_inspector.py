@@ -632,7 +632,8 @@ def test_standalone_hls_large_playlist_samples_twelve_spread_segments(monkeypatc
 def test_standalone_hls_byte_ranges_and_init_segment_produce_exact_size(manifest_server):
     result = inspect_manifest(manifest_server + "/ranges/index.m3u8")
 
-    # The playlist uses a generic MP4 byte-range object, so its stream type is\n    # unknown; its bounded VOD segment summary is still useful and safe.\n    assert result.has_video_stream is None\n    assert result.has_audio_stream is False\n    assert result.segment_count == 3\n    assert result.duration_seconds == 12.0\n    assert result.estimated_size_bytes == 600\n    assert result.size_is_exact is True\n\n\ndef test_live_hls_media_playlist_exposes_window_count_but_not_total_duration_or_size(manifest_server):
+    # The playlist uses a generic MP4 byte-range object, so its stream type is
+    # unknown; its bounded VOD segment summary is still useful and safe.\n    assert result.has_video_stream is None\n    assert result.has_audio_stream is False\n    assert result.segment_count == 3\n    assert result.duration_seconds == 12.0\n    assert result.estimated_size_bytes == 600\n    assert result.size_is_exact is True\n\n\ndef test_live_hls_media_playlist_exposes_window_count_but_not_total_duration_or_size(manifest_server):
     result = inspect_manifest(manifest_server + "/live/index.m3u8")
 
     assert result.segment_count == 1
