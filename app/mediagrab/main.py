@@ -3694,6 +3694,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         expected_checksum: str | None = None, start_at: str | None = None,
         mirrors: list[str] | None = None, destination: str | None = None,
         repeat: str | None = None, speed_limit_kbps: int | None = None,
+        source_page_url: str | None = None,
     ) -> None:
         """Resolve a stream manifest off the GTK thread and present its available choices."""
         if not is_valid_http_url(url):
@@ -3704,7 +3705,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
 
         def worker() -> None:
             try:
-                result = inspect_manifest(url)
+                result = inspect_manifest(url, source_page_url=source_page_url)
                 GLib.idle_add(
                     self._show_manifest_choices, url, result, None, filename,
                     expected_checksum, start_at, mirrors, destination, repeat,
@@ -3978,14 +3979,14 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             name="mediagrab-candidate-size-probe",
         ).start()
 
-    def add_candidate_url(self, url: str, *, filename: str | None = None, media_kind: MediaKind | None = None, expected_size: int | None = None, estimated_size: int | None = None) -> bool:
+    def add_candidate_url(self, url: str, *, filename: str | None = None, media_kind: MediaKind | None = None, expected_size: int | None = None, estimated_size: int | None = None, source_page_url: str | None = None) -> bool:
         """Route browser-detected streams to quality selection and files to the queue."""
         if not is_valid_http_url(url):
             self.toast_overlay.add_toast(Adw.Toast.new("Enter a valid credential-free HTTP(S) URL."))
             return False
         media_kind = media_kind or classify_media(url)
         if media_kind in {MediaKind.HLS, MediaKind.DASH}:
-            self.inspect_media_url(url, filename=filename)
+            self.inspect_media_url(url, filename=filename, source_page_url=source_page_url)
             return True
         if any(row.url == url and row.status_label.get_text() == "Detected" for row in self._rows):
             self.toast_overlay.add_toast(Adw.Toast.new("This media candidate is already waiting for review."))
@@ -5198,6 +5199,7 @@ class MediaGrabApplication(Adw.Application):
                     media_kind={"hls": MediaKind.HLS, "dash": MediaKind.DASH}.get(payload.get("media_kind")),
                     expected_size=expected_size,
                     estimated_size=estimated_size,
+                    source_page_url=payload.get("source_page_url"),
                 )
             else:
                 accepted = window.add_download_url(
