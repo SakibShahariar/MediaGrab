@@ -1,0 +1,129 @@
+# ClintGecko implementation study: stream estimation and download lifecycle
+
+**Reference inspected:** `jhaiian/ClintGecko`, commit `40b643fee066c0d6558b2c562a99ba5b9802304c` (source snapshot reviewed 2027-01-01).
+
+This is an implementation study, not a claim that every behavior in ClintGecko is universally better. It records concrete mechanisms, identifies limitations, and maps them to MediaGrab's architecture. No code is copied from ClintGecko.
+
+## 1. HLS estimation and inspection
+
+### Observed in ClintGecko
+
+- Parses master variants and their bandwidth/resolution metadata.
+- Resolves media playlists and segment URLs.
+- For ordinary segment objects, probes up to three URLs using HTTP HEAD, with a one-byte ranged GET fallback when HEAD does not provide a useful Content-Length.
+- For byte-range playlists, uses declared byte-range lengths.
+- Falls back to duration multiplied by bitrate divided by eight when direct size information is unavailable.
+- Handles separate audio and subtitle renditions as distinct tracks.
+- Treats live playlists differently from completed VOD playlists.
+
+### Limitations identified
+
+- Three samples can be unrepresentative on variable-bitrate content, especially when a long video contains intros, credits, scene changes, or changing complexity.
+- A small sample is not necessarily distributed across the full playlist.
+- A plain average of segment sizes is misleading when segment durations differ.
+- HEAD is not consistently supported and Content-Length may be absent or refer to a backing resource rather than the selected byte ranges.
+- A bandwidth estimate is metadata-based, not an exact output-size measurement.
+
+### MediaGrab status and decisions
+
+MediaGrab already improves on the three-sample approach: it samples up to twelve evenly distributed segments, weights bytes by actual EXTINF duration, counts fMP4 initialization data separately, and requires at least half of the selected probes to succeed. It preserves separate per-variant samples and does not run post-selection probes.
+
+**Implemented in 0.1.55:** When a playlist selects byte ranges from a shared resource, the exact estimate is the sum of the selected ranges (including a declared initialization range). A whole-resource Content-Length must not override that total. This prevents unrelated bytes in the backing MP4 from inflating the estimate.
+
+## 2. DASH estimation
+
+### Observed in ClintGecko
+
+- Parses MPD representations and their bandwidth, dimensions, and media kind.
+- Its manual-download planning uses duration and representation bandwidth to estimate output size.
+- Accounts for separate audio and video tracks in the selected combination.
+- This is primarily a metadata estimate; it should not be confused with exact segment accounting.
+
+### MediaGrab status and decision
+
+MediaGrab parses representation IDs, bandwidth, dimensions, MIME types, codecs, language, explicit BaseURL values, and dynamic-MPD timing metadata. It deliberately avoids fabricating a direct media URL for SegmentTemplate/SegmentList resources.
+
+A useful next enhancement is static-MPD duration-aware estimates for explicit representation combinations, with audio included only when selected. Dynamic MPDs must not be assigned a finite total based on a moving live window. This study records that as follow-up work rather than adding an unsafe estimate without duration/period and representation-selection semantics.
+
+## 3. Request context and protected resources
+
+### Observed in ClintGecko
+
+Its stream request path carries User-Agent, Referer, cookies, and additional headers into manifest, key, and segment requests. This helps when a site requires the browser session context for individual resources, not just the manifest.
+
+### MediaGrab status and decision
+
+MediaGrab forwards a sanitized originating-page Referer through inspection and FFmpeg input requests, and preserves signed media URLs. It does not collect or transfer browser cookies or Authorization headers. Consequently, authenticated streams can remain unsupported even when their manifest is discoverable.
+
+Do not silently imply that Referer support equals authenticated-session support. Any future credential-context feature needs explicit user consent, secure storage, redaction, origin scoping, and tests for redirects and cross-origin leakage. MediaGrab must not bypass DRM or access controls.
+
+## 4. Segment recovery and playlist refresh
+
+### Observed in ClintGecko
+
+Its stream worker stores segment files independently, checks saved segments when a job resumes, refreshes playlists after failed segment passes, retries resolution with bounded backoff, and persists completed track-stage markers. Live capture also records seen segment URLs and saved segment state so new playlist windows can be appended without redownloading known segments.
+
+### MediaGrab status and decision
+
+MediaGrab currently delegates HLS/DASH transfer and remuxing to FFmpeg. Direct HTTP downloads support pause/resume, but FFmpeg-backed HLS/DASH transfers do not have equivalent segment-level resume. This is a real architectural gap, not something that can be fixed by changing the estimator.
+
+A native segmented stream engine would need durable segment identity, playlist refresh semantics, encryption-key handling, atomic segment writes, cancellation, audio/video synchronization, container assembly, and recovery tests. Implement it as a separate transfer-engine project with explicit format/source capability gates; do not pretend FFmpeg's partial output is segment-resumable.
+
+## 5. Retry and lifecycle behavior
+
+### Observed in ClintGecko
+
+- Distinguishes retryable and non-retryable failures.
+- Uses bounded retry attempts and backoff for stream playlist/segment work.
+- Preserves successful segments after a partial failure.
+- Separates completion, pause/stop, cancellation, and failure paths.
+- Uses persistent work state and stage markers to recover completed work.
+
+### MediaGrab status and decision
+
+MediaGrab already has a durable task ledger, queue recovery, retry handling, transfer-service ownership, and FFmpeg stderr diagnostics. The biggest remaining stream-specific difference is the absence of segment-level state and resumability for FFmpeg-backed HLS/DASH jobs.
+
+Do not copy ClintGecko's retry counts blindly. Retry decisions must reflect MediaGrab's own HTTP failure categories, FFmpeg exit diagnostics, cancellation state, and whether the operation can resume safely.
+
+## 6. Scenario matrix
+
+| Scenario | ClintGecko mechanism | MediaGrab position |
+|---|---|---|
+| HLS master with multiple qualities | Per-variant playlist resolution and estimation | Per-variant playlist sampling; query-specific segment identities |
+| Variable-bitrate HLS VOD | Up to three segment probes | Up to twelve distributed, duration-weighted samples |
+| HLS byte ranges | Declared range lengths | Exact selected-range sum; 0.1.55 prevents whole-object length overriding it |
+| fMP4 initialization | Includes initialization object in stream work | Initialization size counted separately |
+| Separate audio | Track-aware combinations | External audio renditions can be selected as FFmpeg inputs |
+| Live HLS | Polling and seen-segment persistence | FFmpeg live input; no total size claim |
+| DASH static VOD | Duration × selected representation bandwidth | Representation metadata parsed; finite size estimate remains follow-up |
+| DASH dynamic/live | Live MPD metadata and refresh | Dynamic metadata preserved; no fabricated finite total |
+| Missing HEAD length | Ranged GET fallback | HEAD then bounded ranged GET during inspection |
+| Cookie-protected media | Carries browser cookies/additional headers | Cookies/Auth are not collected or transferred |
+| Interrupted stream | Saved segment reuse and playlist refresh | FFmpeg-backed stream pause/resume not supported |
+| Retry after segment failure | Bounded retry with retained segments | FFmpeg/task retry path; no segment-level retention |
+| Final assembly | Track stages and output finalization | FFmpeg output finalization and diagnostics |
+
+## 7. Source files reviewed
+
+ClintGecko:
+- `app/src/main/java/com/jhaiian/clint/mediacapture/HlsSegmentEstimator.kt`
+- `app/src/main/java/com/jhaiian/clint/mediacapture/MediaCaptureDetector.kt`
+- `app/src/main/java/com/jhaiian/clint/downloads/DownloadManualDialog.kt`
+- `app/src/main/java/com/jhaiian/clint/downloads/DownloadLifecycle.kt`
+- `app/src/main/java/com/jhaiian/clint/downloads/DownloadRetryPolicy.kt`
+- `app/src/main/java/com/jhaiian/clint/downloads/DownloadPersistence.kt`
+- `app/src/main/java/com/jhaiian/clint/mediacapture/download/StreamDownloadJob.kt`
+
+MediaGrab:
+- `app/mediagrab/media_inspector.py`
+- `app/mediagrab/capture.py`
+- `app/mediagrab/media_stream.py`
+- `tests/test_media_inspector.py`
+- `docs/support-matrix.md`
+
+## 8. Follow-up implementation priorities
+
+1. Design a native segmented HLS/DASH transfer engine with durable segment state and resume; keep FFmpeg as a fallback for unsupported manifests and containers.
+2. Add conservative static DASH size estimates only after MPD duration and selected audio/video combination semantics are represented explicitly.
+3. Improve authenticated request-context support only with a deliberate privacy/security design; Referer alone is not equivalent to cookies or Authorization.
+4. Continue testing HLS size estimates against actual completed outputs across VBR, byte-range, fMP4, separate audio, and unusual CDN behavior.
