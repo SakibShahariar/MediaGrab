@@ -356,7 +356,7 @@ def _expand_hls_variants(
     def identity(item: HLSVariant) -> tuple[object, ...]:
         return (
             item.url, item.audio_group, item.subtitle_group,
-            item.bandwidth, item.width, item.height, item.codecs,
+            item.bandwidth, item.average_bandwidth, item.width, item.height, item.codecs,
         )
 
     seen: set[tuple[object, ...]] = set()
@@ -439,8 +439,9 @@ def _expand_hls_variants(
                 duration = sampled_duration or duration
             estimate = exact_size if exact_size is not None else sampled_size
             bandwidth_fallback = False
-            if estimate is None and variant.bandwidth and duration is not None and complete:
-                estimate = round(variant.bandwidth * duration / 8)
+            estimate_bandwidth = variant.average_bandwidth or variant.bandwidth
+            if estimate is None and estimate_bandwidth and duration is not None and complete:
+                estimate = round(estimate_bandwidth * duration / 8)
                 bandwidth_fallback = True
             output.append(dataclass_replace(
                 variant,
