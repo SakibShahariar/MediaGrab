@@ -218,6 +218,12 @@ function rememberCandidate(details) {
   if (Number.isInteger(details.statusCode) && (details.statusCode < 200 || details.statusCode >= 300)) return;
   const kind = classifyResponse(details);
   const metadata = responseMetadata(details);
+  if (!metadata.language && typeof details.candidateLanguage === "string" && details.candidateLanguage.trim()) {
+    metadata.language = details.candidateLanguage.trim().slice(0, 24).toLowerCase();
+  }
+  if (typeof details.candidateLabel === "string" && details.candidateLabel.trim()) {
+    metadata.label = details.candidateLabel.trim().slice(0, 100);
+  }
   if (kind === "Media segment") {
     rememberObservedSegment(details, metadata);
     return;
@@ -245,6 +251,7 @@ function rememberCandidate(details) {
       if (!preserveTrackRole) existing.kind = kind;
     }
       if (!existing.filename && metadata.filename) existing.filename = metadata.filename;
+      if (!existing.label && metadata.label) existing.label = metadata.label;
       if (!existing.language && metadata.language) existing.language = metadata.language;
       if (!existing.requestId && typeof details.requestId === "string") existing.requestId = details.requestId;
       if (!Number.isInteger(existing.frameId) && Number.isInteger(details.frameId)) existing.frameId = details.frameId;
@@ -351,7 +358,10 @@ api.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const kind = String(candidate.kind || "").toLowerCase();
       const mime = pageCandidateMimeType(parsed, kind);
       writes.push(rememberCandidate({
-        url: parsed.href, candidateKind: kind, tabId, frameId: Number.isInteger(sender.frameId) ? sender.frameId : null,
+        url: parsed.href, candidateKind: kind,
+        candidateLabel: typeof candidate.label === "string" ? candidate.label : null,
+        candidateLanguage: typeof candidate.language === "string" ? candidate.language : null,
+        tabId, frameId: Number.isInteger(sender.frameId) ? sender.frameId : null,
         documentUrl: pageUrl, type: kind === "video" || kind === "audio" ? "media" : "other",
         statusCode: 200, responseHeaders: mime ? [{name: "Content-Type", value: mime}] : []
       }));
