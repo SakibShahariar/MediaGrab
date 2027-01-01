@@ -70,6 +70,14 @@ def _valid_http_url(value: Any) -> bool:
 
 def _copy_extended_fields(item: dict[str, Any], entry: QueueEntry) -> None:
     """Preserve per-download choices added after the original queue schema."""
+    task_id = item.get("task_id")
+    if (
+        isinstance(task_id, str)
+        and 1 <= len(task_id) <= 128
+        and task_id.isascii()
+        and all(character.isalnum() or character in "._-" for character in task_id)
+    ):
+        entry["task_id"] = task_id
     filename = item.get("filename")
     if isinstance(filename, str) and filename and not any(char in filename for char in "/\\\x00") and len(filename) <= 180:
         entry["filename"] = filename
