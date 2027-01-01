@@ -1,6 +1,6 @@
 ## Unreleased
 
-- Recognize standalone HLS audio playlists when their segment or initialization-object suffix unambiguously identifies an audio container; expose them as audio-only downloads and estimate their segment totals without misclassifying multiplexed `.ts` playlists as audio-only or ambiguous `.m4s`/`.mp4` CMAF playlists as video; retain bounded VOD size summaries when a CMAF stream type is unknown. Inspect explicitly exposed hls.js instances for alternate quality playlists and external audio/subtitle tracks without patching page APIs or collecting request headers.
+- Recognize standalone HLS audio playlists when their segment or initialization-object suffix unambiguously identifies an audio container; expose them as audio-only downloads and estimate their segment totals without misclassifying multiplexed `.ts` playlists as audio-only or ambiguous `.m4s`/`.mp4` CMAF playlists as video; retain bounded VOD size summaries when a CMAF stream type is unknown. Inspect explicitly exposed hls.js instances for alternate quality playlists and external audio/subtitle tracks, preserving bitrate, codecs, frame rate, representation IDs, track-group IDs, language, default/autoselect, channel and codec metadata without patching page APIs or collecting request headers.
 
 - Default subtitle candidates without a recognizable filename extension to WebVTT instead of incorrectly labelling them as SRT; preserve explicit `.srt`, `.ass`, `.ssa`, and `.ttml` extensions.
 
