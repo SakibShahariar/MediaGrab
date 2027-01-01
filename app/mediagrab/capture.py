@@ -77,6 +77,7 @@ class HLSVariant:
     size_is_exact: bool = False
     segment_count: int | None = None
     size_includes_audio: bool = False
+    average_bandwidth: int | None = None
 
 
 def classify_media(url: str, content_type: str | None = None) -> MediaKind:
@@ -347,15 +348,21 @@ def parse_hls_master_playlist(base_url: str, playlist: str) -> list[HLSVariant]:
             continue
 
         resolution = re.fullmatch(r"(\d+)x(\d+)", pending.get("RESOLUTION", ""))
-        bandwidth_text = pending.get("AVERAGE-BANDWIDTH") or pending.get("BANDWIDTH")
-        try:
-            bandwidth = int(bandwidth_text) if bandwidth_text is not None else None
-        except ValueError:
-            bandwidth = None
+        def parse_bandwidth(name: str) -> int | None:
+            raw = pending.get(name)
+            try:
+                value = int(raw) if raw is not None else None
+            except ValueError:
+                return None
+            return value if value is not None and value > 0 else None
+
+        peak_bandwidth = parse_bandwidth("BANDWIDTH")
+        average_bandwidth = parse_bandwidth("AVERAGE-BANDWIDTH")
         variants.append(
             HLSVariant(
                 url=urljoin(base_url, line),
-                bandwidth=bandwidth,
+                bandwidth=peak_bandwidth or average_bandwidth,
+                average_bandwidth=average_bandwidth,
                 width=int(resolution.group(1)) if resolution else None,
                 height=int(resolution.group(2)) if resolution else None,
                 codecs=pending.get("CODECS"),
