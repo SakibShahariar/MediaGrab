@@ -203,8 +203,11 @@ for (const browserName of EXTENSIONS) {
       currentSources: () => [{src: "/videojs/720.mp4", type: "video/mp4", label: "720p"}],
       options_: {sources: [{src: "/videojs/720.mp4", type: "video/mp4"}]}
     };
+    const hlsEventHandlers = new Map();
+    const dispatchedEvents = [];
     const doc = {
       baseURI: "https://page.example.org/watch/",
+      dispatchEvent(event) { dispatchedEvents.push(event.type); },
       querySelectorAll(selector) {
         if (selector === "*") return [data, script, shadowHost];
         if (selector.startsWith("[data-setup]")) return [data];
@@ -226,8 +229,13 @@ for (const browserName of EXTENSIONS) {
           groupId: "main-audio", default: true, autoselect: true, channels: "2",
           audioCodec: "mp4a.40.2"}],
         subtitleTracks: [{url: "/hls/subs-bn.m3u8", name: "Bengali", lang: "bn",
-          groupId: "main-subs", default: true, autoselect: true, textCodec: "wvtt"}]
-      }
+          groupId: "main-subs", default: true, autoselect: true, textCodec: "wvtt"}],
+        on(eventName, callback) { hlsEventHandlers.set(eventName, callback); }
+      },
+      Hls: {Events: {
+        MANIFEST_PARSED: "hlsManifestParsed",
+        AUDIO_TRACKS_UPDATED: "hlsAudioTracksUpdated"
+      }}
     };
     pageWindow.wrappedJSObject = pageWindow;
     const executionWorlds = [];
@@ -244,10 +252,16 @@ for (const browserName of EXTENSIONS) {
     const context = {
       URL, document: doc, window: pageWindow, api: frameApi,
       location: {href: "https://page.example.org/watch/episode-12?tracking=private"},
-      performance: {getEntriesByType() { return []; }}
+      performance: {getEntriesByType() { return []; }},
+      Event: class { constructor(type) { this.type = type; } }
     };
     vm.runInNewContext(functionSource(source, "scanTab", "getObservedCandidates") + "\nthis.scanTab = scanTab;", context);
     const found = await context.scanTab(12);
+    assert.ok(hlsEventHandlers.has("hlsManifestParsed"), "the live HLS instance is subscribed to manifest events");
+    assert.ok(hlsEventHandlers.has("hlsAudioTracksUpdated"), "the live HLS instance is subscribed to audio-track updates");
+    hlsEventHandlers.get("hlsAudioTracksUpdated")();
+    assert.deepEqual(dispatchedEvents, ["mediagrab:hls-state-change"],
+      "HLS event callbacks notify the isolated observer to rescan player metadata");
     const byUrl = new Map(found.filter(item => item.hint !== "hls-player-group").map(item => [item.url, item]));
     const playerGroup = found.find(item => item.hint === "hls-player-group");
     assert.ok(playerGroup && playerGroup.playerGroup);
