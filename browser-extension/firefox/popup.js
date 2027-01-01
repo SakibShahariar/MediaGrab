@@ -1635,6 +1635,49 @@ function parseHlsAttributes(value) {
   for (const match of value.matchAll(/([A-Z0-9-]+)=("(?:[^"\\]|\\.)*"|[^,]*)/g)) attrs[match[1]] = match[2].replace(/^"|"$/g, "");
   return attrs;
 }
+function buildPlayerHlsMasterText(playerGroup) {
+  if (!playerGroup || !Array.isArray(playerGroup.levels)) return "";
+  const quote = value => '"' + String(value || "").replace(/["\\\\]/g, "").slice(0, 256) + '"';
+  const lines = ["#EXTM3U", "#EXT-X-VERSION:6"];
+  const emitted = new Set();
+  const tracks = [
+    ...(Array.isArray(playerGroup.audio) ? playerGroup.audio.map(track => ({...track, kind:"audio"})) : []),
+    ...(Array.isArray(playerGroup.subtitles) ? playerGroup.subtitles.map(track => ({...track, kind:"subtitles"})) : [])
+  ].filter(track => typeof track.url === "string" && track.groupId);
+  const emitTrack = track => {
+    const key = track.kind + "|" + track.groupId + "|" + track.url;
+    if (emitted.has(key)) return;
+    emitted.add(key);
+    const attrs = ["TYPE=" + (track.kind === "audio" ? "AUDIO" : "SUBTITLES"),
+      "GROUP-ID=" + quote(track.groupId),
+      "NAME=" + quote(track.label || track.language || (track.kind === "audio" ? "Audio" : "Subtitles")),
+      "DEFAULT=" + (track.isDefault ? "YES" : "NO"),
+      "AUTOSELECT=" + (track.autoSelect ? "YES" : "NO")];
+    if (track.language) attrs.push("LANGUAGE=" + quote(track.language));
+    if (track.kind === "audio" && track.channels) attrs.push("CHANNELS=" + quote(track.channels));
+    attrs.push("URI=" + quote(track.url));
+    lines.push("#EXT-X-MEDIA:" + attrs.join(","));
+  };
+  for (const level of playerGroup.levels.slice(0, 64)) {
+    if (!level || !Array.isArray(level.urls) || !level.urls.length) continue;
+    const audioGroups = String(level.audioGroupId || "").split(",").filter(Boolean);
+    const subtitleGroups = String(level.subtitleGroupId || "").split(",").filter(Boolean);
+    const audio = tracks.filter(track => track.kind === "audio" && audioGroups.includes(track.groupId));
+    const subtitles = tracks.filter(track => track.kind === "subtitles" && subtitleGroups.includes(track.groupId));
+    audio.forEach(emitTrack);
+    subtitles.forEach(emitTrack);
+    const attrs = ["BANDWIDTH=" + Math.max(1, Math.round(Number(level.bandwidth) || 1))];
+    if (level.width > 0 && level.height > 0) attrs.push("RESOLUTION=" + Math.round(level.width) + "x" + Math.round(level.height));
+    if (level.codecs) attrs.push("CODECS=" + quote(level.codecs));
+    if (level.frameRate > 0) attrs.push("FRAME-RATE=" + Number(level.frameRate).toFixed(3));
+    if (audio.length) attrs.push("AUDIO=" + quote(audioGroups.find(group => audio.some(track => track.groupId === group)) || audio[0].groupId));
+    if (subtitles.length) attrs.push("SUBTITLES=" + quote(subtitleGroups.find(group => subtitles.some(track => track.groupId === group)) || subtitles[0].groupId));
+    lines.push("#EXT-X-STREAM-INF:" + attrs.join(","));
+    lines.push(level.urls[0]);
+  }
+  return lines.length > 2 ? lines.join("\n") + "\n" : "";
+}
+
 async function expandHlsManifest(url, sourceItem, result = null) {
   const playlist = result || await fetchHlsManifestText(url, sourceItem?.sourcePage || pageMeta.pageUrl);
   if (!playlist.text.trimStart().startsWith("#EXTM3U")) return [];
@@ -2670,8 +2713,13 @@ async function scanActiveTab(options = {}) {
         height: Number.isFinite(item.height) && item.height > 0 ? item.height : null
       });
     }
+    const playerGroups = [];
     for (const item of resources) {
       if (!item || typeof item.url !== "string") continue;
+      if (item.hint === "hls-player-group" && item.playerGroup) {
+        playerGroups.push(item);
+        continue;
+      }
       const kind = classify(item.url, item.hint);
       if (!kind || kind === "Media segment") continue;
       const language = typeof item.language === "string" ? item.language : null;
@@ -2759,6 +2807,42 @@ async function scanActiveTab(options = {}) {
         else upsertCandidate(expanded, item);
       } catch {
         upsertCandidate(expanded, item);
+      }
+    }
+    // Prefer real master manifests; synthesize only when the player metadata
+    // is the sole source of the rendition/audio/subtitle relationship.
+    for (const playerItem of playerGroups) {
+      const existingMaster = hlsResults.get(playerItem.url);
+      if (existingMaster && existingMaster.text.includes("#EXT-X-STREAM-INF:")) continue;
+      const syntheticText = buildPlayerHlsMasterText(playerItem.playerGroup);
+      if (!syntheticText) continue;
+      try {
+        const sourceItem = {url:playerItem.url, sourcePage:playerItem.sourcePage || pageMeta.pageUrl, observed:false};
+        const rows = await expandHlsManifest(playerItem.url, sourceItem, {url:playerItem.url, text:syntheticText});
+        const group = rows.find(row => row.mediaKind === "hls" && Array.isArray(row.variants) && row.variants.length);
+        if (!group) continue;
+        const state = {results:hlsResults, visited:new Set([playerItem.url]), hiddenChildren:new Set(),
+          remaining:64, renditionRows:[]};
+        const flattened = await expandHlsVariantTree(group.variants, sourceItem, state);
+        if (flattened.length) group.variants = flattened;
+        const variantKeys = new Set(group.variants.map(variant => candidateDedupKey(variant.url)));
+        for (const [key, candidate] of expanded.entries()) {
+          if (candidateDedupKey(candidate.url) === candidateDedupKey(playerItem.url) ||
+              variantKeys.has(candidateDedupKey(candidate.url))) expanded.delete(key);
+        }
+        const preferred = [...group.variants].sort((a,b) =>
+          (Number(b.height)||0)-(Number(a.height)||0) || (Number(b.bandwidth)||0)-(Number(a.bandwidth)||0))[0];
+        if (preferred) {
+          group.height = preferred.height || null;
+          group.bandwidth = preferred.bandwidth || 0;
+          group.label = preferred.label || "HLS stream";
+          group.audioUrl = preferred.audioUrl || null;
+        }
+        group.playerDerived = true;
+        upsertCandidate(expanded, group);
+        for (const row of [...rows.filter(row => row !== group), ...state.renditionRows]) upsertCandidate(expanded, row);
+      } catch (error) {
+        console.debug("MediaGrab player-derived HLS grouping unavailable:", error.message);
       }
     }
     for (const item of found.values()) {
