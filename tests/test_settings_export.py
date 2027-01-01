@@ -30,7 +30,7 @@ def test_export_import_round_trip_supported_preferences(tmp_path: Path) -> None:
         "reduced_motion": False,
         "mini_window": False,
         "monitor_clipboard": False,
-        "hidden_file_types": ["documents", "png"],
+        "hidden_file_types": ["documents", "archives"],
         "routing_rules": [],
         "key_bindings": {
             "add-download": "<Control>n",
@@ -80,6 +80,7 @@ def test_export_does_not_include_unknown_or_secret_fields(tmp_path: Path) -> Non
         '{"format":"mediagrab-settings","version":1,"settings":[]} ',
         '{"format":"mediagrab-settings","version":1,"settings":{"download_directory":"relative"}}',
         '{"format":"mediagrab-settings","version":1,"settings":{"download_directory":"/tmp","notifications_enabled":"false"}}',
+        '{"format":"mediagrab-settings","version":1,"settings":{"download_directory":"/tmp","hidden_file_types":["unknown"]}}',
     ],
 )
 def test_invalid_exports_are_rejected_without_changing_existing_settings(
