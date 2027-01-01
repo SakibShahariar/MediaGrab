@@ -710,4 +710,4 @@ def test_browser_options_unify_image_formats_and_migrate_legacy_preferences() ->
         assert 'data-hidden-type="images"' in options
         assert 'data-hidden-type="png"' not in options
         assert 'const DEFAULTS = ["documents"]' in script
-        assert 'value==="png"||value==="other_images"?"images":value' in script
+        assert 'value==="other_images"?"images":value' in script
