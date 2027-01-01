@@ -52,7 +52,8 @@ low/index.m3u8
     assert variants[0].audio_group == "audio"
     assert variants[0].subtitle_group == "subs"
     assert variants[1].url == "https://cdn.example/high/index.m3u8"
-    assert variants[1].bandwidth == 2200000
+    assert variants[1].bandwidth == 2500000
+    assert variants[1].average_bandwidth == 2200000
     assert (variants[1].width, variants[1].height) == (1280, 720)
 
 
