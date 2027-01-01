@@ -1747,7 +1747,7 @@ function parseHlsAttributes(value) {
 }
 function inferSubtitleFormat(url) {
   try {
-    const suffix = new URL(url).pathname.toLowerCase().match(/\\.([a-z0-9]+)$/)?.[1] || "";
+    const suffix = new URL(url).pathname.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] || "";
     if (["vtt", "webvtt", "srt", "ass", "ssa", "ttml", "dfxp"].includes(suffix)) {
       return suffix === "webvtt" ? "vtt" : suffix;
     }
