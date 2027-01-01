@@ -197,13 +197,20 @@ def manifest_server():
 def test_inspects_standalone_audio_hls_playlist(monkeypatch) -> None:
     import io
 
-    from mediagrab.media_inspector import _hls_media_playlist_has_audio
+    from mediagrab.media_inspector import _hls_media_playlist_has_audio, _hls_media_playlist_has_video
 
     playlist = b"#EXTM3U\n#EXTINF:6.0,\naudio/part-1.aac\n#EXTINF:6.0,\naudio/part-2.aac\n#EXT-X-ENDLIST\n"
     assert _hls_media_playlist_has_audio(playlist.decode())
-    # MPEG-TS and fragmented MP4 are ambiguous containers; do not guess audio.
+    # MPEG-TS is normally multiplexed; do not guess it is audio-only.
     assert not _hls_media_playlist_has_audio(
-        "#EXTM3U\\n#EXTINF:6.0,\\nsegment.ts\\n#EXT-X-ENDLIST\\n"
+        "#EXTM3U\n#EXTINF:6.0,\nsegment.ts\n#EXT-X-ENDLIST\n"
+    )
+    # CMAF .m4s segments can carry audio or video; the suffix alone is ambiguous.
+    fragmented = '#EXTM3U\n#EXT-X-MAP:URI="init.mp4"\n#EXTINF:6.0,\nsegment.m4s\n#EXT-X-ENDLIST\n'
+    assert not _hls_media_playlist_has_video(fragmented)
+    assert not _hls_media_playlist_has_audio(fragmented)
+    assert _hls_media_playlist_has_audio(
+        '#EXTM3U\n#EXT-X-MAP:URI="init.cmfa"\n#EXTINF:6.0,\nsegment.cmfa\n#EXT-X-ENDLIST\n'
     )
 
     class Response:
