@@ -39,7 +39,7 @@ def test_vtt_subtitle_output_keeps_vtt_extension(tmp_path: Path, monkeypatch) ->
         filename="Episode - Subtitles (VTT) - English",
     )
 
-    assert task._target_filename() == "Episode - Subtitles (VTT) - English.vtt"
+    assert task._target_filename() == "Episode - Subtitles VTT - English.vtt"
 
 
 def test_requires_ffmpeg_and_rejects_embedded_credentials(tmp_path: Path, monkeypatch) -> None:

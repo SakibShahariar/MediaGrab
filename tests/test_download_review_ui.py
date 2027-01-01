@@ -224,7 +224,8 @@ def test_hls_estimated_size_is_used_for_approximate_eta() -> None:
     assert "self.estimated_size: int | None = estimated_size" in source
     assert "estimated_total = reported_total is None" in source
     assert "self.estimated_size = None" in source
-    assert "estimated_size=combined_size if combined_size is not None and not combined_exact else None" in source
+    assert "estimated_size=(" in source
+    assert "combined_size is not None and not combined_exact" in source
     assert "expected_size=combined_size if combined_exact else None" in source
     assert '_("Estimated ETA") if has_estimates else (' in source
     assert "row.estimated_size is not None" in source

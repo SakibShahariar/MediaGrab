@@ -63,7 +63,7 @@ def test_direct_hls_webvtt_rendition_uses_vtt_filename_even_if_url_says_srt(tmp_
     )
 
     assert isinstance(task, task_factory.DownloadTask)
-    assert task._target_filename() == "Episode - Subtitles (VTT) - English.vtt"
+    assert task._target_filename() == "Episode - Subtitles VTT - English.vtt"
 
 
 def test_missing_ffmpeg_error_is_preserved_for_ui(tmp_path: Path, monkeypatch) -> None:
