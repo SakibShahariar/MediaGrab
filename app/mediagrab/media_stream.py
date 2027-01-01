@@ -281,8 +281,12 @@ class MediaStreamTask:
             )
             with self._process_lock:
                 self._process = process
-                self.process_pid = process.pid
-                self.process_started = _process_start_identity(process.pid)
+                self.process_pid = getattr(process, "pid", None)
+                self.process_started = (
+                    _process_start_identity(self.process_pid)
+                    if isinstance(self.process_pid, int) and self.process_pid > 0
+                    else None
+                )
             if on_progress:
                 on_progress(DownloadProgress(0, None, 0.0, "starting"))
             log_event(_LOG, "ffmpeg_process_started", pid=os.getpid(), ppid=os.getppid(), ffmpeg_pid=getattr(process, "pid", None), output_name=target.name, url=self.url)
