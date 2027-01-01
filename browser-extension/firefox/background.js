@@ -309,6 +309,11 @@ function rememberCandidate(details) {
       if (!existing.filename && metadata.filename) existing.filename = metadata.filename;
       if (!existing.label && metadata.label) existing.label = metadata.label;
       if (!existing.language && metadata.language) existing.language = metadata.language;
+      if (metadata.mimeType) existing.mimeType = metadata.mimeType;
+      if (!existing.sizeSource && metadata.sizeSource) existing.sizeSource = metadata.sizeSource;
+      if (!existing.sourcePage && (details.documentUrl || details.originUrl)) {
+        existing.sourcePage = details.documentUrl || details.originUrl;
+      }
       if (!existing.requestId && typeof details.requestId === "string") existing.requestId = details.requestId;
       if (details.provisional !== true) existing.provisional = false;
       if (!Number.isInteger(existing.frameId) && Number.isInteger(details.frameId)) existing.frameId = details.frameId;
