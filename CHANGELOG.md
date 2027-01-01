@@ -2,7 +2,16 @@
 
 - Vendor reusable GTK4/libadwaita, Qt/QML, screenshot-to-QML, and PySide6 GUI design skills with upstream licences and agent-routing guidance.
 
-## 0.1.63\n\n- Prefer server-validated HLS byte-range totals over CDN HEAD metadata; only label complete segment sums exact when every segment returns a valid Content-Range total. Keep HEAD-only results approximate.\n\n## 0.1.62
+## 0.1.64
+
+- Accept HLS segment-size samples only from HTTP 206 responses with a matching Content-Range total; ignore CDN HEAD lengths and Range-ignored full responses that can make separate quality variants report the same size.
+- Fall back to each video variant's own declared bandwidth and completed duration when validated samples are unavailable; leave unsupported audio estimates unknown.
+
+## 0.1.63
+
+- Prefer server-validated HLS byte-range totals over CDN HEAD metadata; only label complete segment sums exact when every segment returns a valid Content-Range total. Keep HEAD-only results approximate.
+
+## 0.1.62
 
 - Allow explicit FFmpeg stream mirrors to be tried after HTTP 401/403/404/410 source failures; do not switch mirrors for rate limits, transient network failures, invalid media, or container errors.
 

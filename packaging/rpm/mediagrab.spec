@@ -1,5 +1,5 @@
 Name:           mediagrab
-Version:        0.1.63
+Version:        0.1.64
 Release:        1%{?dist}
 Summary:        Native Linux download manager with browser media capture
 License:        GPL-3.0-or-later
@@ -78,6 +78,8 @@ PYTHONPATH=app python3 -m pytest -q
 %{_datadir}/mediagrab/browser-extension/chromium/
 
 %changelog
+* Fri Jan 01 2027 MediaGrab contributors <noreply@github.com> - 0.1.64-1
+- Reject unvalidated HLS segment lengths and prefer per-variant bandwidth fallback.
 * Fri Jan 01 2027 MediaGrab contributors <noreply@github.com> - 0.1.54-1
 - Preserve previously known expected size when a progress checkpoint omits it.
 * Fri Jan 01 2027 MediaGrab contributors <noreply@github.com> - 0.1.49-1

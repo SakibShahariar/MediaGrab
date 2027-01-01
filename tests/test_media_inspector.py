@@ -111,6 +111,22 @@ def manifest_server():
             self.end_headers()
 
         def do_GET(self):
+            segment_sizes = {
+                "/low/seg1.ts": 100,
+                "/low/seg2.ts": 200,
+                "/high/seg.ts": 250,
+                "/direct/seg1.ts": 100,
+                "/direct/seg2.ts": 200,
+                "/direct/seg3.ts": 300,
+                **{f"/sampled/seg{index}.ts": index * 100 for index in range(1, 7)},
+            }
+            if self.path in segment_sizes and self.headers.get("Range") == "bytes=0-0":
+                self.send_response(206)
+                self.send_header("Content-Range", f"bytes 0-0/{segment_sizes[self.path]}")
+                self.send_header("Content-Length", "1")
+                self.end_headers()
+                self.wfile.write(b"x")
+                return
             if self.path == "/low/index.m3u8":
                 body, content_type = b"#EXTM3U\n#EXTINF:60.0,\nseg1.ts\n#EXTINF:30.0,\nseg2.ts\n#EXT-X-ENDLIST\n", "application/vnd.apple.mpegurl"
             elif self.path == "/high/index.m3u8":
@@ -185,7 +201,7 @@ def test_inspects_hls_variants_and_alternate_tracks(manifest_server):
     assert result.variants[0].duration_seconds == 90.0
     assert result.variants[0].duration_is_complete is True
     assert result.variants[0].estimated_size_bytes == 300
-    # HEAD-only segment lengths remain useful estimates, not verified exact totals.
+    # Validated one-byte Range probes provide segment-object estimates, not exact playlist totals.
     assert result.variants[0].size_is_exact is False
     assert result.variants[1].estimated_size_bytes == 250
     assert result.variants[1].size_is_exact is False
@@ -484,6 +500,30 @@ def test_hls_segment_size_prefers_validated_range_total_over_head_metadata(monke
     monkeypatch.setattr("mediagrab.media_inspector.urlopen", fake_urlopen)
     assert _hls_segment_size("https://cdn.example.test/segment.ts", timeout=2) == 12345
     assert calls == ["GET"]
+
+
+def test_hls_segment_size_rejects_range_ignored_and_does_not_use_head(monkeypatch):
+    from email.message import Message
+    from mediagrab.media_inspector import _hls_segment_size
+
+    calls = []
+
+    class Response:
+        status = 200
+        def __init__(self):
+            self.headers = Message()
+            self.headers["Content-Length"] = "9000000"
+        def __enter__(self): return self
+        def __exit__(self, *_args): return False
+        def geturl(self): return "https://cdn.example.test/segment.ts"
+
+    def fake_urlopen(request, timeout):
+        calls.append(request.get_method())
+        return Response()
+
+    monkeypatch.setattr("mediagrab.media_inspector.urlopen", fake_urlopen)
+    assert _hls_segment_size("https://cdn.example.test/segment.ts", timeout=2) is None
+    assert calls == ["GET"], "an ignored Range request must not fall back to misleading HEAD metadata"
 
 
 def test_hls_exact_size_uses_only_validated_range_totals(monkeypatch):

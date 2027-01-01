@@ -21,7 +21,7 @@ Reusable design skills are vendored under `.agents/skills/`. Load the relevant `
 - **Screenshot reconstruction:** `.agents/skills/screenshot-to-qml/SKILL.md` when converting a screenshot/mockup/HTML into Qt Quick.
 - **PySide6/PyQt design:** `.agents/skills/py-side6-gui-design/SKILL.md` only for Python Qt Widgets/PySide6 work or a deliberate port.
 
-Do not apply Qt/PySide6 implementation advice to the GTK application, and do not migrate frameworks merely because a skill is available. Preserve the current toolkit, architecture, product behavior, accessibility, performance, and user requirements. The vendored copies include each upstream `SKILL.md` and licence; companion references/scripts remain upstream and should be fetched only when a task needs them. See `.agents/skills/README.md`.
+Do not apply Qt/PySide6 implementation advice to the GTK application, and do not migrate frameworks merely because a skill is available. Preserve the current toolkit, architecture, product behavior, accessibility, performance, and user requirements. The vendored copies include each upstream `SKILL.md` and licence, with companion references, scripts, and assets included selectively. Check `.agents/skills/README.md` for the exact contents and known omissions before assuming a companion resource is available. Fetch only missing upstream resources when a task needs them.
 
 ## Issue Triage and Implementation
 
