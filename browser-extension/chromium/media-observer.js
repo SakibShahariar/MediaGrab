@@ -82,9 +82,30 @@
     return /(?:server|mirror|embed|player|source|host|stream)/i.test(marker);
   }
 
+  const observedEventTargets = new WeakSet();
+  function watchEventTarget(target, events) {
+    if (!target || typeof target.addEventListener !== "function" || observedEventTargets.has(target)) return;
+    observedEventTargets.add(target);
+    for (const eventName of events) {
+      target.addEventListener(eventName, () => {
+        if (eventName === "loadstart" || eventName === "emptied") notifyPageChange();
+        scheduleScan();
+      }, true);
+    }
+  }
+
   function scanDom() {
     const media = document.querySelectorAll("video, audio, source, track");
+    const mediaEvents = ["loadstart", "emptied", "durationchange", "loadedmetadata", "playing",
+      "canplay", "addtrack", "removetrack", "change", "error"];
     for (const element of Array.from(media).slice(0, 300)) {
+      if (/^(?:VIDEO|AUDIO)$/.test(element.tagName || "")) {
+        watchEventTarget(element, mediaEvents);
+        try {
+          watchEventTarget(element.audioTracks, ["addtrack", "removetrack", "change"]);
+          watchEventTarget(element.textTracks, ["addtrack", "removetrack", "change"]);
+        } catch {}
+      }
       const tag = element.tagName.toLowerCase();
       const hint = tag === "audio" ? "audio" : tag === "track" ? "subtitle" : "video";
       add(element.currentSrc || element.getAttribute("src"), hint,
@@ -192,6 +213,11 @@
       }
     }
   }, true);
+  document.addEventListener("loadstart", scheduleScan, true);
+  document.addEventListener("emptied", scheduleScan, true);
+  document.addEventListener("addtrack", scheduleScan, true);
+  document.addEventListener("removetrack", scheduleScan, true);
+  document.addEventListener("change", scheduleScan, true);
   document.addEventListener("loadedmetadata", scheduleScan, true);
   document.addEventListener("playing", scheduleScan, true);
   document.addEventListener("load", scheduleScan, true);
