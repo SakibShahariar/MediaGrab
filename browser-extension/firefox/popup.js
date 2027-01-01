@@ -629,6 +629,7 @@ function scanTab(tabId) {
               const height = Number(readPlayerProp(level, "height")) || null;
               const width = Number(readPlayerProp(level, "width")) || null;
               const bandwidth = Number(readPlayerProp(level, "bitrate") || readPlayerProp(level, "maxBitrate")) || null;
+              const averageBandwidth = Number(readPlayerProp(level, "averageBitrate")) || null;
               const attrs = readPlayerProp(level, "attrs");
               const audioGroupId = groupValue(readPlayerProp(level, "audioGroupIds")) ||
                 String(readPlayerProp(attrs, "AUDIO") || "").slice(0, 128);
@@ -638,11 +639,11 @@ function scanTab(tabId) {
                 [readPlayerProp(level, "videoCodec"), readPlayerProp(level, "audioCodec")].filter(Boolean).join(",") || "").slice(0, 160);
               const frameRate = Number(readPlayerProp(level, "frameRate")) || null;
               const representationId = String(readPlayerProp(level, "id") ?? readPlayerProp(level, "urlId") ?? "").slice(0, 80);
-              playerLevels.push({urls, height, width, bandwidth, audioGroupId, subtitleGroupId,
+              playerLevels.push({urls, height, width, bandwidth, averageBandwidth, audioGroupId, subtitleGroupId,
                 codecs, frameRate, representationId});
               if (!groupAnchor && urls.length) groupAnchor = urls[0];
               for (const url of urls) add(url, "", {
-                label: height ? height + "p" : "", width, height, bandwidth,
+                label: height ? height + "p" : "", width, height, bandwidth, averageBandwidth,
                 audioGroupId, subtitleGroupId, codecs, frameRate, representationId
               });
             }
@@ -1675,6 +1676,7 @@ function buildPlayerHlsMasterText(playerGroup) {
     audio.forEach(emitTrack);
     subtitles.forEach(emitTrack);
     const attrs = ["BANDWIDTH=" + Math.max(1, Math.round(Number(level.bandwidth) || 1))];
+    if (Number(level.averageBandwidth) > 0) attrs.push("AVERAGE-BANDWIDTH=" + Math.max(1, Math.round(Number(level.averageBandwidth))));
     if (level.width > 0 && level.height > 0) attrs.push("RESOLUTION=" + Math.round(level.width) + "x" + Math.round(level.height));
     if (level.codecs) attrs.push("CODECS=" + quote(level.codecs));
     if (level.frameRate > 0) attrs.push("FRAME-RATE=" + Number(level.frameRate).toFixed(3));
