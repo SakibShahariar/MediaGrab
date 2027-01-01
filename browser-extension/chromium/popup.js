@@ -1304,7 +1304,7 @@ function sortAllCandidateGroups() {
 }
 
 const HIDDEN_FILE_TYPES_KEY = "mediagrabHiddenFileTypes";
-const DEFAULT_HIDDEN_FILE_TYPES = ["documents", "png"];
+const DEFAULT_HIDDEN_FILE_TYPES = ["documents"];
 let hiddenFileTypes = new Set(DEFAULT_HIDDEN_FILE_TYPES);
 
 async function loadHiddenFileTypes() {
@@ -1312,8 +1312,8 @@ async function loadHiddenFileTypes() {
     const stored = await api.storage.local.get(HIDDEN_FILE_TYPES_KEY);
     const values = stored && stored[HIDDEN_FILE_TYPES_KEY];
     if (Array.isArray(values)) {
-      const allowed = new Set(["documents", "png", "archives", "fonts", "other"]);
-      hiddenFileTypes = new Set(values.filter(value => allowed.has(value)));
+      const allowed = new Set(["documents", "images", "archives", "fonts", "other"]);
+      hiddenFileTypes = new Set(values.map(value => value === "png" || value === "other_images" ? "images" : value).filter(value => allowed.has(value)));
     }
   } catch (error) {
     console.debug("MediaGrab hidden-file preferences unavailable:", error.message);
@@ -1328,7 +1328,7 @@ function candidateIsHiddenByPreference(item) {
   if (hiddenFileTypes.has("documents") &&
       (item.kind === "Document file" || /^(?:pdf|epub|mobi|azw3?|docx?|xlsx?|pptx?|odt|ods|odp|rtf|txt|csv)$/.test(extension) ||
        /^(?:application\/(?:pdf|msword|vnd\.|epub)|text\/(?:plain|csv))/.test(mime))) return true;
-  if (hiddenFileTypes.has("png") && (extension === "png" || mime === "image/png")) return true;
+  if (hiddenFileTypes.has("images") && (/^(?:png|jpe?g|gif|webp|avif|bmp|svg|ico|tiff?)$/.test(extension) || mime.startsWith("image/"))) return true;
   if (hiddenFileTypes.has("archives") &&
       (item.kind === "Archive file" || /^(?:zip|7z|rar|tar|gz|bz2|xz|zst|tgz)$/.test(extension))) return true;
   if (hiddenFileTypes.has("fonts") &&
