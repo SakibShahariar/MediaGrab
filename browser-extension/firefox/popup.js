@@ -621,9 +621,23 @@ function scanTab(tabId) {
               const height = Number(readPlayerProp(level, "height")) || null;
               const width = Number(readPlayerProp(level, "width")) || null;
               const bitrate = Number(readPlayerProp(level, "bitrate") || readPlayerProp(level, "maxBitrate")) || null;
+              const groupIds = (name) => {
+                const value = readPlayerProp(level, name);
+                if (Array.isArray(value)) return value.filter(item => typeof item === "string").slice(0, 8).join(",");
+                return typeof value === "string" ? value.slice(0, 128) : "";
+              };
+              const audioGroupId = groupIds("audioGroupIds") || String(readPlayerProp(
+                readPlayerProp(level, "attrs"), "AUDIO") || "").slice(0, 128);
+              const subtitleGroupId = groupIds("subtitleGroupIds") || String(readPlayerProp(
+                readPlayerProp(level, "attrs"), "SUBTITLES") || "").slice(0, 128);
+              const codecs = String(readPlayerProp(level, "codecs") ||
+                [readPlayerProp(level, "videoCodec"), readPlayerProp(level, "audioCodec")].filter(Boolean).join(",") || "").slice(0, 160);
+              const frameRate = Number(readPlayerProp(level, "frameRate")) || null;
+              const representationId = String(readPlayerProp(level, "id") ?? readPlayerProp(level, "urlId") ?? "").slice(0, 80);
               for (const url of urls) if (typeof url === "string") add(url, "", {
                 label: height ? height + "p" : "",
-                width, height, bandwidth: bitrate
+                width, height, bandwidth: bitrate, audioGroupId, subtitleGroupId,
+                codecs, frameRate, representationId
               });
             }
             for (const [trackType, hint, limit] of [
@@ -638,7 +652,13 @@ function scanTab(tabId) {
                 if (typeof url !== "string") continue;
                 const language = String(readPlayerProp(track, "lang") || readPlayerProp(track, "language") || "").slice(0, 16);
                 const label = String(readPlayerProp(track, "name") || readPlayerProp(track, "label") || "").slice(0, 80);
-                add(url, hint, {language, label});
+                const groupId = String(readPlayerProp(track, "groupId") || "").slice(0, 128);
+                const assocLanguage = String(readPlayerProp(track, "assocLang") || "").slice(0, 16);
+                const channels = String(readPlayerProp(track, "channels") || "").slice(0, 32);
+                const codec = String(readPlayerProp(track, "audioCodec") || readPlayerProp(track, "textCodec") || "").slice(0, 80);
+                const isDefault = readPlayerProp(track, "default") === true;
+                const autoSelect = readPlayerProp(track, "autoselect") === true;
+                add(url, hint, {language, label, groupId, assocLanguage, channels, codec, isDefault, autoSelect});
               }
             }
           }
@@ -2567,7 +2587,18 @@ async function scanActiveTab(options = {}) {
         sourcePage: typeof item.sourcePage === "string" ? item.sourcePage : "",
         language, label, duration: Number.isFinite(item.duration) ? item.duration : null,
         width: Number.isFinite(item.width) && item.width > 0 ? item.width : null,
-        height: Number.isFinite(item.height) && item.height > 0 ? item.height : null};
+        height: Number.isFinite(item.height) && item.height > 0 ? item.height : null,
+        bandwidth: Number.isFinite(item.bandwidth) && item.bandwidth > 0 ? item.bandwidth : null,
+        audioGroupId: typeof item.audioGroupId === "string" ? item.audioGroupId : "",
+        subtitleGroupId: typeof item.subtitleGroupId === "string" ? item.subtitleGroupId : "",
+        codecs: typeof item.codecs === "string" ? item.codecs : "",
+        frameRate: Number.isFinite(item.frameRate) && item.frameRate > 0 ? item.frameRate : null,
+        representationId: typeof item.representationId === "string" ? item.representationId : "",
+        groupId: typeof item.groupId === "string" ? item.groupId : "",
+        assocLanguage: typeof item.assocLanguage === "string" ? item.assocLanguage : "",
+        channels: typeof item.channels === "string" ? item.channels : "",
+        codec: typeof item.codec === "string" ? item.codec : "",
+        isDefault: item.isDefault === true, autoSelect: item.autoSelect === true};
       if (item.hint === "subtitle") candidate.kind = "Subtitle file";
       upsertCandidate(found, candidate);
     }
