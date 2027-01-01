@@ -733,3 +733,28 @@ def test_ffmpeg_process_lifecycle_is_recorded_in_diagnostics(tmp_path: Path, mon
     assert events["ffmpeg_process_started"]["fields"]["ffmpeg_pid"] == 43210
     assert events["ffmpeg_process_exited"]["fields"]["return_code"] == 0
     assert "private" not in log_path.read_text(encoding="utf-8")
+
+
+
+def test_output_reservation_is_released_when_ffmpeg_cannot_start(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from mediagrab.downloader import release_output_path, reserve_output_path
+
+    task = MediaStreamTask(
+        "https://example.test/same.m3u8", tmp_path,
+        filename="same", ffmpeg_path="/fake/ffmpeg",
+    )
+
+    def fail_to_start(*_args, **_kwargs):
+        raise FileNotFoundError("ffmpeg executable disappeared")
+
+    monkeypatch.setattr("mediagrab.media_stream.subprocess.Popen", fail_to_start)
+    with pytest.raises(DownloadError, match="Could not run FFmpeg"):
+        task.run()
+
+    claimed = reserve_output_path(tmp_path, "same.mkv")
+    try:
+        assert claimed == tmp_path / "same.mkv"
+    finally:
+        release_output_path(claimed)

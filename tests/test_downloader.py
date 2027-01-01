@@ -2744,3 +2744,25 @@ def test_pause_interrupts_a_blocked_single_response_read(
     assert task.state == "paused"
     assert (tmp_path / "file.bin.part").exists()
     assert not (tmp_path / "file.bin").exists()
+
+
+
+def test_output_reservation_is_released_when_direct_task_is_cancelled_before_start(
+    tmp_path: Path,
+) -> None:
+    from mediagrab.downloader import release_output_path, reserve_output_path
+
+    task = DownloadTask(
+        "https://example.test/same.bin", tmp_path, filename="same.bin"
+    )
+    task.cancel()
+    with pytest.raises(DownloadError, match="cancelled before start"):
+        task.run()
+
+    # A later task must be able to claim the original name. The failed
+    # attempt must not strand an in-memory reservation.
+    claimed = reserve_output_path(tmp_path, "same.bin")
+    try:
+        assert claimed == tmp_path / "same.bin"
+    finally:
+        release_output_path(claimed)
