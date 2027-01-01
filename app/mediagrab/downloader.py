@@ -521,7 +521,7 @@ class DownloadTask:
         try:
             request = urllib.request.Request(
                 self.url,
-                headers={"User-Agent": self.user_agent, "Accept-Encoding": "identity", "Range": "bytes=0-0"},
+                headers=self._request_headers({"User-Agent": self.user_agent, "Accept-Encoding": "identity", "Range": "bytes=0-0"}),
             )
             with self._open_with_retry(request) as response:
                 if getattr(response, "status", 200) != 206:
