@@ -98,6 +98,11 @@ function classifyResponse(details) {
   let parsed;
   try { parsed = new URL(details.url); } catch { return null; }
   if (!/^https?:$/.test(parsed.protocol) || parsed.username || parsed.password) return null;
+  const explicitKind = ({
+    hls: "HLS playlist", dash: "DASH manifest", subtitle: "Subtitle resource",
+    audio: "Audio resource", video: "Video resource"
+  })[details.candidateKind];
+  if (explicitKind) return explicitKind;
   const path = parsed.pathname.toLowerCase();
   const mime = responseContentType(details);
   const headers = details.responseHeaders || [];
@@ -281,6 +286,25 @@ api.permissions.onRemoved.addListener((removed) => {
 });
 
 
+function pageCandidateMimeType(parsed, kind) {
+  const path = parsed.pathname.toLowerCase();
+  const extension = path.match(/\.([a-z0-9]+)$/)?.[1] || "";
+  const byExtension = {
+    m3u8: "application/vnd.apple.mpegurl", mpd: "application/dash+xml",
+    vtt: "text/vtt", webvtt: "text/vtt", srt: "application/x-subrip",
+    ass: "text/x-ssa", ssa: "text/x-ssa", ttml: "application/ttml+xml", dfxp: "application/ttaf+xml",
+    mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", ogg: "audio/ogg",
+    oga: "audio/ogg", opus: "audio/ogg", wav: "audio/wav", flac: "audio/flac",
+    mp4: "video/mp4", m4v: "video/mp4", webm: "video/webm", mkv: "video/x-matroska",
+    mov: "video/quicktime", ogv: "video/ogg", avi: "video/x-msvideo"
+  };
+  if (byExtension[extension]) return byExtension[extension];
+  return ({
+    hls: "application/vnd.apple.mpegurl", dash: "application/dash+xml",
+    subtitle: "text/vtt", audio: "audio/mpeg", video: "video/mp4"
+  })[kind] || "";
+}
+
 const SHARED_SCAN_LEASES_KEY = "mediagrabSharedScanLeases";
 let sharedScanLeaseQueue = Promise.resolve();
 const PAGE_CHANGE_KEY = "mediagrabPageChangeSignal";
@@ -315,13 +339,9 @@ api.runtime.onMessage.addListener((message, sender, sendResponse) => {
       try { parsed = new URL(candidate.url); } catch { continue; }
       if (!/^https?:$/.test(parsed.protocol) || parsed.username || parsed.password) continue;
       const kind = String(candidate.kind || "").toLowerCase();
-      const mime = kind === "subtitle" ? "text/vtt" :
-        kind === "audio" ? "audio/mpeg" :
-        kind === "hls" ? "application/vnd.apple.mpegurl" :
-        kind === "dash" ? "application/dash+xml" :
-        kind === "video" ? "video/mp4" : "";
+      const mime = pageCandidateMimeType(parsed, kind);
       writes.push(rememberCandidate({
-        url: parsed.href, tabId, frameId: Number.isInteger(sender.frameId) ? sender.frameId : null,
+        url: parsed.href, candidateKind: kind, tabId, frameId: Number.isInteger(sender.frameId) ? sender.frameId : null,
         documentUrl: pageUrl, type: kind === "video" || kind === "audio" ? "media" : "other",
         statusCode: 200, responseHeaders: mime ? [{name: "Content-Type", value: mime}] : []
       }));
