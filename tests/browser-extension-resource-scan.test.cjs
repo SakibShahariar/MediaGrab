@@ -1109,10 +1109,15 @@ for (const browserName of EXTENSIONS) {
     ].join("\n");
     const nestedText = [
       "#EXTM3U",
-      '#EXT-X-STREAM-INF:BANDWIDTH=1400000,RESOLUTION=854x480',
+      '#EXT-X-STREAM-INF:BANDWIDTH=1400000,RESOLUTION=854x480,AUDIO="nested-aud",SUBTITLES="nested-subs"',
       "480.m3u8",
-      '#EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=2560x1440',
+      '#EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=2560x1440,AUDIO="nested-aud",SUBTITLES="nested-subs"',
       "1440.m3u8",
+      '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="nested-aud",NAME="English",LANGUAGE="en",DEFAULT=YES,URI="../audio/en.m3u8"',
+      '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="nested-aud",NAME="Português",LANGUAGE="pt",URI="../audio/pt.m3u8"',
+      '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="nested-subs",NAME="English CC",LANGUAGE="en",URI="../subs/en.vtt"',
+      '#EXT-X-STREAM-INF:BANDWIDTH=128000,CODECS="mp4a.40.2"',
+      "audio-only.m3u8",
       ""
     ].join("\n");
     const requests = [];
@@ -1122,6 +1127,10 @@ for (const browserName of EXTENSIONS) {
       fetchHlsManifestText: async url => {
         requests.push(url);
         if (url.endsWith("/levels/high-master.m3u8")) return {url, text: nestedText};
+        if (url.endsWith("/levels/audio-only-master.m3u8")) return {url, text: [
+          "#EXTM3U", '#EXT-X-STREAM-INF:BANDWIDTH=96000,CODECS="mp4a.40.2"',
+          "audio-only-leaf.m3u8", ""
+        ].join("\\n")};
         if (url.endsWith("/levels/360.m3u8") || url.endsWith("/levels/480.m3u8") || url.endsWith("/levels/1440.m3u8")) {
           return {url, text: "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\nsegment.ts\n#EXT-X-ENDLIST"};
         }
@@ -1140,6 +1149,26 @@ for (const browserName of EXTENSIONS) {
     assert.ok(state.hiddenChildren.has("https://media.example.org/movie/levels/360.m3u8"),
       "a leaf playlist is hidden after successful inspection");
     assert.ok(state.hiddenChildren.has("https://media.example.org/movie/levels/1440.m3u8"));
+    assert.deepEqual(Array.from(flattened[1].audioChoices, track => track.language), ["en", "pt"]);
+    assert.equal(flattened[1].width, 2560);
+    assert.ok(state.renditionRows.some(row => row.audioOnly === true),
+      "audio-only variants in nested masters remain visible as audio downloads");
+    assert.deepEqual(
+      Array.from(state.renditionRows.filter(row => row.kind === "Audio file" && row.audioOnly !== true), row => row.language).sort(),
+      ["en", "pt"]
+    );
+
+    const audioOnlyMaster = "https://media.example.org/movie/levels/audio-only-master.m3u8";
+    const audioState = {results: new Map(), visited: new Set(), hiddenChildren: new Set(),
+      remaining: 64, renditionRows: []};
+    const audioFlattened = await context.expandHlsVariantTree(
+      [{url: audioOnlyMaster, height: null, bandwidth: 96000, label: "Audio-only stream"}],
+      {observed: false}, audioState, 0);
+    assert.equal(audioFlattened.length, 0);
+    assert.ok(audioState.hiddenChildren.has(audioOnlyMaster));
+    assert.equal(audioState.renditionRows.length, 1);
+    assert.equal(audioState.renditionRows[0].audioOnly, true);
+    assert.ok(audioState.renditionRows[0].url.endsWith("/audio-only-leaf.m3u8"));
     assert.ok(requests.length <= 4, "playlist expansion remains bounded");
   });
 
