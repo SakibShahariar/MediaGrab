@@ -316,8 +316,8 @@ def _expand_hls_variants(
     variants: list[HLSVariant],
     *,
     timeout: float,
-    max_depth: int = 2,
-    max_variants: int = 32,
+    max_depth: int = 4,
+    max_variants: int = 64,
     source_page_url: str | None = None,
 ) -> list[HLSVariant]:
     """Expand nested HLS masters and enrich leaf variants with VOD metadata.
@@ -329,27 +329,46 @@ def _expand_hls_variants(
         (item, 0) for item in variants[:max_variants]
     ]
     output: list[HLSVariant] = []
-    seen = {base_url}
+    # A single video playlist can legitimately be referenced more than once
+    # with different AUDIO/SUBTITLES groups. URL-only de-duplication silently
+    # drops those playable combinations.
+    def identity(item: HLSVariant) -> tuple[object, ...]:
+        return (
+            item.url, item.audio_group, item.subtitle_group,
+            item.bandwidth, item.width, item.height, item.codecs,
+        )
+
+    seen: set[tuple[object, ...]] = set()
     inspected = 0
     while pending and inspected < max_variants:
         batch = []
         while pending and len(batch) < 6 and inspected + len(batch) < max_variants:
             variant, depth = pending.pop(0)
-            if variant.url in seen:
+            key = identity(variant)
+            if variant.url == base_url or key in seen:
                 continue
-            seen.add(variant.url)
+            seen.add(key)
             batch.append((variant, depth))
         if not batch:
             break
 
-        def fetch(item: tuple[HLSVariant, int]):
-            variant, depth = item
-            return variant, depth, _fetch_hls_playlist(
-                variant.url, timeout=timeout, source_page_url=source_page_url,
-            )
-
-        with ThreadPoolExecutor(max_workers=min(6, len(batch))) as pool:
-            fetched_items = list(pool.map(fetch, batch))
+        # Multiple language variants may share one video playlist URL. Fetch
+        # each URL once, then enrich every distinct master-playlist entry.
+        unique_urls = list(dict.fromkeys(variant.url for variant, _depth in batch))
+        with ThreadPoolExecutor(max_workers=min(6, len(unique_urls))) as pool:
+            fetched_by_url = dict(pool.map(
+                lambda item_url: (
+                    item_url,
+                    _fetch_hls_playlist(
+                        item_url, timeout=timeout, source_page_url=source_page_url,
+                    ),
+                ),
+                unique_urls,
+            ))
+        fetched_items = [
+            (variant, depth, fetched_by_url[variant.url])
+            for variant, depth in batch
+        ]
         inspected += len(batch)
         for variant, depth, fetched in fetched_items:
             if fetched is None:
@@ -357,11 +376,21 @@ def _expand_hls_variants(
                 continue
             final_url, playlist = fetched
             nested = parse_hls_master_playlist(final_url, playlist)
-            if nested and depth < max_depth:
-                pending.extend((child, depth + 1) for child in nested)
-                continue
             if nested:
-                output.append(variant)
+                children = [
+                    dataclass_replace(
+                        child,
+                        audio_group=child.audio_group or variant.audio_group,
+                        subtitle_group=child.subtitle_group or variant.subtitle_group,
+                    )
+                    for child in nested
+                ]
+                if depth < max_depth:
+                    pending.extend((child, depth + 1) for child in children)
+                else:
+                    # Keep the deepest declared qualities visible rather than
+                    # collapsing the entire nested master back to its parent.
+                    output.extend(children)
                 continue
             duration, complete = _hls_duration(playlist)
             exact_size = (
@@ -406,6 +435,20 @@ def _expand_hls_variants(
     return output
 
 
+
+def hls_audio_choices(
+    variant: HLSVariant,
+    renditions: tuple[HLSRendition, ...] | list[HLSRendition],
+) -> tuple[HLSRendition | None, ...]:
+    """Return every external audio rendition compatible with this variant."""
+    matches = tuple(
+        item for item in renditions
+        if item.kind == "audio" and item.url
+        and variant.audio_group and item.group_id == variant.audio_group
+    )
+    return matches or (None,)
+
+
 def combine_hls_size_estimate(
     variant: HLSVariant,
     audio: HLSRendition | None,
@@ -435,8 +478,8 @@ def _dash_representation_kind(item: DASHRepresentation) -> str | None:
 
 
 def _expand_hls_renditions(
-    base_url: str, playlist: str, *, timeout: float, max_depth: int = 2,
-    max_playlists: int = 32,
+    base_url: str, playlist: str, *, timeout: float, max_depth: int = 4,
+    max_playlists: int = 64,
     source_page_url: str | None = None,
 ) -> list[HLSRendition]:
     """Collect language-tagged tracks declared by the root and nested HLS masters."""

@@ -214,6 +214,106 @@ def test_inspects_hls_variants_and_alternate_tracks(manifest_server):
 
 
 
+def test_hls_same_video_playlist_keeps_distinct_audio_group_variants(monkeypatch):
+    from mediagrab.capture import HLSRendition, parse_hls_master_playlist
+    from mediagrab.media_inspector import (
+        _expand_hls_variants, hls_audio_choices,
+    )
+
+    master = """#EXTM3U
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="en",NAME="English",LANGUAGE="en",DEFAULT=YES,URI="audio/en.m3u8"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="pt",NAME="Português",LANGUAGE="pt",URI="audio/pt.m3u8"
+#EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=3840x2160,AUDIO="en"
+video/2160p.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=3840x2160,AUDIO="pt"
+video/2160p.m3u8
+"""
+    base = "https://cdn.example/master.m3u8"
+    variants = parse_hls_master_playlist(base, master)
+    fetches = []
+    media = "#EXTM3U\n#EXTINF:10,\nseg.ts\n#EXT-X-ENDLIST\n"
+    monkeypatch.setattr(
+        "mediagrab.media_inspector._fetch_hls_playlist",
+        lambda url, **_kwargs: fetches.append(url) or (url, media),
+    )
+    monkeypatch.setattr(
+        "mediagrab.media_inspector._hls_exact_size",
+        lambda *_args, **_kwargs: None,
+    )
+    monkeypatch.setattr(
+        "mediagrab.media_inspector._summarize_hls_media_playlist",
+        lambda *_args, **_kwargs: (1, 10.0, 2_000_000, False),
+    )
+
+    expanded = _expand_hls_variants(base, variants, timeout=2)
+    tracks = [
+        HLSRendition(
+            kind="audio", group_id=group, name=name, language=language,
+            url=f"https://cdn.example/audio/{language}.m3u8",
+            is_default=(language == "en"), autoselect=True, forced=False,
+        )
+        for group, name, language in (
+            ("en", "English", "en"), ("pt", "Português", "pt"),
+        )
+    ]
+
+    assert len(expanded) == 2
+    assert [item.audio_group for item in expanded] == ["en", "pt"]
+    assert [item.height for item in expanded] == [2160, 2160]
+    assert fetches == ["https://cdn.example/video/2160p.m3u8"]
+    assert [item.language for item in hls_audio_choices(expanded[0], tracks)] == ["en"]
+    assert [item.language for item in hls_audio_choices(expanded[1], tracks)] == ["pt"]
+
+
+def test_hls_nested_master_expansion_keeps_deepest_qualities_and_audio_group(monkeypatch):
+    from mediagrab.capture import HLSVariant
+    from mediagrab.media_inspector import _expand_hls_variants
+
+    base = "https://cdn.example/master.m3u8"
+    playlists = {
+        "https://cdn.example/level1.m3u8": (
+            '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1920x1080\nlevel2.m3u8\n'
+        ),
+        "https://cdn.example/level2.m3u8": (
+            '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION=1280x720\nlevel3.m3u8\n'
+        ),
+        "https://cdn.example/level3.m3u8": (
+            '#EXTM3U\n'
+            '#EXT-X-STREAM-INF:BANDWIDTH=1200000,RESOLUTION=1280x720\n720p.m3u8\n'
+            '#EXT-X-STREAM-INF:BANDWIDTH=600000,RESOLUTION=640x360\n360p.m3u8\n'
+        ),
+        "https://cdn.example/720p.m3u8": "#EXTM3U\n#EXTINF:10,\n720.ts\n#EXT-X-ENDLIST\n",
+        "https://cdn.example/360p.m3u8": "#EXTM3U\n#EXTINF:10,\n360.ts\n#EXT-X-ENDLIST\n",
+    }
+    monkeypatch.setattr(
+        "mediagrab.media_inspector._fetch_hls_playlist",
+        lambda url, **_kwargs: (url, playlists[url]),
+    )
+    monkeypatch.setattr(
+        "mediagrab.media_inspector._hls_exact_size",
+        lambda *_args, **_kwargs: None,
+    )
+    monkeypatch.setattr(
+        "mediagrab.media_inspector._summarize_hls_media_playlist",
+        lambda url, *_args, **_kwargs: (
+            1, 10.0, 1_200_000 if "720p" in url else 600_000, False,
+        ),
+    )
+
+    expanded = _expand_hls_variants(
+        base,
+        [HLSVariant(
+            "https://cdn.example/level1.m3u8", 4_000_000, 3840, 2160,
+            "avc1", audio_group="languages",
+        )],
+        timeout=2,
+    )
+
+    assert [item.height for item in expanded] == [720, 360]
+    assert [item.audio_group for item in expanded] == ["languages", "languages"]
+    assert [item.estimated_size_bytes for item in expanded] == [1_200_000, 600_000]
+
+
 def test_hls_variant_sizes_use_each_renditions_sampled_segments(monkeypatch):
     from mediagrab.capture import HLSVariant, HLSRendition
     from mediagrab.media_inspector import _expand_hls_variants, combine_hls_size_estimate

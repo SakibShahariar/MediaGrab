@@ -2,6 +2,13 @@
 
 - Vendor reusable GTK4/libadwaita, Qt/QML, screenshot-to-QML, and PySide6 GUI design skills with upstream licences and agent-routing guidance.
 
+## 0.1.65
+
+- Preserve distinct HLS variants that reuse a video playlist URL with different audio groups; fetch each shared playlist once but retain every playable language combination.
+- Expand deeper nested HLS masters without replacing their child qualities with the parent placeholder; inherit audio/subtitle group associations through nested masters.
+- Show every matching external audio language for each quality, include audio rendition sizes, and display combined video-plus-audio estimates on each selectable combination.
+- Label HLS subtitle renditions explicitly as WebVTT in the detected-media UI and keep the output filename in the `.vtt` format.
+
 ## 0.1.64
 
 - Accept HLS segment-size samples only from HTTP 206 responses with a matching Content-Range total; ignore CDN HEAD lengths and Range-ignored full responses that can make separate quality variants report the same size.

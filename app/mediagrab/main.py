@@ -32,6 +32,7 @@ from mediagrab.formatting import file_type_chip, file_type_label, format_eta, me
 from mediagrab.media_inspector import (
     ManifestInspection, inspect_manifest, format_dash_representation_label,
     format_duration, format_size, combine_hls_size_estimate,
+    hls_audio_choices,
 )
 from mediagrab.metadata import extract_thumbnail, probe_media
 from mediagrab.capture import MediaKind, HLSVariant, classify_media, format_language_name
@@ -768,7 +769,10 @@ class DownloadRow(Adw.ActionRow):
 class DetectedMediaRow(DownloadRow):
     """A manually selectable media candidate, separate from transfer queue rows."""
 
-    def set_detected_presentation(self, media_kind: str, detail: str | None = None) -> None:
+    def set_detected_presentation(
+        self, media_kind: str, detail: str | None = None, *,
+        format_label: str | None = None,
+    ) -> None:
         presentation = {
             "video": ("video-x-generic-symbolic", "VIDEO"),
             "audio": ("audio-x-generic-symbolic", "AUDIO"),
@@ -781,8 +785,12 @@ class DetectedMediaRow(DownloadRow):
         if media_kind == "video":
             self.set_thumbnail()
         self.add_css_class("mg-detected-media-row")
-        self.type_chip.set_text(f"[{chip}]")
-        set_accessible_label(self.type_chip, f"Media type: {chip.lower()}")
+        visible_chip = format_label.upper() if format_label else chip
+        self.type_chip.set_text(f"[{visible_chip}]")
+        accessible_kind = (
+            f"{format_label.upper()} {chip.lower()}" if format_label else chip.lower()
+        )
+        set_accessible_label(self.type_chip, f"Media type: {accessible_kind}")
         details = [detail] if detail else []
         width, height = self.metadata.get("width"), self.metadata.get("height")
         if isinstance(width, int) and isinstance(height, int):
@@ -3798,7 +3806,10 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     "video" if output_format == "mp4" else "file"
                 )
             )
-            row.set_detected_presentation(kind, detail)
+            row.set_detected_presentation(
+                kind, detail,
+                format_label=output_format if output_format == "vtt" else None,
+            )
             if expected_size is not None and expected_size >= 0:
                 row.expected_size = expected_size
             elif estimated_size is not None and estimated_size > 0:
@@ -3810,29 +3821,45 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         if result.kind is MediaKind.HLS:
             variants = sorted(result.variants, key=lambda item: (item.height or 0, item.bandwidth or 0), reverse=True)
             for variant in variants:
-                label = f"{variant.height}p" if variant.height else (
+                quality_label = f"{variant.height}p" if variant.height else (
                     str(round(variant.bandwidth / 1000)) + "kbps" if variant.bandwidth else "Video"
                 )
-                matching_audio = [
-                    item for item in result.renditions
-                    if item.kind == "audio" and item.url and variant.audio_group
-                    and item.group_id == variant.audio_group
-                ]
-                default_audio = next((item for item in matching_audio if item.is_default), None)
-                selected_audio = default_audio or (matching_audio[0] if matching_audio else None)
-                # Segment-derived video sizes need the selected external audio
-                # added. A bandwidth fallback already represents the aggregate
-                # playable variant, so adding audio again would overcount it.
-                combined_size, combined_exact = combine_hls_size_estimate(
-                    variant, selected_audio,
-                )
-                present(
-                    variant.url, label=label, output_format="mp4",
-                    audio_url=selected_audio.url if selected_audio else None,
-                    metadata=self._variant_label(variant).replace("Unknown resolution", "").strip(" ·"),
-                    expected_size=combined_size if combined_exact else None,
-                    estimated_size=combined_size if combined_size is not None and not combined_exact else None,
-                )
+                # A quality can have multiple playable language combinations.
+                # Do not silently select only DEFAULT and hide the other audio.
+                audio_choices = hls_audio_choices(variant, result.renditions)
+                for selected_audio in audio_choices:
+                    language = (
+                        format_language_name(selected_audio.language)
+                        or selected_audio.name
+                        or "Unknown language"
+                    ) if selected_audio else None
+                    label = (
+                        f"{quality_label} · {language}"
+                        if language else quality_label
+                    )
+                    combined_size, combined_exact = combine_hls_size_estimate(
+                        variant, selected_audio,
+                    )
+                    details = self._variant_label(variant).replace(
+                        "Unknown resolution", "",
+                    ).strip(" ·")
+                    if selected_audio is not None:
+                        details += " · Audio " + self._rendition_label(
+                            selected_audio, "Audio",
+                        )
+                    if combined_size is not None:
+                        prefix = "" if combined_exact else "~"
+                        details += f" · Total {prefix}{format_size(combined_size)}"
+                    present(
+                        variant.url, label=label, output_format="mp4",
+                        audio_url=selected_audio.url if selected_audio else None,
+                        metadata=details,
+                        expected_size=combined_size if combined_exact else None,
+                        estimated_size=(
+                            combined_size
+                            if combined_size is not None and not combined_exact else None
+                        ),
+                    )
             if not variants and result.has_video_stream:
                 details = []
                 if result.duration_seconds is not None:
@@ -3856,12 +3883,26 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                     continue
                 if item.kind == "audio":
                     language = format_language_name(item.language) or item.name or "Unknown language"
-                    present(item.url, label=f"Audio - {language}", output_format="m4a",
-                            audio_only=True, metadata=self._rendition_label(item, "Audio"))
+                    present(
+                        item.url, label=f"Audio - {language}", output_format="m4a",
+                        audio_only=True,
+                        metadata=self._rendition_label(item, "Audio"),
+                        expected_size=(
+                            item.estimated_size_bytes if item.size_is_exact else None
+                        ),
+                        estimated_size=(
+                            item.estimated_size_bytes
+                            if item.estimated_size_bytes is not None and not item.size_is_exact
+                            else None
+                        ),
+                    )
                 elif item.kind == "subtitles":
                     language = format_language_name(item.language) or item.name or "Unknown language"
-                    present(item.url, label=f"Subtitles - {language}", output_format="vtt",
-                            metadata=self._rendition_label(item, "Subtitles"))
+                    present(
+                        item.url, label=f"Subtitles (VTT) - {language}",
+                        output_format="vtt",
+                        metadata="WebVTT · " + self._rendition_label(item, "Subtitles"),
+                    )
             if not variants and not result.renditions:
                 present(original_url, label="Stream", output_format="mp4" if result.has_video_stream else None)
 
@@ -3933,6 +3974,17 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             label += " · Default"
         if getattr(item, "forced", False):
             label += " · Forced"
+        duration = getattr(item, "duration_seconds", None)
+        if duration is not None:
+            duration_label = format_duration(duration)
+            if duration_label:
+                label += " · " + duration_label
+        size = getattr(item, "estimated_size_bytes", None)
+        if size is not None:
+            label += " · " + ("" if getattr(item, "size_is_exact", False) else "~") + format_size(size)
+        segment_count = getattr(item, "segment_count", None)
+        if segment_count is not None:
+            label += f" · {segment_count} parts"
         group_id = getattr(item, "group_id", None)
         if group_id:
             label += " · group " + group_id
