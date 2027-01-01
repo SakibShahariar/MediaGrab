@@ -510,6 +510,12 @@ def _summarize_hls_media_playlist(
         # resource may include unrelated media, other renditions, or metadata;
         # never replace the declared selected-range total with that value.
         return segment_count, duration, range_total, True
+    if any(length is not None for length in byte_range_lengths) or (
+        "#EXT-X-BYTERANGE:" in playlist or "BYTERANGE=" in playlist
+    ):
+        # A partially understood byte-range playlist cannot safely fall back
+        # to HEAD on its backing URLs: that would count the entire resource.
+        return segment_count, duration, None, False
 
     # Sample up to twelve segment objects spread evenly over the complete
     # playlist. Three samples are too sensitive to opening credits, scene cuts,
