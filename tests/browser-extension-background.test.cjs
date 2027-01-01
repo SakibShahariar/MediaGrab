@@ -254,7 +254,7 @@ for (const browserName of ["firefox", "chromium"]) {
     }, {tab: {id: 73}, frameId: 4, url: "https://embed.example.test/player/42"}, value => { response = value; });
     assert.ok(handled.includes(true), "the background keeps the async response channel open");
     await settle();
-    assert.deepEqual(response, {ok: true, accepted: 3});
+    assert.equal(JSON.stringify(response), JSON.stringify({ok: true, accepted: 3}));
     const candidates = h.session[STORAGE_KEY] || [];
     assert.equal(candidates.length, 3);
     const manifest = candidates.find(item => item.url.includes("master.m3u8"));
