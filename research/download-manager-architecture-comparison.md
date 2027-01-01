@@ -566,7 +566,7 @@ The independent service is now connected to the GTK queue for new and retried tr
 - `app/mediagrab/transfer_bridge.py` serializes IPC on a worker thread, periodically publishes task snapshots, reconnects after transport loss, and distinguishes an ambiguous transport failure from an explicit service rejection.
 - GTK now submits new and retried tasks to the service rather than running their transfer workers in the GTK process. It projects service progress and terminal states into the existing queue rows and routes active pause/cancel operations through IPC.
 - GTK shutdown stops only its own bridge and callbacks; it does not cancel service-owned transfers. The service remains independent of the GTK process.
-- The service persists HTTP partial-file paths and source-failure metadata so the UI can retain partial-data cleanup and mirror failover behaviour.
+- The service persists HTTP partial-file paths and source-failure metadata so the UI can retain partial-data cleanup and mirror failover behaviour. FFmpeg tasks now publish their deterministic temporary-output path before the first progress event, allowing the service to checkpoint it even when FFmpeg emits no progress; GTK restores that path for cleanup after reconnect.
 - SQLite queue snapshots no longer regress a live service-owned Running task or erase a terminal service result when the on-disk queue JSON contains an older Interrupted state.
 - CI tests now cover the HTTP service worker through IPC, a fresh client reconnecting to observe the same task, bridge dispatch/transport failures, task-ledger ownership preservation, protocol validation, and orphaned Running-task recovery.
 
