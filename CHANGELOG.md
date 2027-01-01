@@ -1,3 +1,8 @@
+## 0.1.61
+
+- Correct CI regressions in the HLS rendition test fixture and distributed-sample expectation; align popup version-label and combined HLS audio/video ETA tests with current behavior.
+- Keep FFmpeg failures with no diagnostic evidence classified as unknown instead of guessing an MP4 container incompatibility.
+
 ## 0.1.60
 
 - Classify FFmpeg failures from explicit stderr diagnostics (authentication/authorization, missing or expired resources, rate limiting/server errors, network failures, invalid media data, and container incompatibility); do not infer a cause from the numeric exit code alone.
