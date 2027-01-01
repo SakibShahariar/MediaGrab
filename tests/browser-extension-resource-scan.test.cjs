@@ -213,14 +213,25 @@ for (const browserName of EXTENSIONS) {
         return [];
       }
     };
+    const pageWindow = {
+      jwplayer(index) { return index === 0 ? player : null; },
+      videojs: {getPlayers: () => ({main: videojsPlayer})},
+      player: {source: {sources: [{file: "/plyr/audio.m3u8", type: "audio/mpegurl"}]}}
+    };
+    pageWindow.wrappedJSObject = pageWindow;
+    const executionWorlds = [];
+    const frameApi = {
+      runtime: browserName === "firefox" ? {getBrowserInfo() { return Promise.resolve({name: "Firefox"}); }} : {},
+      scripting: {executeScript({target, world, func}) {
+        executionWorlds.push(world || "ISOLATED");
+        const current = func();
+        return Promise.resolve(world === "MAIN"
+          ? [{result: current}]
+          : [{result: current}, {result: [{url: "https://frame.example.org/embed/video.m3u8", hint: "video"}]}]);
+      }}
+    };
     const context = {
-      URL, document: doc,
-      window: {
-        jwplayer(index) { return index === 0 ? player : null; },
-        videojs: {getPlayers: () => ({main: videojsPlayer})},
-        player: {source: {sources: [{file: "/plyr/audio.m3u8", type: "audio/mpegurl"}]}}
-      },
-      api: {scripting: {executeScript({func}) { return Promise.resolve([{result: func()}]); }}},
+      URL, document: doc, window: pageWindow, api: frameApi,
       performance: {getEntriesByType() { return []; }}
     };
     vm.runInNewContext(functionSource(source, "scanTab", "getObservedCandidates") + "\nthis.scanTab = scanTab;", context);
@@ -240,6 +251,10 @@ for (const browserName of EXTENSIONS) {
     assert.equal(byUrl.get("https://page.example.org/jw/en.vtt").label, "English");
     assert.equal(byUrl.get("https://page.example.org/jw/1080.m3u8").label, "1080p");
     assert.equal(byUrl.get("https://page.example.org/videojs/720.mp4").label, "720p");
+    assert.ok(byUrl.has("https://frame.example.org/embed/video.m3u8"));
+    assert.ok(executionWorlds.includes("ISOLATED"));
+    if (browserName === "firefox") assert.ok(!executionWorlds.includes("MAIN"));
+    else assert.ok(executionWorlds.includes("MAIN"));
   });
 
   test(browserName + ": ignores malformed and credential-bearing subtitle URLs", async () => {
