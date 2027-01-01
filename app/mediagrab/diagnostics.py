@@ -292,12 +292,16 @@ def read_diagnostics(
     *,
     max_bytes: int = 1024 * 1024,
 ) -> str:
-    """Read recent logs for user export/copy; redact once more before returning."""
+    """Read recent UI and service logs for export; redact once more before returning."""
     target = Path(path) if path is not None else default_diagnostics_path()
+    service_target = target.with_name("service-diagnostics.jsonl")
     with _lock:
         if _file_handler is not None:
             _file_handler.flush()
-        files = [target, Path(f"{target}.1"), Path(f"{target}.2")]
+        files = [
+            target, Path(f"{target}.1"), Path(f"{target}.2"),
+            service_target, Path(f"{service_target}.1"), Path(f"{service_target}.2"),
+        ]
         newest_first: list[str] = []
         remaining = max(1, max_bytes)
         for file_path in files:
@@ -311,18 +315,20 @@ def read_diagnostics(
             remaining -= len(data)
             if remaining <= 0:
                 break
-    crash_path = target.with_name("crash.log")
-    try:
-        crash_data = crash_path.read_bytes()
-    except OSError:
-        crash_data = b""
-    if crash_data:
-        remaining = max(1, max_bytes - sum(len(item.encode("utf-8")) for item in newest_first))
-        crash_data = crash_data[-remaining:]
-        newest_first.append("\n--- Native crash tracebacks ---\n")
-        newest_first.append(crash_data.decode("utf-8", errors="replace"))
-    return redact_text("".join(reversed(newest_first)))
-
+    output = "".join(reversed(newest_first))
+    crash_sections: list[str] = []
+    for crash_path, heading in (
+        (target.with_name("crash.log"), "UI native crash tracebacks"),
+        (service_target.with_name("service-crash.log"), "Transfer-service native crash tracebacks"),
+    ):
+        try:
+            crash_data = crash_path.read_bytes()
+        except OSError:
+            continue
+        if crash_data:
+            remaining = max(1, max_bytes - len(output.encode("utf-8")) - sum(len(item.encode("utf-8")) for item in crash_sections))
+            crash_sections.extend((f"\\n--- {heading} ---\\n", crash_data[-remaining:].decode("utf-8", errors="replace")))
+    return redact_text(output + "".join(crash_sections))
 
 def shutdown_logging() -> None:
     """Flush and close the diagnostics handler, primarily for tests and process exit."""
