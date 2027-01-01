@@ -108,7 +108,7 @@ Do not copy ClintGecko's retry counts blindly. Retry decisions must reflect Medi
 | Live HLS | Polling and seen-segment persistence | FFmpeg live input; no total size claim |
 | DASH static VOD | Duration × selected representation bandwidth | 0.1.56–0.1.57 per-representation estimates for single-period MPDs; multi-period remains unknown |
 | DASH dynamic/live | Live MPD metadata and refresh | Dynamic metadata preserved; no fabricated finite total |
-| Missing HEAD length | Ranged GET fallback | HEAD then bounded ranged GET during inspection |
+| Missing or untrusted segment length | Ranged GET fallback | Bounded Range GET; accept only HTTP 206 with a matching Content-Range denominator; never use HEAD Content-Length for HLS samples |
 | Cookie-protected media | Carries browser cookies/additional headers | Cookies/Auth are not collected or transferred |
 | Interrupted stream | Saved segment reuse and playlist refresh | FFmpeg-backed stream pause/resume not supported |
 | Retry after segment failure | Bounded retry with retained segments | FFmpeg/task retry path; no segment-level retention |
