@@ -370,6 +370,9 @@ def _validated_settings(settings: dict[str, Any]) -> dict[str, str | int | bool]
     monitor_clipboard = settings.get("monitor_clipboard", DEFAULT_MONITOR_CLIPBOARD)
     if not isinstance(monitor_clipboard, bool):
         raise ValueError("monitor_clipboard must be a boolean")
+    hidden_file_types = validate_hidden_file_types(
+        settings.get("hidden_file_types", list(DEFAULT_HIDDEN_FILE_TYPES))
+    )
     return {
         "download_directory": str(directory),
         "diagnostics_level": diagnostics_level.upper(),
@@ -388,6 +391,7 @@ def _validated_settings(settings: dict[str, Any]) -> dict[str, str | int | bool]
         "reduced_motion": reduced_motion,
         "mini_window": mini_window,
         "monitor_clipboard": monitor_clipboard,
+        "hidden_file_types": hidden_file_types,
     }
 
 
