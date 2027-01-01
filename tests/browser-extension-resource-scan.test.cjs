@@ -1300,6 +1300,8 @@ for (const browserName of EXTENSIONS) {
       '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="Português",LANGUAGE="pt",URI="../audio/pt.m3u8"',
       '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="English CC",LANGUAGE="en",URI="../subs/en.vtt"',
       '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="Portuguese CC",LANGUAGE="pt",URI="../subs/pt.srt"',
+      '#EXT-X-STREAM-INF:BANDWIDTH=128000,CODECS="mp4a.40.2"',
+      "audio-only.m3u8",
       ""
     ].join("\n");
     const context = {URL, pageMeta: {videoUrl: "", duration: 0, thumbnail: ""},
@@ -1314,6 +1316,12 @@ for (const browserName of EXTENSIONS) {
     assert.deepEqual(Array.from(group.variants[1].audioChoices, item => item.language), ["en", "pt"]);
     const subtitleRows = rows.filter(item => item.kind === "Subtitle file");
     assert.deepEqual(Array.from(subtitleRows, item => item.format).sort(), ["srt", "vtt"]);
+    const audioOnlyVariant = rows.find(item => item.audioOnly === true);
+    assert.ok(audioOnlyVariant, "audio-codec-only variants must be exposed as separate audio downloads");
+    assert.equal(audioOnlyVariant.kind, "Audio file");
+    assert.equal(audioOnlyVariant.format, "m4a");
+    assert.equal(audioOnlyVariant.mediaKind, "hls");
+    assert.equal(audioOnlyVariant.url, "https://media.example.org/movie/audio-only.m3u8");
 
     const safeStart = source.indexOf("function isSafeProbeUrl(");
     const safeEnd = source.indexOf("\nfunction formatBytes(", safeStart);
