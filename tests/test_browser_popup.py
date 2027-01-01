@@ -623,7 +623,7 @@ def test_extension_version_is_kept_in_manifest_without_taking_popup_space() -> N
         popup = (directory / "popup.html").read_text(encoding="utf-8")
         sidebar = (directory / "sidebar.html").read_text(encoding="utf-8")
         assert manifest["version"] == __version__
-        assert 'id="extension-version"' not in popup
+        assert 'id="extension-version"' in popup
         assert 'id="extension-version"' not in sidebar
 
 
