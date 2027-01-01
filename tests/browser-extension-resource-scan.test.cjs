@@ -959,7 +959,7 @@ for (const browserName of EXTENSIONS) {
     assert.match(master, /RESOLUTION=1920x1080/);
     assert.match(master, /BANDWIDTH=5200000/);
     assert.match(master, /https:\/\/cdn\.example\.net\/a\/pt\.m3u8/);
-    assert.doesNotMatch(master, /a\\/unrelated/);
+    assert.doesNotMatch(master, /unrelated\.m3u8/);
     assert.equal(master.split("#EXT-X-STREAM-INF:").length - 1, 2);
   });
 
