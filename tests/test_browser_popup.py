@@ -686,3 +686,18 @@ def test_persistent_hidden_file_type_preferences_are_available_in_both_extension
         assert "candidateIsHiddenByPreference(node._mediagrabItem)" in popup
         assert "api.storage.onChanged.addListener" in popup
         assert "runtime.openOptionsPage()" in popup
+
+
+def test_hls_segment_response_sizes_reach_the_browser_estimator_without_becoming_candidates() -> None:
+    for browser in ("chromium", "firefox"):
+        background = (EXT / browser / "background.js").read_text(encoding="utf-8")
+        popup = (EXT / browser / "popup.js").read_text(encoding="utf-8")
+        assert 'const SEGMENT_STORAGE_KEY = "mediagrabObservedSegments"' in background
+        assert 'function rememberObservedSegment(details, metadata)' in background
+        assert 'details.statusCode !== 200' in background
+        assert 'metadata.sizeSource !== "content-length"' in background
+        assert 'MAX_OBSERVED_SEGMENTS = 512' in background
+        assert 'api.storage.session.get("mediagrabObservedSegments")' in popup
+        assert 'kind:"Media segment"' in popup
+        assert 'if (kind && kind !== "Media segment") upsertCandidate(found' in popup
+        assert 'observedHlsPlaylistSize(playlist, observed)' in popup
