@@ -2489,6 +2489,7 @@ async function scanActiveTab(options = {}) {
       if (kind && kind !== "Media segment") upsertCandidate(found, {
         url: item.url, kind, priority: priorityFor(kind), observed: true,
         filename: typeof item.filename === "string" ? item.filename : "",
+        sourcePage: typeof item.sourcePage === "string" ? item.sourcePage : "",
         size: Number.isSafeInteger(item.size) ? item.size : null,
         sizeSource: typeof item.sizeSource === "string" ? item.sizeSource : null,
         mimeType: typeof item.mimeType === "string" ? item.mimeType : null,
@@ -2507,6 +2508,7 @@ async function scanActiveTab(options = {}) {
       const language = typeof item.language === "string" ? item.language : null;
       const label = typeof item.label === "string" ? item.label : "";
       const candidate = {url: item.url, kind, priority: priorityFor(kind), observed: false,
+        sourcePage: typeof item.sourcePage === "string" ? item.sourcePage : "",
         language, label, duration: Number.isFinite(item.duration) ? item.duration : null,
         width: Number.isFinite(item.width) && item.width > 0 ? item.width : null,
         height: Number.isFinite(item.height) && item.height > 0 ? item.height : null};
