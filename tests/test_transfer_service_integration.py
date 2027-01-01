@@ -429,3 +429,164 @@ def test_service_exposes_source_failure_for_gtk_mirror_failover(
         http.server_close()
         http_thread.join(timeout=3)
         assert not service_thread.is_alive()
+
+
+
+def test_killed_service_reaps_real_ffmpeg_child_after_restart(
+    monkeypatch, tmp_path: Path,
+) -> None:
+    import shutil
+    import subprocess
+    from urllib.parse import urlparse
+
+    from mediagrab.task_manager import TaskManager
+    from mediagrab.transfer_service import _process_start_identity
+
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        pytest.skip("FFmpeg is not installed")
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "runtime"))
+
+    segment = tmp_path / "segment.ts"
+    subprocess.run(
+        [
+            ffmpeg, "-hide_banner", "-loglevel", "error",
+            "-f", "lavfi", "-i", "color=c=black:s=64x64:r=10",
+            "-t", "30", "-c:v", "mpeg2video", "-b:v", "200k",
+            "-f", "mpegts", "-y", str(segment),
+        ],
+        check=True, capture_output=True, timeout=20,
+    )
+    segment_bytes = segment.read_bytes()
+    assert len(segment_bytes) > 32768
+    segment_requested = threading.Event()
+
+    class SlowHlsHandler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            if urlparse(self.path).path == "/live.m3u8":
+                playlist = (
+                    "#EXTM3U\\n#EXT-X-VERSION:3\\n#EXT-X-TARGETDURATION:30\\n"
+                    "#EXTINF:30.0,\\nsegment.ts\\n#EXT-X-ENDLIST\\n"
+                ).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(playlist)))
+                self.send_header("Content-Type", "application/vnd.apple.mpegurl")
+                self.end_headers()
+                self.wfile.write(playlist)
+                return
+            if urlparse(self.path).path != "/segment.ts":
+                self.send_error(404)
+                return
+            segment_requested.set()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(segment_bytes)))
+            self.send_header("Content-Type", "video/mp2t")
+            self.end_headers()
+            try:
+                for offset in range(0, len(segment_bytes), 512):
+                    self.wfile.write(segment_bytes[offset:offset + 512])
+                    self.wfile.flush()
+                    time.sleep(0.02)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+
+        def log_message(self, *_args: object) -> None:
+            pass
+
+    http = ThreadingHTTPServer(("127.0.0.1", 0), SlowHlsHandler)
+    http_thread = threading.Thread(target=http.serve_forever, daemon=True)
+    http_thread.start()
+    env = os.environ.copy()
+    service_process = subprocess.Popen(
+        [sys.executable, "-m", "mediagrab.transfer_service"],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL, env=env, start_new_session=True,
+    )
+    restarted_pid = None
+    child_pid = None
+    child_started = None
+    temporary_path = None
+    try:
+        client = None
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            try:
+                client = TransferClient(start=False)
+                break
+            except (OSError, RuntimeError):
+                if service_process.poll() is not None:
+                    raise AssertionError("transfer service exited before becoming ready")
+                time.sleep(0.05)
+        assert client is not None
+
+        task_id = "service-hard-crash-ffmpeg"
+        url = f"http://127.0.0.1:{http.server_port}/live.m3u8"
+        destination = tmp_path / "stream-output"
+        assert client.submit(
+            task_id, url, str(destination),
+            {"filename": "orphan.mkv", "output_format": "mkv"},
+        )["ok"]
+
+        manager = TaskManager()
+        deadline = time.monotonic() + 10
+        record = None
+        while time.monotonic() < deadline:
+            record = manager.get(task_id)
+            if (
+                record is not None
+                and isinstance(record.get("child_process_pid"), int)
+                and record.get("child_process_started")
+                and segment_requested.is_set()
+            ):
+                child_pid = record["child_process_pid"]
+                child_started = record["child_process_started"]
+                temporary_path = record.get("temporary_path")
+                break
+            time.sleep(0.03)
+        assert record is not None
+        assert isinstance(child_pid, int)
+        assert isinstance(child_started, str)
+        assert temporary_path
+        assert _process_start_identity(child_pid) == child_started
+        assert segment_requested.is_set()
+
+        # The FFmpeg child has its own session, so a hard service death must
+        # leave it alive long enough for the next service to reconcile it.
+        service_process.kill()
+        service_process.wait(timeout=3)
+        assert _process_start_identity(child_pid) == child_started
+
+        restarted = TransferClient()
+        restarted_pid = int(restarted.service["pid"])
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            record = manager.get(task_id)
+            if record is not None and record["state"] == "Interrupted":
+                break
+            time.sleep(0.03)
+        assert record is not None
+        assert record["state"] == "Interrupted"
+        assert record["child_process_pid"] is None
+        assert record["child_process_started"] is None
+        assert record["temporary_path"] is None
+        assert not Path(temporary_path).exists()
+
+        # A pidfd pins the original child; once it exits, a reused numeric PID
+        # cannot be mistaken for the orphan we just reconciled.
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline and _process_start_identity(child_pid) == child_started:
+            time.sleep(0.03)
+        assert _process_start_identity(child_pid) != child_started
+    finally:
+        if service_process.poll() is None:
+            service_process.kill()
+            service_process.wait(timeout=3)
+        if restarted_pid is not None:
+            try:
+                _exchange({"command": "shutdown"})
+            except (OSError, RuntimeError):
+                pass
+        http.shutdown()
+        http.server_close()
+        http_thread.join(timeout=3)
