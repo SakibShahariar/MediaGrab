@@ -100,6 +100,20 @@ for (const browserName of EXTENSIONS) {
     assert.equal(sizeContext.candidatePassesSizeFilter({size: null}, 100000), true, "unknown sizes remain visible");
   });
 
+  test(browserName + ": native Referer uses a safe HTTP page URL and falls back from about:blank", () => {
+    const code = functionSource(source, "safeSourcePageUrl", "sendNative") +
+      "\nthis.safeSourcePageUrl = safeSourcePageUrl;";
+    const context = {URL};
+    vm.runInNewContext(code, context);
+    assert.equal(context.safeSourcePageUrl(
+      "https://atlantic.bz/watch/672?session=private#player"
+    ), "https://atlantic.bz/watch/672");
+    assert.equal(context.safeSourcePageUrl("about:blank"), null);
+    assert.equal(context.safeSourcePageUrl("javascript:alert(1)"), null);
+    assert.equal(context.safeSourcePageUrl("https://user:secret@atlantic.bz/watch/672"), null);
+    assert.match(source, /source_page_url:\s*safeSourcePageUrl\(extra\.sourcePage\)\s*\|\|\s*safeSourcePageUrl\(pageMeta\.pageUrl\)/);
+  });
+
   test(browserName + ": subtitle format follows response MIME before a misleading URL suffix", () => {
     const code = functionSource(source, "inferSubtitleFormat", "buildPlayerHlsMasterText") +
       "\nthis.inferSubtitleFormat = inferSubtitleFormat;";
