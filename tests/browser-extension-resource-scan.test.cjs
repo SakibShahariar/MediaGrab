@@ -218,7 +218,7 @@ for (const browserName of EXTENSIONS) {
       videojs: {getPlayers: () => ({main: videojsPlayer})},
       player: {source: {sources: [{file: "/plyr/audio.m3u8", type: "audio/mpegurl"}]}},
       hls: {
-        levels: [{url: ["/hls/1080p.m3u8"], width: 1920, height: 1080, bitrate: 2400000,
+        levels: [{url: ["/hls/1080p.m3u8"], width: 1920, height: 1080, bitrate: 2400000, averageBitrate: 2100000,
           audioGroupIds: ["main-audio"], subtitleGroupIds: ["main-subs"],
           codecs: "avc1.640028,mp4a.40.2", frameRate: 59.94, id: "level-1080"}],
         audioTracks: [{url: "/hls/audio-en.m3u8", name: "English", lang: "en",
@@ -251,6 +251,7 @@ for (const browserName of EXTENSIONS) {
     const playerGroup = found.find(item => item.hint === "hls-player-group");
     assert.ok(playerGroup && playerGroup.playerGroup);
     assert.equal(playerGroup.playerGroup.levels[0].audioGroupId, "main-audio");
+    assert.equal(playerGroup.playerGroup.levels[0].averageBandwidth, 2100000);
     assert.equal(playerGroup.playerGroup.audio[0].url, "https://page.example.org/hls/audio-en.m3u8");
     for (const expected of [
       "https://cdn.example.net/config/1080.m3u8?sig=a",
@@ -941,7 +942,7 @@ for (const browserName of EXTENSIONS) {
     const master = context.buildPlayerHlsMasterText({
       levels: [
         {urls:["https://cdn.example.net/v/1080.m3u8"], width:1920, height:1080,
-          bandwidth:5200000, audioGroupId:"aud-main", subtitleGroupId:"subs-main",
+          bandwidth:5200000, averageBandwidth:4700000, audioGroupId:"aud-main", subtitleGroupId:"subs-main",
           codecs:"avc1.640028,mp4a.40.2", frameRate:25},
         {urls:["https://cdn.example.net/v/720.m3u8"], width:1280, height:720,
           bandwidth:2600000, audioGroupId:"aud-main", subtitleGroupId:"subs-main"}
@@ -964,6 +965,7 @@ for (const browserName of EXTENSIONS) {
     assert.match(master, /AUDIO="aud-main",SUBTITLES="subs-main"/);
     assert.match(master, /RESOLUTION=1920x1080/);
     assert.match(master, /BANDWIDTH=5200000/);
+    assert.match(master, /AVERAGE-BANDWIDTH=4700000/);
     assert.match(master, /https:\/\/cdn\.example\.net\/a\/pt\.m3u8/);
     assert.doesNotMatch(master, /unrelated\.m3u8/);
     assert.equal(master.split("#EXT-X-STREAM-INF:").length - 1, 2);
