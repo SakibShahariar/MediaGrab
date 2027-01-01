@@ -10,6 +10,8 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from mediagrab.transfer_client import TransferClient, _exchange
+
 
 _PAYLOAD = b"MediaGrab GTK process lifecycle payload\n" * 65536
 
@@ -68,7 +70,9 @@ def _run_gtk_script(
     )
 
 
-def test_real_gtk_process_can_exit_and_reopen_during_transfer(tmp_path: Path) -> None:
+def test_real_gtk_process_can_exit_and_reopen_during_transfer(
+    tmp_path: Path, monkeypatch,
+) -> None:
     """Kill the actual GTK process, then reconnect and project completion/history."""
     import pytest
 
@@ -84,8 +88,27 @@ def test_real_gtk_process_can_exit_and_reopen_during_transfer(tmp_path: Path) ->
     server_thread = threading.Thread(target=http.serve_forever, daemon=True)
     server_thread.start()
     env = _gui_environment(tmp_path)
+    for key in ("HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR"):
+        monkeypatch.setenv(key, env[key])
     url = f"http://127.0.0.1:{http.server_port}/gtk-lifecycle.bin"
+    service_process = subprocess.Popen(
+        [sys.executable, "-m", "mediagrab.transfer_service"],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL, env=env, close_fds=True,
+        start_new_session=True,
+    )
     try:
+        service_deadline = time.monotonic() + 8
+        while time.monotonic() < service_deadline:
+            try:
+                TransferClient(start=False)
+                break
+            except (OSError, RuntimeError):
+                if service_process.poll() is not None:
+                    raise AssertionError("transfer service exited before GTK startup")
+                time.sleep(0.05)
+        else:
+            raise AssertionError("transfer service did not become ready")
         start_script = "\n".join([
             "import json, os, sys, time",
             "from gi.repository import GLib",
@@ -94,12 +117,18 @@ def test_real_gtk_process_can_exit_and_reopen_during_transfer(tmp_path: Path) ->
             "app.register(None)",
             "app._on_activate(app)",
             "window = app._get_main_window()",
+            "bridge = window._service_bridge",
+            "original_connection = bridge._on_connection",
+            "def trace_connection(connected, error=None):",
+            "    print('SERVICE_CONNECTION', connected, error, flush=True)",
+            "    return original_connection(connected, error)",
+            "bridge._on_connection = trace_connection",
             "deadline = time.monotonic() + 20",
             "added = False",
             "def tick():",
             "    global added",
             "    if time.monotonic() > deadline:",
-            "        print('timed out waiting for a running GTK transfer', flush=True)",
+            "        print('timed out waiting for a running GTK transfer', window._service_connected, bridge._thread.is_alive(), repr(bridge._client), flush=True)",
             "        os._exit(3)",
             "    if not window._service_connected:",
             "        return GLib.SOURCE_CONTINUE",
@@ -167,6 +196,15 @@ def test_real_gtk_process_can_exit_and_reopen_during_transfer(tmp_path: Path) ->
         assert matching[0]["outcome"] == "Completed"
         assert matching[0]["filename"] == output.name
     finally:
+        try:
+            _exchange({"command": "shutdown"})
+        except (OSError, RuntimeError):
+            pass
+        try:
+            service_process.wait(timeout=4)
+        except subprocess.TimeoutExpired:
+            service_process.terminate()
+            service_process.wait(timeout=3)
         http.shutdown()
         http.server_close()
         server_thread.join(timeout=3)
