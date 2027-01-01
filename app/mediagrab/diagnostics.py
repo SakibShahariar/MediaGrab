@@ -8,7 +8,9 @@ import logging
 import logging.handlers
 import os
 import re
+import sys
 import threading
+import faulthandler
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -132,7 +134,94 @@ class _PrivateRotatingFileHandler(logging.handlers.RotatingFileHandler):
 _logger = logging.getLogger("mediagrab")
 _file_handler: _PrivateRotatingFileHandler | None = None
 _log_path: Path | None = None
+_crash_file: Any = None
+_crash_path: Path | None = None
+_hooks_installed = False
 _lock = threading.RLock()
+
+
+def _install_exception_hooks() -> None:
+    """Capture uncaught Python exceptions and native fatal-signal tracebacks."""
+    global _hooks_installed
+    if _hooks_installed:
+        return
+
+    def handle_exception(exc_type: type[BaseException], exc_value: BaseException, traceback: Any) -> None:
+        _logger.critical(
+            "uncaught_python_exception",
+            exc_info=(exc_type, exc_value, traceback),
+            extra={"event": "uncaught_python_exception", "fields": {"thread": "main"}},
+        )
+
+    def handle_thread_exception(args: threading.ExceptHookArgs) -> None:
+        _logger.critical(
+            "uncaught_thread_exception",
+            exc_info=(args.exc_type, args.exc_value, args.exc_traceback),
+            extra={
+                "event": "uncaught_thread_exception",
+                "fields": {"thread": args.thread.name if args.thread else "unknown"},
+            },
+        )
+
+    def handle_unraisable(args: Any) -> None:
+        _logger.error(
+            "unraisable_exception",
+            exc_info=(args.exc_type, args.exc_value, args.exc_traceback),
+            extra={
+                "event": "unraisable_exception",
+                "fields": {
+                    "message": args.err_msg or "",
+                    "object_type": type(args.object).__name__ if args.object is not None else None,
+                },
+            },
+        )
+
+    sys.excepthook = handle_exception
+    threading.excepthook = handle_thread_exception
+    sys.unraisablehook = handle_unraisable
+    _hooks_installed = True
+
+
+def _configure_fatal_signal_traceback(target: Path) -> None:
+    """Keep a private append-only faulthandler file open for native crashes."""
+    global _crash_file, _crash_path
+    crash_path = target.with_name("crash.log")
+    if _crash_file is not None and _crash_path == crash_path:
+        return
+    _close_fatal_signal_traceback()
+    crash_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    try:
+        if crash_path.exists() and crash_path.stat().st_size > 1024 * 1024:
+            previous = crash_path.with_name("crash.log.1")
+            try:
+                previous.unlink()
+            except FileNotFoundError:
+                pass
+            crash_path.replace(previous)
+        descriptor = os.open(crash_path, os.O_CREAT | os.O_APPEND | os.O_WRONLY, 0o600)
+        _crash_file = os.fdopen(descriptor, "a", encoding="utf-8")
+        os.chmod(crash_path, 0o600)
+        faulthandler.enable(file=_crash_file, all_threads=True)
+        _crash_path = crash_path
+    except OSError:
+        _close_fatal_signal_traceback()
+        raise
+
+
+def _close_fatal_signal_traceback() -> None:
+    global _crash_file, _crash_path
+    try:
+        faulthandler.disable()
+    except (RuntimeError, OSError):
+        pass
+    if _crash_file is not None:
+        try:
+            _crash_file.flush()
+            _crash_file.close()
+        except OSError:
+            pass
+    _crash_file = None
+    _crash_path = None
 
 
 def configure_logging(level: str = "INFO", path: str | Path | None = None) -> logging.Logger:
@@ -165,6 +254,11 @@ def configure_logging(level: str = "INFO", path: str | Path | None = None) -> lo
         _logger.propagate = False
         _file_handler = handler
         _log_path = target
+        _install_exception_hooks()
+        try:
+            _configure_fatal_signal_traceback(target)
+        except OSError:
+            _logger.warning("Could not enable fatal-signal crash tracebacks")
         return _logger
 
 
@@ -208,6 +302,16 @@ def read_diagnostics(
             remaining -= len(data)
             if remaining <= 0:
                 break
+    crash_path = target.with_name("crash.log")
+    try:
+        crash_data = crash_path.read_bytes()
+    except OSError:
+        crash_data = b""
+    if crash_data:
+        remaining = max(1, max_bytes - sum(len(item.encode("utf-8")) for item in newest_first))
+        crash_data = crash_data[-remaining:]
+        newest_first.append("\n--- Native crash tracebacks ---\n")
+        newest_first.append(crash_data.decode("utf-8", errors="replace"))
     return redact_text("".join(reversed(newest_first)))
 
 
@@ -223,6 +327,7 @@ def shutdown_logging() -> None:
                 handler.close()
         _file_handler = None
         _log_path = None
+        _close_fatal_signal_traceback()
 
 
 atexit.register(shutdown_logging)
