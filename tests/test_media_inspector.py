@@ -413,6 +413,44 @@ def test_hls_variant_sizes_use_each_renditions_sampled_segments(monkeypatch):
     assert combine_hls_size_estimate(result[0], audio) == (5_100_000, False)
 
 
+def test_hls_size_fallback_prefers_average_bandwidth_over_peak(monkeypatch):
+    from mediagrab.capture import HLSVariant
+    from mediagrab.media_inspector import _expand_hls_variants
+
+    playlist = "#EXTM3U\\n#EXTINF:10,\\nseg.ts\\n#EXT-X-ENDLIST\\n"
+    monkeypatch.setattr(
+        "mediagrab.media_inspector._fetch_hls_playlist",
+        lambda url, **_kwargs: (url, playlist),
+    )
+    monkeypatch.setattr(
+        "mediagrab.media_inspector._hls_exact_size",
+        lambda *_args, **_kwargs: None,
+    )
+    monkeypatch.setattr(
+        "mediagrab.media_inspector._summarize_hls_media_playlist",
+        lambda *_args, **_kwargs: (1, 10.0, None, False),
+    )
+    variants = [
+        HLSVariant(
+            "https://cdn.example/2160p.m3u8", 8_000_000, 3840, 2160,
+            "avc1", average_bandwidth=4_000_000,
+        ),
+        HLSVariant(
+            "https://cdn.example/1080p.m3u8", 3_000_000, 1920, 1080,
+            "avc1", average_bandwidth=1_500_000,
+        ),
+    ]
+
+    result = _expand_hls_variants(
+        "https://cdn.example/master.m3u8", variants, timeout=2,
+    )
+
+    assert [item.estimated_size_bytes for item in result] == [5_000_000, 1_875_000]
+    assert [item.bandwidth for item in result] == [8_000_000, 3_000_000]
+    assert [item.average_bandwidth for item in result] == [4_000_000, 1_500_000]
+    assert all(item.size_is_exact is False for item in result)
+
+
 def test_hls_variant_falls_back_to_its_own_bandwidth_when_segment_ranges_are_unavailable(monkeypatch):
     from mediagrab.capture import HLSVariant, HLSRendition
     from mediagrab.media_inspector import _expand_hls_variants, combine_hls_size_estimate
