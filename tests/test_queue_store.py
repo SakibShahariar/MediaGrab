@@ -361,3 +361,25 @@ def test_persisted_queue_states_round_trip_and_unknown_states_are_dropped(tmp_pa
         assert by_url[url]["state"] == state
     assert "state" not in by_url["https://example.test/unknown.bin"]
 
+
+
+
+def test_task_id_survives_queue_persistence_and_invalid_ids_are_dropped(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "queue.json"
+    entries = [
+        {"url": "https://example.test/active.bin", "task_id": "a1b2c3d4-5678-90ab-cdef-1234567890ab"},
+        {"url": "https://example.test/legacy.bin"},
+        {"url": "https://example.test/invalid.bin", "task_id": "../outside"},
+        {"url": "https://example.test/unicode.bin", "task_id": "tâsk-id"},
+    ]
+
+    save_queue(entries, path)
+
+    assert load_queue(path) == [
+        {"url": "https://example.test/active.bin", "task_id": "a1b2c3d4-5678-90ab-cdef-1234567890ab"},
+        {"url": "https://example.test/legacy.bin"},
+        {"url": "https://example.test/invalid.bin"},
+        {"url": "https://example.test/unicode.bin"},
+    ]
