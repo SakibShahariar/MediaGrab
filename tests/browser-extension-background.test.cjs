@@ -263,7 +263,7 @@ for (const browserName of ["firefox", "chromium"]) {
     await settle();
     const segments = h.session[SEGMENT_STORAGE_KEY] || [];
     assert.equal(segments.length, 3, "only complete 200 responses are stored as segment samples");
-    assert.deepEqual(segments.map(item => item.size).sort((a,b)=>a-b), [1100,2200,3300]);
+    assert.deepEqual(Array.from(segments, item => item.size).sort((a,b)=>a-b), [1100,2200,3300]);
     assert.ok(segments.every(item => item.tabId === 44));
     assert.ok(segments.every(item => item.url.includes("sig=private")),
       "exact signed segment URLs are retained for playlist matching in session-only storage");
