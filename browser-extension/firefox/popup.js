@@ -1702,6 +1702,7 @@ async function expandHlsManifest(url, sourceItem, result = null) {
         renditions.push({
           kind, name: attrs.NAME || "", language: attrs.LANGUAGE || attrs["ASSOC-LANGUAGE"] || "",
           group: attrs["GROUP-ID"] || "", isDefault: attrs.DEFAULT === "YES",
+          autoSelect: attrs.AUTOSELECT === "YES",
           url: new URL(attrs.URI, playlist.url).href
         });
       }
