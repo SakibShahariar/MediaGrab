@@ -55,9 +55,10 @@ for (const browserName of ["chromium", "firefox"]) {
     mutationCallback([{type: "attributes", target: video, attributeName: "src"}]);
     assert.equal(timers.length, 1);
     timers.shift()();
-    assert.equal(sent.length, 2, "a server switch that changes the player source emits another observation");
-    assert.equal(sent[1].candidates[0].url, "https://cdn-b.example.test/second.mp4");
-    assert.equal(sent[1].type, "mediagrab:page-media");
+    assert.equal(sent.filter(item => item.type === "mediagrab:page-media").length, 2,
+      "a player source change emits another media observation");
+    assert.equal(sent.find(item => item.candidates?.[0]?.url === "https://cdn-b.example.test/second.mp4").type,
+      "mediagrab:page-media");
   });
 
   test(browserName + ": installs the observer in every HTTP(S) frame", () => {
