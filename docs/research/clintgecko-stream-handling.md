@@ -30,6 +30,15 @@ MediaGrab already improves on the three-sample approach: it samples up to twelve
 
 **Implemented in 0.1.55:** When a playlist selects byte ranges from a shared resource, the exact estimate is the sum of the selected ranges (including a declared initialization range). A whole-resource Content-Length must not override that total. This prevents unrelated bytes in the backing MP4 from inflating the estimate.
 
+## 1.1 Explicit mirror failover for FFmpeg streams
+
+MediaGrab now maps FFmpeg's explicit HTTP source diagnostics into the existing mirror-failover contract:
+
+- HTTP 401/403 and 404/410 are source-specific failures. They raise `DownloadSourceError`, so the GTK lifecycle can advance to the next URL only when the user configured a finite mirror list.
+- HTTP 429/5xx and network failures remain ordinary `DownloadError` failures. FFmpeg already has bounded reconnect handling for network errors and 429/5xx; immediately switching mirrors can worsen rate limiting and obscure transient outages.
+- Invalid manifests, unsupported media data, and container/muxer failures never trigger mirror failover.
+- No mirrors are discovered automatically, and no cookies or authorization headers are copied across origins. A fallback is limited to a URL explicitly supplied by the user.
+
 ## 2. DASH estimation
 
 ### Observed in ClintGecko
