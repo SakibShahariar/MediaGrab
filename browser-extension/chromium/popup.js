@@ -2720,6 +2720,10 @@ async function scanActiveTab(options = {}) {
       if (!item || typeof item.url !== "string") continue;
       if (item.hint === "hls-player-group" && item.playerGroup) {
         playerGroups.push(item);
+        // Probe the player's own master URL first when available. If it is
+        // reachable, its manifest remains authoritative over synthesized data.
+        upsertCandidate(found, {url:item.url, kind:"HLS playlist", priority:0,
+          observed:false, sourcePage:typeof item.sourcePage === "string" ? item.sourcePage : ""});
         continue;
       }
       const kind = classify(item.url, item.hint);
