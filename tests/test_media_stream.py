@@ -58,18 +58,19 @@ def test_successful_stream_is_finalized_as_mkv_and_reports_progress(
 
     monkeypatch.setattr("mediagrab.media_stream.subprocess.Popen", popen)
     updates = []
-    target = task.run(updates.append)
+    target = task.run(lambda value: updates.append((value, task.partial_path)))
 
     assert target.name == "master.mkv"
     assert target.read_bytes() == b"fake-matroska"
     assert task.state == "completed"
-    assert updates[0].state == "starting"
-    assert updates[0].received == 0
+    assert updates[0][0].state == "starting"
+    assert updates[0][0].received == 0
+    assert updates[0][1] == tmp_path / ".master.mediagrab-part.mkv"
     assert task.partial_path is None
-    assert updates[1].received == 5
-    assert updates[1].total is None
-    assert updates[-1].state == "completed"
-    assert updates[-1].received == len(b"fake-matroska")
+    assert updates[1][0].received == 5
+    assert updates[1][0].total is None
+    assert updates[-1][0].state == "completed"
+    assert updates[-1][0].received == len(b"fake-matroska")
     command = captured["command"]
     assert command[0] == "/fake/ffmpeg"
     assert command[command.index("-i") + 1] == url
