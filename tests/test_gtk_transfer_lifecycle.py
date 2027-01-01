@@ -128,7 +128,7 @@ def test_real_gtk_process_can_exit_and_reopen_during_transfer(
             "def tick():",
             "    global added",
             "    if time.monotonic() > deadline:",
-            "        print('timed out waiting for a running GTK transfer', window._service_connected, bridge._thread.is_alive(), repr(bridge._client), flush=True)",
+            "        print('timed out waiting for a running GTK transfer', {'connected': window._service_connected, 'added': added, 'rows': [(row.task_id, row.status_label.get_text()) for row in window._rows], 'pending': len(window._pending_downloads), 'active': len(window._active_downloads), 'submitting': list(window._service_submitting), 'bridge_alive': bridge._thread.is_alive(), 'client': repr(bridge._client), 'service_tasks': bridge._client.list() if bridge._client else None}, flush=True)",
             "        os._exit(3)",
             "    if not window._service_connected:",
             "        return GLib.SOURCE_CONTINUE",
