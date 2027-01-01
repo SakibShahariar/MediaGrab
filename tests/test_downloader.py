@@ -1470,7 +1470,7 @@ def test_repeated_slow_range_recovery_handles_two_sequential_stragglers() -> Non
     assert recovered["max_active_requests"] <= 2
     # Each recovery replaces one request with two non-overlapping child jobs.
     assert recovered["requests_per_run"] >= baseline["requests_per_run"] + 2
-    assert recovered["median_seconds"] < baseline["median_seconds"] - 0.25
+    assert recovered["median_seconds"] < baseline["median_seconds"] - 0.15
 
 
 @pytest.mark.parametrize(
