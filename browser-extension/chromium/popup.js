@@ -929,6 +929,39 @@ function scanTab(tabId) {
             return typeof value === "string" ? value.slice(0, 128) : "";
           };
           for (const instance of instances) {
+            // Subscribe to public hls.js events without patching player APIs.
+            try {
+              const on = read(instance, "on");
+              const constructor = read(instance, "constructor");
+              const eventMap = read(constructor, "Events") || read(read(window, "Hls"), "Events");
+              let subscriptions = read(window, "__mediagrabHlsEventSubscriptions");
+              if (!subscriptions || typeof subscriptions.has !== "function") {
+                subscriptions = new WeakSet();
+                try { window.__mediagrabHlsEventSubscriptions = subscriptions; } catch {}
+              }
+              if (typeof on === "function" && subscriptions && !subscriptions.has(instance)) {
+                subscriptions.add(instance);
+                const eventFallbacks = {
+              MANIFEST_PARSED: "hlsManifestParsed",
+              LEVELS_UPDATED: "hlsLevelsUpdated",
+              LEVEL_LOADED: "hlsLevelLoaded",
+              LEVEL_SWITCHED: "hlsLevelSwitched",
+              AUDIO_TRACKS_UPDATED: "hlsAudioTracksUpdated",
+              AUDIO_TRACK_SWITCHED: "hlsAudioTrackSwitched",
+              SUBTITLE_TRACKS_UPDATED: "hlsSubtitleTracksUpdated",
+              SUBTITLE_TRACK_SWITCH: "hlsSubtitleTrackSwitch",
+              SUBTITLE_TRACK_SWITCHED: "hlsSubtitleTrackSwitched"
+            };
+                for (const [key, fallbackName] of Object.entries(eventFallbacks)) {
+                  const eventName = read(eventMap, key) || fallbackName;
+                  try {
+                    on.call(instance, eventName, () => {
+                      try { document.dispatchEvent(new Event("mediagrab:hls-state-change")); } catch {}
+                    });
+                  } catch {}
+                }
+              }
+            } catch {}
             const levels = read(instance, "levels");
             const levelCount = Math.min(Number(read(levels, "length")) || 0, 64);
             const playerLevels = [];
