@@ -610,38 +610,45 @@ function scanTab(tabId) {
             rememberInstance(readPlayerProp(player, "hls"));
             rememberInstance(readPlayerProp(player, "_hls"));
           }
+          const groupValue = value => Array.isArray(value)
+            ? value.filter(item => typeof item === "string").slice(0, 8).join(",")
+            : typeof value === "string" ? value.slice(0, 128) : "";
           for (const instance of instances) {
             const levels = readPlayerProp(instance, "levels");
             const levelCount = Math.min(Number(readPlayerProp(levels, "length")) || 0, 64);
+            const playerLevels = [];
+            const playerTracks = {audio: [], subtitles: []};
+            const instanceUrl = readPlayerProp(instance, "url");
+            let groupAnchor = typeof instanceUrl === "string" ? instanceUrl : "";
             for (let index = 0; index < levelCount; index++) {
               const level = readPlayerProp(levels, index);
               if (!level) continue;
               const rawUrls = readPlayerProp(level, "url");
-              const urls = Array.isArray(rawUrls) ? rawUrls.slice(0, 4) : [rawUrls];
+              const urls = (Array.isArray(rawUrls) ? rawUrls : [rawUrls])
+                .filter(url => typeof url === "string").slice(0, 4);
               const height = Number(readPlayerProp(level, "height")) || null;
               const width = Number(readPlayerProp(level, "width")) || null;
-              const bitrate = Number(readPlayerProp(level, "bitrate") || readPlayerProp(level, "maxBitrate")) || null;
-              const groupIds = (name) => {
-                const value = readPlayerProp(level, name);
-                if (Array.isArray(value)) return value.filter(item => typeof item === "string").slice(0, 8).join(",");
-                return typeof value === "string" ? value.slice(0, 128) : "";
-              };
-              const audioGroupId = groupIds("audioGroupIds") || String(readPlayerProp(
-                readPlayerProp(level, "attrs"), "AUDIO") || "").slice(0, 128);
-              const subtitleGroupId = groupIds("subtitleGroupIds") || String(readPlayerProp(
-                readPlayerProp(level, "attrs"), "SUBTITLES") || "").slice(0, 128);
+              const bandwidth = Number(readPlayerProp(level, "bitrate") || readPlayerProp(level, "maxBitrate")) || null;
+              const attrs = readPlayerProp(level, "attrs");
+              const audioGroupId = groupValue(readPlayerProp(level, "audioGroupIds")) ||
+                String(readPlayerProp(attrs, "AUDIO") || "").slice(0, 128);
+              const subtitleGroupId = groupValue(readPlayerProp(level, "subtitleGroupIds")) ||
+                String(readPlayerProp(attrs, "SUBTITLES") || "").slice(0, 128);
               const codecs = String(readPlayerProp(level, "codecs") ||
                 [readPlayerProp(level, "videoCodec"), readPlayerProp(level, "audioCodec")].filter(Boolean).join(",") || "").slice(0, 160);
               const frameRate = Number(readPlayerProp(level, "frameRate")) || null;
               const representationId = String(readPlayerProp(level, "id") ?? readPlayerProp(level, "urlId") ?? "").slice(0, 80);
-              for (const url of urls) if (typeof url === "string") add(url, "", {
-                label: height ? height + "p" : "",
-                width, height, bandwidth: bitrate, audioGroupId, subtitleGroupId,
-                codecs, frameRate, representationId
+              playerLevels.push({urls, height, width, bandwidth, audioGroupId, subtitleGroupId,
+                codecs, frameRate, representationId});
+              if (!groupAnchor && urls.length) groupAnchor = urls[0];
+              for (const url of urls) add(url, "", {
+                label: height ? height + "p" : "", width, height, bandwidth,
+                audioGroupId, subtitleGroupId, codecs, frameRate, representationId
               });
             }
-            for (const [trackType, hint, limit] of [
-              ["audioTracks", "audio", 32], ["subtitleTracks", "subtitle", 32]
+            for (const [trackType, hint, limit, target] of [
+              ["audioTracks", "audio", 32, playerTracks.audio],
+              ["subtitleTracks", "subtitle", 32, playerTracks.subtitles]
             ]) {
               const tracks = readPlayerProp(instance, trackType);
               const count = Math.min(Number(readPlayerProp(tracks, "length")) || 0, limit);
@@ -650,16 +657,30 @@ function scanTab(tabId) {
                 if (!track) continue;
                 const url = readPlayerProp(track, "url");
                 if (typeof url !== "string") continue;
-                const language = String(readPlayerProp(track, "lang") || readPlayerProp(track, "language") || "").slice(0, 16);
-                const label = String(readPlayerProp(track, "name") || readPlayerProp(track, "label") || "").slice(0, 80);
-                const groupId = String(readPlayerProp(track, "groupId") || "").slice(0, 128);
-                const assocLanguage = String(readPlayerProp(track, "assocLang") || "").slice(0, 16);
-                const channels = String(readPlayerProp(track, "channels") || "").slice(0, 32);
-                const codec = String(readPlayerProp(track, "audioCodec") || readPlayerProp(track, "textCodec") || "").slice(0, 80);
-                const isDefault = readPlayerProp(track, "default") === true;
-                const autoSelect = readPlayerProp(track, "autoselect") === true;
-                add(url, hint, {language, label, groupId, assocLanguage, channels, codec, isDefault, autoSelect});
+                const metadata = {
+                  url,
+                  language: String(readPlayerProp(track, "lang") || readPlayerProp(track, "language") || "").slice(0, 16),
+                  label: String(readPlayerProp(track, "name") || readPlayerProp(track, "label") || "").slice(0, 80),
+                  groupId: String(readPlayerProp(track, "groupId") || "").slice(0, 128),
+                  assocLanguage: String(readPlayerProp(track, "assocLang") || "").slice(0, 16),
+                  channels: String(readPlayerProp(track, "channels") || "").slice(0, 32),
+                  codec: String(readPlayerProp(track, "audioCodec") || readPlayerProp(track, "textCodec") || "").slice(0, 80),
+                  isDefault: readPlayerProp(track, "default") === true,
+                  autoSelect: readPlayerProp(track, "autoselect") === true
+                };
+                target.push(metadata);
+                add(url, hint, metadata);
               }
+            }
+            if (groupAnchor && playerLevels.length) {
+              try {
+                const normalized = new URL(groupAnchor, document.baseURI);
+                if (/^https?:$/.test(normalized.protocol) && !normalized.username && !normalized.password) {
+                  add(normalized.href, "hls-player-group", {
+                    playerGroup: {levels: playerLevels, audio: playerTracks.audio, subtitles: playerTracks.subtitles}
+                  });
+                }
+              } catch {}
             }
           }
         } catch {}
