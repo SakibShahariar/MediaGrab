@@ -1261,11 +1261,14 @@ for (const browserName of EXTENSIONS) {
     const masterUrl = "https://media.example.org/movie/master.m3u8";
     const playlist = [
       "#EXTM3U",
-      '#EXT-X-STREAM-INF:BANDWIDTH=2400000,RESOLUTION=1280x720,AUDIO="aud"',
+      '#EXT-X-STREAM-INF:BANDWIDTH=2400000,RESOLUTION=1280x720,AUDIO="aud",SUBTITLES="subs"',
       "hls-720p.m3u8",
-      '#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360,AUDIO="aud"',
+      '#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360,AUDIO="aud",SUBTITLES="subs"',
       "hls-360p.m3u8",
       '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="English",LANGUAGE="en",DEFAULT=YES,URI="../audio/en.m3u8"',
+      '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="Português",LANGUAGE="pt",URI="../audio/pt.m3u8"',
+      '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="English CC",LANGUAGE="en",URI="../subs/en.vtt"',
+      '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="Portuguese CC",LANGUAGE="pt",URI="../subs/pt.srt"',
       ""
     ].join("\n");
     const context = {URL, pageMeta: {videoUrl: "", duration: 0, thumbnail: ""},
@@ -1276,6 +1279,10 @@ for (const browserName of EXTENSIONS) {
     assert.ok(group);
     assert.equal(group.variants[0].audioUrl, "https://media.example.org/audio/en.m3u8");
     assert.equal(group.variants[1].audioUrl, "https://media.example.org/audio/en.m3u8");
+    assert.deepEqual(Array.from(group.variants[0].audioChoices, item => item.language), ["en", "pt"]);
+    assert.deepEqual(Array.from(group.variants[1].audioChoices, item => item.language), ["en", "pt"]);
+    const subtitleRows = rows.filter(item => item.kind === "Subtitle file");
+    assert.deepEqual(Array.from(subtitleRows, item => item.format).sort(), ["srt", "vtt"]);
 
     const safeStart = source.indexOf("function isSafeProbeUrl(");
     const safeEnd = source.indexOf("\nfunction formatBytes(", safeStart);
