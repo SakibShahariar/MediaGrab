@@ -1,0 +1,172 @@
+"""Real GTK-process lifecycle coverage for service-owned transfers."""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+
+_PAYLOAD = b"MediaGrab GTK process lifecycle payload\\n" * 65536
+
+
+class _GtkLifecycleHandler(BaseHTTPRequestHandler):
+    def do_GET(self) -> None:
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(_PAYLOAD)))
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Accept-Ranges", "none")
+        self.end_headers()
+        try:
+            for offset in range(0, len(_PAYLOAD), 4096):
+                self.wfile.write(_PAYLOAD[offset:offset + 4096])
+                self.wfile.flush()
+                time.sleep(0.01)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def log_message(self, *_args: object) -> None:
+        pass
+
+
+def _gui_environment(tmp_path: Path) -> dict[str, str]:
+    env = os.environ.copy()
+    home = tmp_path / "home"
+    home.mkdir(exist_ok=True)
+    runtime = tmp_path / "runtime"
+    runtime.mkdir(exist_ok=True)
+    runtime.chmod(0o700)
+    for name in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"):
+        path = tmp_path / name.lower()
+        path.mkdir(exist_ok=True)
+        env[name] = str(path)
+    env.update({
+        "HOME": str(home),
+        "XDG_RUNTIME_DIR": str(runtime),
+        "GDK_BACKEND": "x11",
+        "GSK_RENDERER": "cairo",
+        "NO_AT_BRIDGE": "1",
+        "GTK_A11Y": "none",
+    })
+    return env
+
+
+def _run_gtk_script(
+    script: str, *, env: dict[str, str], timeout: float,
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [
+            "dbus-run-session", "--", "xvfb-run", "-a",
+            sys.executable, "-c", script,
+        ],
+        check=False, capture_output=True, text=True,
+        env=env, timeout=timeout,
+    )
+
+
+def test_real_gtk_process_can_exit_and_reopen_during_transfer(tmp_path: Path) -> None:
+    """Kill the actual GTK process, then reconnect and project completion/history."""
+    import pytest
+
+    for executable in ("dbus-run-session", "xvfb-run"):
+        if subprocess.run(
+            ["sh", "-c", f"command -v {executable} >/dev/null 2>&1"]
+        ).returncode:
+            pytest.skip(f"{executable} is not installed")
+
+    destination = tmp_path / "downloads"
+    destination.mkdir()
+    http = ThreadingHTTPServer(("127.0.0.1", 0), _GtkLifecycleHandler)
+    server_thread = threading.Thread(target=http.serve_forever, daemon=True)
+    server_thread.start()
+    env = _gui_environment(tmp_path)
+    url = f"http://127.0.0.1:{http.server_port}/gtk-lifecycle.bin"
+    try:
+        start_script = "\\n".join([
+            "import json, os, sys, time",
+            "from gi.repository import GLib",
+            "from mediagrab.main import MediaGrabApplication",
+            "app = MediaGrabApplication()",
+            "app.register(None)",
+            "app._on_activate(app)",
+            "window = app._get_main_window()",
+            "deadline = time.monotonic() + 20",
+            "added = False",
+            "def tick():",
+            "    global added",
+            "    if time.monotonic() > deadline:",
+            "        print('timed out waiting for a running GTK transfer', flush=True)",
+            "        os._exit(3)",
+            "    if not window._service_connected:",
+            "        return GLib.SOURCE_CONTINUE",
+            "    if not added:",
+            f"        if not window.add_download_url({url!r}, filename='gtk-lifecycle.bin', destination={str(destination)!r}):",
+            "            print('GTK refused the lifecycle test URL', flush=True)",
+            "            os._exit(4)",
+            "        added = True",
+            "    if window._rows and window._rows[-1].status_label.get_text() == 'Running':",
+            "        print(json.dumps({'task_id': window._rows[-1].task_id}), flush=True)",
+            "        os._exit(0)",
+            "    return GLib.SOURCE_CONTINUE",
+            "GLib.timeout_add(20, tick)",
+            "GLib.MainLoop().run()",
+        ])
+        first = _run_gtk_script(start_script, env=env, timeout=25)
+        assert first.returncode == 0, (
+            f"first GTK process failed: stdout={first.stdout!r} stderr={first.stderr!r}"
+        )
+        started = json.loads(first.stdout.strip().splitlines()[-1])
+        task_id = started["task_id"]
+
+        # A new GTK process reconstructs its row from the queue JSON and
+        # reconnects to the still-running service. The terminal snapshot must
+        # flow through the normal GTK completion/history projection.
+        reopen_script = "\\n".join([
+            "import json, sys, time",
+            "from gi.repository import GLib",
+            "from mediagrab.main import MediaGrabApplication",
+            "app = MediaGrabApplication()",
+            "app.register(None)",
+            "app._on_activate(app)",
+            "window = app._get_main_window()",
+            "loop = GLib.MainLoop()",
+            "deadline = time.monotonic() + 25",
+            "def tick():",
+            "    if window._rows and window._rows[0].task_id == " + repr(task_id) + " and window._rows[0].status_label.get_text() == 'Completed':",
+            "        print(json.dumps({'task_id': window._rows[0].task_id, 'state': 'Completed'}), flush=True)",
+            "        loop.quit()",
+            "        return GLib.SOURCE_REMOVE",
+            "    if time.monotonic() > deadline:",
+            "        states = [(row.task_id, row.status_label.get_text()) for row in window._rows]",
+            "        print(json.dumps({'timeout': states}), flush=True)",
+            "        loop.quit()",
+            "        return GLib.SOURCE_REMOVE",
+            "    return GLib.SOURCE_CONTINUE",
+            "GLib.timeout_add(30, tick)",
+            "loop.run()",
+            "window.stop_background_callbacks()",
+            "app._on_shutdown(app)",
+        ])
+        reopened = _run_gtk_script(reopen_script, env=env, timeout=35)
+        assert reopened.returncode == 0, (
+            f"reopened GTK process failed: stdout={reopened.stdout!r} stderr={reopened.stderr!r}"
+        )
+        result = json.loads(reopened.stdout.strip().splitlines()[-1])
+        assert result == {"task_id": task_id, "state": "Completed"}
+        output = destination / "gtk-lifecycle.bin"
+        assert output.read_bytes() == _PAYLOAD
+
+        history_path = Path(env["XDG_STATE_HOME"]) / "mediagrab" / "history.json"
+        history = json.loads(history_path.read_text(encoding="utf-8"))
+        matching = [entry for entry in history if entry.get("source_url") == url]
+        assert len(matching) == 1
+        assert matching[0]["outcome"] == "Completed"
+        assert matching[0]["filename"] == output.name
+    finally:
+        http.shutdown()
+        http.server_close()
+        server_thread.join(timeout=3)
