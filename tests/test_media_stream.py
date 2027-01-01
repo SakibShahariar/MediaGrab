@@ -63,8 +63,11 @@ def test_successful_stream_is_finalized_as_mkv_and_reports_progress(
     assert target.name == "master.mkv"
     assert target.read_bytes() == b"fake-matroska"
     assert task.state == "completed"
-    assert updates[0].received == 5
-    assert updates[0].total is None
+    assert updates[0].state == "starting"
+    assert updates[0].received == 0
+    assert task.partial_path is None
+    assert updates[1].received == 5
+    assert updates[1].total is None
     assert updates[-1].state == "completed"
     assert updates[-1].received == len(b"fake-matroska")
     command = captured["command"]
