@@ -155,6 +155,7 @@ def test_service_restart_reconciles_recorded_ffmpeg_child(monkeypatch, tmp_path:
     manager = TaskManager()
     task_id = manager.submit("https://example.test/orphan.m3u8")
     temporary = str(tmp_path / ".orphan.mediagrab-part.mkv")
+    Path(temporary).write_bytes(b"incomplete FFmpeg output")
     manager.transition(
         task_id, "Running", process_pid=999999999,
         process_started="dead-service", temporary_path=temporary,
@@ -178,6 +179,7 @@ def test_service_restart_reconciles_recorded_ffmpeg_child(monkeypatch, tmp_path:
         assert recovered["child_process_pid"] is None
         assert recovered["child_process_started"] is None
         assert stopped == [(43210, "ffmpeg-start-ticks", temporary)]
+        assert not Path(temporary).exists()
     finally:
         service._dispatch({"command": "shutdown"})
         worker.join(timeout=2)
