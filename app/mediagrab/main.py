@@ -2627,7 +2627,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         for entry in load_queue():
             url = entry["url"]
             try:
-                task = create_download_task(url, entry.get("destination") or self.download_directory, audio_url=entry.get("audio_url"), subtitle_url=entry.get("subtitle_url"), expected_checksum=entry.get("expected_checksum"), output_format=entry.get("output_format"), dash_video_stream_index=entry.get("dash_video_stream_index"), max_bytes_per_second=_effective_rate_limit(entry.get("speed_limit_kbps")), connections=_connections_per_download(), proxy_url=_proxy_url(), filename=entry.get("filename"), audio_only=bool(entry.get("audio_only", False)))
+                task = create_download_task(url, entry.get("destination") or self.download_directory, audio_url=entry.get("audio_url"), subtitle_url=entry.get("subtitle_url"), expected_checksum=entry.get("expected_checksum"), output_format=entry.get("output_format"), dash_video_stream_index=entry.get("dash_video_stream_index"), max_bytes_per_second=_effective_rate_limit(entry.get("speed_limit_kbps")), connections=_connections_per_download(), proxy_url=_proxy_url(), filename=entry.get("filename"), audio_only=bool(entry.get("audio_only", False)), source_page_url=entry.get("source_page_url"))
             except ValueError:
                 continue
             row = DownloadRow(
@@ -4112,7 +4112,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             self.toast_overlay.add_toast(Adw.Toast.new("This media candidate is already waiting for review."))
             return True
         try:
-            task = create_download_task(url, self.download_directory, max_bytes_per_second=_rate_limit_bytes_per_second(), connections=_connections_per_download(), proxy_url=_proxy_url(), filename=filename, audio_only=False)
+            task = create_download_task(url, self.download_directory, max_bytes_per_second=_rate_limit_bytes_per_second(), connections=_connections_per_download(), proxy_url=_proxy_url(), filename=filename, audio_only=False, source_page_url=source_page_url)
         except ValueError as exc:
             self.toast_overlay.add_toast(Adw.Toast.new(str(exc)))
             return False
@@ -4161,7 +4161,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             if any(row.url == candidate.url for row in self._rows):
                 continue
             try:
-                task = create_download_task(candidate.url, self.download_directory, max_bytes_per_second=_rate_limit_bytes_per_second(), connections=_connections_per_download(), proxy_url=_proxy_url())
+                task = create_download_task(candidate.url, self.download_directory, max_bytes_per_second=_rate_limit_bytes_per_second(), connections=_connections_per_download(), proxy_url=_proxy_url(), source_page_url=getattr(candidate, "source_page_url", None))
             except ValueError:
                 continue
             row = DetectedMediaRow(self, candidate.url, task)
