@@ -509,7 +509,7 @@ def test_hls_exact_size_uses_only_validated_range_totals(monkeypatch):
         return Response(200, {"Content-Length": "999"})
 
     monkeypatch.setattr("mediagrab.media_inspector.urlopen", fake_urlopen)
-    playlist = "#EXTM3U\\n#EXTINF:4.0,\\nseg.ts\\n#EXT-X-ENDLIST\\n"
+    playlist = "#EXTM3U\n#EXTINF:4.0,\nseg.ts\n#EXT-X-ENDLIST\n"
     assert _hls_exact_size("https://cdn.example.test/index.m3u8", playlist, timeout=2) == 321
     assert calls == ["GET"]
 
@@ -535,7 +535,7 @@ def test_hls_exact_size_refuses_unverified_head_length(monkeypatch):
         return Response(200, {"Content-Length": "999"})
 
     monkeypatch.setattr("mediagrab.media_inspector.urlopen", fake_urlopen)
-    playlist = "#EXTM3U\\n#EXTINF:4.0,\\nseg.ts\\n#EXT-X-ENDLIST\\n"
+    playlist = "#EXTM3U\n#EXTINF:4.0,\nseg.ts\n#EXT-X-ENDLIST\n"
     assert _hls_exact_size("https://cdn.example.test/index.m3u8", playlist, timeout=2) is None
     assert calls == ["GET"]
 
