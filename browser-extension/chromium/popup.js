@@ -1745,6 +1745,15 @@ function parseHlsAttributes(value) {
   for (const match of value.matchAll(/([A-Z0-9-]+)=("(?:[^"\\]|\\.)*"|[^,]*)/g)) attrs[match[1]] = match[2].replace(/^"|"$/g, "");
   return attrs;
 }
+function inferSubtitleFormat(url) {
+  try {
+    const suffix = new URL(url).pathname.toLowerCase().match(/\\.([a-z0-9]+)$/)?.[1] || "";
+    if (["vtt", "webvtt", "srt", "ass", "ssa", "ttml", "dfxp"].includes(suffix)) {
+      return suffix === "webvtt" ? "vtt" : suffix;
+    }
+  } catch {}
+  return "vtt";
+}
 function buildPlayerHlsMasterText(playerGroup) {
   if (!playerGroup || !Array.isArray(playerGroup.levels)) return "";
   const quote = value => '"' + String(value || "").replace(/["\\\\]/g, "").slice(0, 256) + '"';
@@ -1870,7 +1879,7 @@ async function expandHlsManifest(url, sourceItem, result = null) {
       url: track.url, kind: track.kind === "audio" ? "Audio file" : "Subtitle file",
       priority: track.kind === "audio" ? 3 : 1, observed: sourceItem.observed,
       filename: "", size: null, estimatedSize: false, duration: null, language,
-      format: track.kind === "audio" ? "m4a" : "vtt",
+      format: track.kind === "audio" ? "m4a" : inferSubtitleFormat(track.url),
       mediaKind: track.kind === "audio" ? "hls" : null,
       label: (track.kind === "audio" ? "Audio · " : "Subtitle · ") + (language || "Unknown language")
     });
