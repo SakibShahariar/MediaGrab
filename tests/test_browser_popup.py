@@ -92,6 +92,9 @@ def test_firefox_and_chromium_popup_implementations_stay_in_sync() -> None:
         assert "playerGroup: {levels: playerLevels, audio: playerTracks.audio, subtitles: playerTracks.subtitles}" in source
         assert "function expandHlsManifest(" in source
         assert "function expandHlsVariantTree(" in source
+        assert "function safeSourcePageUrl(value)" in source
+        assert "safeSourcePageUrl(extra.sourcePage)" in source
+        assert "safeSourcePageUrl(pageMeta.pageUrl)" in source
     firefox_html = (EXT / "firefox" / "popup.html").read_text(encoding="utf-8")
     chromium_html = (EXT / "chromium" / "popup.html").read_text(encoding="utf-8")
     assert firefox_html == chromium_html
