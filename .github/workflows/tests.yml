@@ -88,6 +88,28 @@ jobs:
       - name: Run transfer-service process recovery and IPC tests
         run: python -m pytest -vv tests/test_transfer_service.py tests/test_transfer_service_integration.py
 
+
+  gtk-lifecycle:
+    name: GTK process lifecycle
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install GTK runtime and virtual display
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 xvfb dbus-x11 python3-venv
+
+      - name: Set up Python environment with system GI bindings
+        run: |
+          python3 -m venv --system-site-packages .venv
+          .venv/bin/python -m pip install -e ".[test]"
+
+      - name: Exercise actual GTK process exit and reconnect
+        run: .venv/bin/python -m pytest -vv tests/test_gtk_transfer_lifecycle.py
+
   download-benchmark:
     name: Direct-download throughput benchmark
     if: github.event_name == 'push' && contains(github.event.head_commit.message, '[benchmark]')
