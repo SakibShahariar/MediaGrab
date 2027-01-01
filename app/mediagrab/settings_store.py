@@ -110,7 +110,7 @@ def default_settings_path() -> Path:
     return config_home / "mediagrab" / "settings.json"
 
 
-def load_settings(path: str | Path | None = None) -> dict[str, str | int]:
+def load_settings(path: str | Path | None = None) -> dict[str, Any]:
     """Load validated preferences, falling back safely when absent or malformed."""
     settings_path = Path(path) if path is not None else default_settings_path()
     try:
@@ -196,7 +196,7 @@ def load_settings(path: str | Path | None = None) -> dict[str, str | int]:
     }
 
 
-def save_settings(settings: dict[str, str | int], path: str | Path | None = None) -> None:
+def save_settings(settings: dict[str, Any], path: str | Path | None = None) -> None:
     """Atomically save the supported settings as a per-user JSON file."""
     destination = settings.get("download_directory")
     if not isinstance(destination, str) or not destination.strip():
@@ -308,7 +308,7 @@ SETTINGS_EXPORT_FORMAT = "mediagrab-settings"
 SETTINGS_EXPORT_VERSION = 1
 
 
-def _validated_settings(settings: dict[str, Any]) -> dict[str, str | int | bool]:
+def _validated_settings(settings: dict[str, Any]) -> dict[str, Any]:
     """Validate and normalize the settings fields supported by this version."""
     destination = settings.get("download_directory")
     if not isinstance(destination, str) or not destination.strip():
@@ -500,7 +500,7 @@ def import_settings(
         save_history(records)
 
 
-def restore_settings_backup(settings_path: str | Path | None = None) -> dict[str, str | int | bool]:
+def restore_settings_backup(settings_path: str | Path | None = None) -> dict[str, Any]:
     """Restore the validated adjacent backup without overwriting that backup."""
     target = Path(settings_path) if settings_path is not None else default_settings_path()
     backup_path = target.with_suffix(target.suffix + ".bak")
