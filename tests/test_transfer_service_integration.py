@@ -599,3 +599,88 @@ def test_killed_service_reaps_real_ffmpeg_child_after_restart(
         http.shutdown()
         http.server_close()
         http_thread.join(timeout=3)
+
+
+
+def test_failed_source_can_retry_same_task_id_against_mirror(
+    monkeypatch, tmp_path: Path,
+) -> None:
+    """Exercise the service-side retry contract used by GTK mirror failover."""
+    payload = b"MediaGrab mirror failover payload\\n" * 2048
+
+    class MirrorHandler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            if self.path == "/primary.bin":
+                self.send_error(404, "primary source unavailable")
+                return
+            if self.path != "/mirror.bin":
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(payload)))
+            self.send_header("Content-Type", "application/octet-stream")
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def log_message(self, *_args: object) -> None:
+            pass
+
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "runtime"))
+    destination = tmp_path / "mirror-downloads"
+    destination.mkdir()
+    http = ThreadingHTTPServer(("127.0.0.1", 0), MirrorHandler)
+    http_thread = threading.Thread(target=http.serve_forever, daemon=True)
+    http_thread.start()
+    service = TransferService()
+    service_thread = threading.Thread(target=service.serve_forever, daemon=True)
+    service_thread.start()
+    try:
+        deadline = time.monotonic() + 4
+        while not service.path.exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert service.path.exists()
+        client = TransferClient(start=False)
+        task_id = "service-mirror-failover"
+        primary = f"http://127.0.0.1:{http.server_port}/primary.bin"
+        mirror = f"http://127.0.0.1:{http.server_port}/mirror.bin"
+        options = {"filename": "mirror-result.bin", "connections": 1}
+
+        assert client.submit(task_id, primary, str(destination), options)["ok"]
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            record = next(
+                item for item in client.list() if item["task_id"] == task_id
+            )
+            if record["state"] == "Failed":
+                break
+            time.sleep(0.03)
+        assert record["state"] == "Failed"
+        assert record["progress"]["source_failure"] is True
+
+        # GTK keeps the row's stable ID when switching to its next mirror.
+        # The service must accept that same ID after the failed attempt has
+        # fully left the active-worker registry.
+        assert client.submit(task_id, mirror, str(destination), options)["ok"]
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            record = next(
+                item for item in client.list() if item["task_id"] == task_id
+            )
+            if record["state"] in {"Completed", "Failed"}:
+                break
+            time.sleep(0.03)
+        assert record["state"] == "Completed"
+        output = destination / "mirror-result.bin"
+        assert output.read_bytes() == payload
+        assert record["output_path"] == str(output)
+    finally:
+        try:
+            _exchange({"command": "shutdown"})
+        except (OSError, RuntimeError):
+            service._dispatch({"command": "shutdown"})
+        service_thread.join(timeout=3)
+        http.shutdown()
+        http.server_close()
+        http_thread.join(timeout=3)
+        assert not service_thread.is_alive()
