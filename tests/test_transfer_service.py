@@ -336,8 +336,12 @@ def test_service_restart_stops_real_orphan_ffmpeg_and_removes_its_output(
 
 
 
+@pytest.mark.parametrize("payload", [
+    b"complete output persisted before service transition",
+    b"",
+])
 def test_service_restart_recovers_completed_atomic_rename(
-    monkeypatch, tmp_path: Path,
+    monkeypatch, tmp_path: Path, payload: bytes,
 ) -> None:
     from mediagrab.task_manager import TaskManager
 
@@ -345,7 +349,6 @@ def test_service_restart_recovers_completed_atomic_rename(
     destination = tmp_path / "downloads"
     destination.mkdir()
     final_path = destination / "finished.bin"
-    payload = b"complete output persisted before service transition"
     final_path.write_bytes(payload)
     partial_path = destination / "finished.bin.part"
 
