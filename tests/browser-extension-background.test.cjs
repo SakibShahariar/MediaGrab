@@ -413,6 +413,30 @@ for (const browserName of ["firefox", "chromium"]) {
       "removing optional host permissions clears segment samples");
   });
 
+  test(browserName + ": classifies extensionless HLS segments by transport MIME", async () => {
+    const h = loadBackground(browserName);
+    const url = "https://cdn.example.test/chunk?id=opaque-rendition";
+    h.webRequestLifecycle.beforeRequest.fire({
+      requestId: "opaque-segment", url, tabId: 81, frameId: 5,
+      parentFrameId: 0, type: "xmlhttprequest", timeStamp: 3000
+    });
+    h.webRequestRegistration.listener({
+      requestId: "opaque-segment", url, tabId: 81, frameId: 5,
+      type: "xmlhttprequest", statusCode: 200, timeStamp: 3010,
+      responseHeaders: [
+        {name: "Content-Type", value: "video/mp2t"},
+        {name: "Content-Length", value: "7777"}
+      ]
+    });
+    await settle();
+    const samples = h.session[SEGMENT_STORAGE_KEY] || [];
+    assert.equal(samples.length, 1, "extensionless MPEG-TS chunks are retained as segment samples");
+    assert.equal(samples[0].url, url);
+    assert.equal(samples[0].size, 7777);
+    assert.ok(!(h.session[STORAGE_KEY] || []).some(item => item.url === url),
+      "transport segments never appear as standalone video candidates");
+  });
+
   test(browserName + ": labels preview resources separately from main video", async () => {
     const h = loadBackground(browserName);
     h.webRequestRegistration.listener({
