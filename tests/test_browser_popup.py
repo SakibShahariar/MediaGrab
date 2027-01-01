@@ -79,9 +79,9 @@ def test_firefox_and_chromium_popup_implementations_stay_in_sync() -> None:
     # player-derived HLS grouping contract and shared UI/parser helpers.
     for source in (firefox, chromium):
         assert "function buildPlayerHlsMasterText(playerGroup)" in source
-    assert 'mediagrab:hls-state-change' in source
-    assert 'hlsManifestParsed' in source and 'hlsAudioTracksUpdated' in source
-    assert 'on.call(instance, eventName' in source
+        assert 'mediagrab:hls-state-change' in source
+        assert 'hlsManifestParsed' in source and 'hlsAudioTracksUpdated' in source
+        assert 'on.call(instance, eventName' in source
         assert 'hint === "hls-player-group"' in source
         assert "playerGroup: {levels: playerLevels, audio: playerTracks.audio, subtitles: playerTracks.subtitles}" in source
         assert "function expandHlsManifest(" in source
