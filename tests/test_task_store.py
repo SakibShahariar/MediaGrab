@@ -300,6 +300,7 @@ def test_ffmpeg_child_identity_is_checkpointed_and_survives_reopen(tmp_path: Pat
     store.checkpoint_task(
         task_id, bytes_received=4096, temporary_path=str(tmp_path / ".live.part.mkv"),
         child_process_pid=43210, child_process_started="ffmpeg-start-ticks",
+        final_path=str(tmp_path / "live.mkv"),
     )
 
     task = TaskStore(path).get_task(task_id)
@@ -307,19 +308,22 @@ def test_ffmpeg_child_identity_is_checkpointed_and_survives_reopen(tmp_path: Pat
     assert task["child_process_pid"] == 43210
     assert task["child_process_started"] == "ffmpeg-start-ticks"
     assert task["temporary_path"] == str(tmp_path / ".live.part.mkv")
+    assert task["final_path"] == str(tmp_path / "live.mkv")
 
 
-def test_schema_upgrade_adds_ffmpeg_child_identity_columns(tmp_path: Path) -> None:
+def test_schema_upgrade_adds_recovery_identity_and_final_path_columns(tmp_path: Path) -> None:
     path = tmp_path / "tasks.sqlite3"
     store = TaskStore(path)
     task_id = store.create_task("https://example.test/legacy.m3u8")
     with sqlite3.connect(path) as db:
         db.execute("ALTER TABLE tasks DROP COLUMN child_process_pid")
         db.execute("ALTER TABLE tasks DROP COLUMN child_process_started")
-        db.execute("PRAGMA user_version = 1")
+        db.execute("ALTER TABLE tasks DROP COLUMN final_path")
+        db.execute("PRAGMA user_version = 2")
 
     upgraded = TaskStore(path)
     task = upgraded.get_task(task_id)
     assert task is not None
     assert task["child_process_pid"] is None
     assert task["child_process_started"] is None
+    assert task["final_path"] is None
