@@ -55,7 +55,7 @@ def test_manifest_inspection_sends_sanitized_source_page_referer(monkeypatch) ->
 
         def __init__(self, url: str):
             self.url = url
-            self.body = io.BytesIO(b"#EXTM3U\\n#EXTINF:6.0,\\nsegment.ts\\n")
+            self.body = io.BytesIO(b"#EXTM3U\n#EXTINF:6.0,\nsegment.ts\n")
 
         def __enter__(self):
             return self
