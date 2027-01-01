@@ -33,6 +33,10 @@ def manifest_server():
                 "/low/seg1.ts": 100,
                 "/low/seg2.ts": 200,
                 "/high/seg.ts": 250,
+                "/direct/seg1.ts": 100,
+                "/direct/seg2.ts": 200,
+                "/direct/seg3.ts": 300,
+                "/ranges/file.mp4": 600,
             }
             size = sizes.get(self.path)
             if size is None:
@@ -50,6 +54,19 @@ def manifest_server():
                 body, content_type = b"#EXTM3U\n#EXTINF:90.0,\nseg.ts\n#EXT-X-ENDLIST\n", "application/vnd.apple.mpegurl"
             elif self.path == "/live/index.m3u8":
                 body, content_type = b"#EXTM3U\n#EXTINF:6.0,\nseg.ts\n", "application/vnd.apple.mpegurl"
+            elif self.path == "/direct/index.m3u8":
+                body, content_type = (
+                    b"#EXTM3U\n#EXTINF:6.0,\nseg1.ts\n#EXTINF:6.0,\nseg2.ts\n"
+                    b"#EXTINF:6.0,\nseg3.ts\n#EXT-X-ENDLIST\n",
+                    "application/vnd.apple.mpegurl",
+                )
+            elif self.path == "/ranges/index.m3u8":
+                body, content_type = (
+                    b'#EXTM3U\n#EXT-X-MAP:URI="file.mp4",BYTERANGE="100@0"\n'
+                    b"#EXTINF:6.0,\n#EXT-X-BYTERANGE:200@100\nfile.mp4\n"
+                    b"#EXTINF:6.0,\n#EXT-X-BYTERANGE:300@300\nfile.mp4\n#EXT-X-ENDLIST\n",
+                    "application/vnd.apple.mpegurl",
+                )
             elif self.path == "/nested":
                 body, content_type = b"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360\nchild/master.m3u8\n", "application/vnd.apple.mpegurl"
             elif self.path == "/child/master.m3u8":
@@ -201,6 +218,35 @@ def test_live_hls_playlist_duration_is_not_reported_as_total(manifest_server):
     )
     assert duration is None
     assert complete is False
+
+
+def test_inspects_standalone_hls_media_playlist_segments_and_estimates_size(manifest_server):
+    result = inspect_manifest(manifest_server + "/direct/index.m3u8")
+
+    assert result.variants == ()
+    assert result.has_video_stream is True
+    assert result.segment_count == 3
+    assert result.duration_seconds == 18.0
+    assert result.estimated_size_bytes == 600
+    assert result.size_is_exact is False
+
+
+def test_standalone_hls_byte_ranges_and_init_segment_produce_exact_size(manifest_server):
+    result = inspect_manifest(manifest_server + "/ranges/index.m3u8")
+
+    assert result.segment_count == 3
+    assert result.duration_seconds == 12.0
+    assert result.estimated_size_bytes == 600
+    assert result.size_is_exact is True
+
+
+def test_live_hls_media_playlist_exposes_window_count_but_not_total_duration_or_size(manifest_server):
+    result = inspect_manifest(manifest_server + "/live/index.m3u8")
+
+    assert result.segment_count == 1
+    assert result.duration_seconds is None
+    assert result.estimated_size_bytes is None
+    assert result.size_is_exact is False
 
 
 def test_inspects_dash_audio_and_subtitle_language_metadata(manifest_server, monkeypatch):
