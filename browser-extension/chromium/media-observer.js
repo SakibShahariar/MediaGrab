@@ -19,9 +19,10 @@
 
   function kindFor(url, hint = "") {
     const path = (() => { try { return new URL(url).pathname.toLowerCase(); } catch { return ""; } })();
+    if (hint === "subtitle" || /subtitle|caption|texttrack/i.test(hint)) return "subtitle";
     if (/\.m3u8$/.test(path)) return "hls";
     if (/\.mpd$/.test(path)) return "dash";
-    if (/\.(vtt|srt|ass|ssa|ttml|dfxp)$/.test(path) || /subtitle|caption|texttrack/i.test(hint)) return "subtitle";
+    if (/\.(vtt|srt|ass|ssa|ttml|dfxp)$/.test(path)) return "subtitle";
     if (/\.(mp3|m4a|aac|ogg|oga|opus|wav|flac|weba|wma)$/.test(path) || /audio/i.test(hint)) return "audio";
     if (/\.(mp4|m4v|webm|mkv|mov|ogv|3gp|3g2|avi|flv|wmv|f4v)$/.test(path) || /video/i.test(hint)) return "video";
     return "";
