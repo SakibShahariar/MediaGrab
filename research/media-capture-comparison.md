@@ -188,3 +188,8 @@ To discover all qualities/tracks, the original watch/player page or the master p
 ---
 
 **Release policy:** Accumulate compatible development changes under the current version. The current project version is **0.1.66**; use **0.1.67** as the next patch release when this batch is ready to ship. Do not bump the version for every intermediate commit.
+
+
+### HLS bitrate estimate refinement
+
+MediaGrab now preserves peak `BANDWIDTH` separately from `AVERAGE-BANDWIDTH` in each HLS variant. Peak bitrate remains available for stream metadata; duration-based size fallback prefers average bitrate when reliable segment measurements are unavailable. Exact byte-range totals and per-quality segment sampling remain higher-confidence sources.
