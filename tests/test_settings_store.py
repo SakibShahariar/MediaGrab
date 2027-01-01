@@ -36,6 +36,7 @@ def test_save_and_load_settings_atomically(tmp_path: Path) -> None:
         "reduced_motion": False,
         "mini_window": False,
         "monitor_clipboard": False,
+        "hidden_file_types": ["documents", "png"],
         "routing_rules": [],
         "key_bindings": {
             "add-download": "<Control>n",
@@ -252,3 +253,34 @@ def test_appearance_settings_are_validated(tmp_path: Path) -> None:
     assert loaded["reduced_motion"] is True
     with pytest.raises(ValueError, match="accent must be"):
         save_settings({"download_directory": str(tmp_path), "accent": "neon"}, path)
+
+
+
+def test_hidden_file_type_preferences_are_persisted_and_validated(tmp_path: Path) -> None:
+    path = tmp_path / "settings.json"
+    defaults = load_settings(path)
+    assert defaults["hidden_file_types"] == ["documents", "png"]
+    save_settings({
+        "download_directory": str(tmp_path / "Downloads"),
+        "hidden_file_types": ["archives", "fonts", "png"],
+    }, path)
+    assert load_settings(path)["hidden_file_types"] == ["png", "archives", "fonts"]
+    with pytest.raises(ValueError, match="hidden_file_types"):
+        save_settings({
+            "download_directory": str(tmp_path / "Downloads"),
+            "hidden_file_types": "documents",
+        }, path)
+    with pytest.raises(ValueError, match="unknown hidden file types"):
+        save_settings({
+            "download_directory": str(tmp_path / "Downloads"),
+            "hidden_file_types": ["unknown"],
+        }, path)
+
+
+def test_invalid_saved_hidden_file_types_fall_back_to_safe_defaults(tmp_path: Path) -> None:
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({
+        "download_directory": str(tmp_path / "Downloads"),
+        "hidden_file_types": ["documents", "unknown"],
+    }), encoding="utf-8")
+    assert load_settings(path)["hidden_file_types"] == ["documents", "png"]
