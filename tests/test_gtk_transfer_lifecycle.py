@@ -413,3 +413,167 @@ def test_gtk_reconnect_switches_to_mirror_after_service_source_failure(
         http.shutdown()
         http.server_close()
         server_thread.join(timeout=3)
+
+
+
+_PARTIAL_PAYLOAD = b"MediaGrab partial deletion test data\n" * 262144
+
+
+class _GtkPartialHandler(BaseHTTPRequestHandler):
+    def do_GET(self) -> None:
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(_PARTIAL_PAYLOAD)))
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Accept-Ranges", "none")
+        self.end_headers()
+        try:
+            for offset in range(0, len(_PARTIAL_PAYLOAD), 4096):
+                self.wfile.write(_PARTIAL_PAYLOAD[offset:offset + 4096])
+                self.wfile.flush()
+                time.sleep(0.02)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def log_message(self, *_args: object) -> None:
+        pass
+
+
+def test_gtk_deletes_service_owned_partial_after_cancel_on_reopen(
+    tmp_path: Path, monkeypatch,
+) -> None:
+    """Restore the service partial path, cancel, and delete it through the GTK row."""
+    import pytest
+
+    for executable in ("dbus-run-session", "xvfb-run"):
+        if subprocess.run(
+            ["sh", "-c", f"command -v {executable} >/dev/null 2>&1"]
+        ).returncode:
+            pytest.skip(f"{executable} is not installed")
+
+    destination = tmp_path / "downloads"
+    destination.mkdir()
+    http = ThreadingHTTPServer(("127.0.0.1", 0), _GtkPartialHandler)
+    server_thread = threading.Thread(target=http.serve_forever, daemon=True)
+    server_thread.start()
+    env = _gui_environment(tmp_path)
+    for key in ("HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR"):
+        monkeypatch.setenv(key, env[key])
+    url = f"http://127.0.0.1:{http.server_port}/partial.bin"
+    service_process = subprocess.Popen(
+        [sys.executable, "-m", "mediagrab.transfer_service"],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL, env=env, close_fds=True,
+        start_new_session=True,
+    )
+    try:
+        service_deadline = time.monotonic() + 8
+        while time.monotonic() < service_deadline:
+            try:
+                TransferClient(start=False)
+                break
+            except (OSError, RuntimeError):
+                if service_process.poll() is not None:
+                    raise AssertionError("transfer service exited before GTK startup")
+                time.sleep(0.05)
+        else:
+            raise AssertionError("transfer service did not become ready")
+
+        start_script = "\n".join([
+            "import json, os, time",
+            "from gi.repository import GLib",
+            "from mediagrab.main import MediaGrabApplication",
+            "app = MediaGrabApplication()",
+            "app.register(None)",
+            "app._on_activate(app)",
+            "window = app._get_main_window()",
+            "bridge = window._service_bridge",
+            "deadline = time.monotonic() + 20",
+            "added = False",
+            "def tick():",
+            "    global added",
+            "    if time.monotonic() > deadline:",
+            "        print('timeout waiting for partial bytes', flush=True)",
+            "        os._exit(3)",
+            "    if not window._service_connected:",
+            "        return GLib.SOURCE_CONTINUE",
+            "    if not added:",
+            f"        window.add_download_url({url!r}, filename='gtk-partial.bin', destination={str(destination)!r})",
+            "        added = True",
+            "    if window._rows and window._rows[-1].is_active:",
+            "        row = window._rows[-1]",
+            "        record = next((item for item in bridge._client.list() if item['task_id'] == row.task_id), None)",
+            "        progress = record.get('progress', {}) if record else {}",
+            "        partial = progress.get('temporary_path')",
+            "        if record and record['state'] == 'Running' and progress.get('bytes_received', 0) >= 32768 and partial:",
+            "            print(json.dumps({'task_id': row.task_id, 'partial_path': partial}), flush=True)",
+            "            os._exit(0)",
+            "    return GLib.SOURCE_CONTINUE",
+            "GLib.timeout_add(20, tick)",
+            "GLib.MainLoop().run()",
+        ])
+        first = _run_gtk_script(start_script, env=env, timeout=25)
+        assert first.returncode == 0, (
+            f"first GTK process failed: stdout={first.stdout!r} stderr={first.stderr!r}"
+        )
+        started = json.loads(first.stdout.strip().splitlines()[-1])
+        task_id = started["task_id"]
+        partial_path = Path(started["partial_path"])
+        assert partial_path.is_file()
+        assert partial_path.stat().st_size > 0
+
+        reopen_script = "\n".join([
+            "import json, sys, time",
+            "from pathlib import Path",
+            "from gi.repository import GLib",
+            "from mediagrab.main import MediaGrabApplication",
+            "app = MediaGrabApplication()",
+            "app.register(None)",
+            "app._on_activate(app)",
+            "window = app._get_main_window()",
+            "loop = GLib.MainLoop()",
+            "deadline = time.monotonic() + 25",
+            "requested = False",
+            "partial = Path(" + repr(str(partial_path)) + ")",
+            "def tick():",
+            "    global requested",
+            f"    row = next((item for item in window._rows if item.task_id == {task_id!r}), None)",
+            "    restored = getattr(row.task, 'partial_path', None) if row is not None else None",
+            "    if row is not None and row.is_active and not requested and restored == partial:",
+            "        window.remove_download(row, delete_files=True)",
+            "        requested = True",
+            "    if requested and row not in window._rows:",
+            "        print(json.dumps({'removed': True, 'partial_exists': partial.exists()}), flush=True)",
+            "        loop.quit()",
+            "        return GLib.SOURCE_REMOVE",
+            "    if time.monotonic() > deadline:",
+            "        print(json.dumps({'timeout': [(item.task_id, item.status_label.get_text(), str(getattr(item.task, 'partial_path', None))) for item in window._rows], 'requested': requested, 'partial_exists': partial.exists()}), flush=True)",
+            "        loop.quit()",
+            "        return GLib.SOURCE_REMOVE",
+            "    return GLib.SOURCE_CONTINUE",
+            "GLib.timeout_add(30, tick)",
+            "loop.run()",
+            "window.stop_background_callbacks()",
+            "app._on_shutdown(app)",
+        ])
+        reopened = _run_gtk_script(reopen_script, env=env, timeout=35)
+        assert reopened.returncode == 0, (
+            f"reopened GTK process failed: stdout={reopened.stdout!r} stderr={reopened.stderr!r}"
+        )
+        result = json.loads(reopened.stdout.strip().splitlines()[-1])
+        assert result == {"removed": True, "partial_exists": False}
+        record = next(item for item in TransferClient(start=False).list() if item["task_id"] == task_id)
+        assert record["state"] == "Cancelled"
+        assert not partial_path.exists()
+    finally:
+        try:
+            _exchange({"command": "shutdown"})
+        except (OSError, RuntimeError):
+            pass
+        try:
+            service_process.wait(timeout=4)
+        except subprocess.TimeoutExpired:
+            service_process.terminate()
+            service_process.wait(timeout=3)
+        http.shutdown()
+        http.server_close()
+        server_thread.join(timeout=3)
