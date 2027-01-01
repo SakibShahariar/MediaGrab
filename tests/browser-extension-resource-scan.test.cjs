@@ -227,7 +227,7 @@ for (const browserName of EXTENSIONS) {
         const current = func();
         return Promise.resolve(world === "MAIN"
           ? [{result: current}]
-          : [{result: current}, {result: [{url: "https://frame.example.org/embed/video.m3u8", hint: "video", sourcePage: "https://player.example.org/embed/episode-12?session=private"}]}]);
+          : [{result: current}, {result: [{url: "https://frame.example.org/embed/video.m3u8", hint: "video", sourcePage: "https://player.example.org/embed/episode-12"}]}]);
       }}
     };
     const context = {
@@ -254,9 +254,9 @@ for (const browserName of EXTENSIONS) {
     assert.equal(byUrl.get("https://page.example.org/videojs/720.mp4").label, "720p");
     assert.ok(byUrl.has("https://frame.example.org/embed/video.m3u8"));
     assert.equal(byUrl.get("https://page.example.org/jw/1080.m3u8").sourcePage,
-      "https://page.example.org/watch/episode-12?tracking=private");
+      "https://page.example.org/watch/episode-12");
     assert.equal(byUrl.get("https://frame.example.org/embed/video.m3u8").sourcePage,
-      "https://player.example.org/embed/episode-12?session=private");
+      "https://player.example.org/embed/episode-12");
     assert.ok(executionWorlds.includes("ISOLATED"));
     if (browserName === "firefox") assert.ok(!executionWorlds.includes("MAIN"));
     else assert.ok(executionWorlds.includes("MAIN"));
@@ -385,7 +385,7 @@ for (const browserName of EXTENSIONS) {
     assert.ok(source.includes("sourcePage: liveItem.sourcePage"));
     assert.ok(source.includes("sourcePage: item.sourcePage"));
     assert.ok(source.includes('sourcePage: typeof item.sourcePage === "string" ? item.sourcePage : ""'));
-    assert.ok(source.includes("const sourcePage = (() => { try { return location.href; } catch { return \"\"; } })();"));
+    assert.ok(source.includes("const sourcePage = (() => { try { const page = new URL(location.href); page.search = \"\"; page.hash = \"\"; return page.href; } catch { return \"\"; } })();"));
   });
 
   test(browserName + ": handles failed pages and stops promptly on cancellation", async () => {
