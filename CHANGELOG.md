@@ -1,3 +1,8 @@
+## 0.1.56
+
+- Estimate static DASH representation sizes from MPD presentation duration and declared representation bandwidth, including separate audio choices; leave dynamic/live DASH sizes unknown.
+- Show approximate DASH sizes in inspection output and representation labels without treating metadata estimates as exact transfer sizes.
+
 ## 0.1.55
 
 - Keep HLS byte-range estimates scoped to the bytes selected by the playlist; do not replace a selected-range total with the larger Content-Length of its shared backing object.
