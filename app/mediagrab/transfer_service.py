@@ -57,6 +57,42 @@ def _process_start_identity(pid: int) -> str | None:
         return None
 
 
+def _stop_matching_ffmpeg(pid: int, started: str, temporary_path: str | None) -> bool:
+    """Stop only the exact FFmpeg child recorded for a stale task."""
+    if not temporary_path or _process_start_identity(pid) != started:
+        return False
+    proc = Path(f"/proc/{pid}")
+    try:
+        executable = os.path.basename(os.readlink(proc / "exe"))
+        arguments = (proc / "cmdline").read_bytes().split(b"\\0")
+    except OSError:
+        return False
+    if executable not in {"ffmpeg", "ffmpeg_g"}:
+        return False
+    if os.fsencode(temporary_path) not in arguments:
+        return False
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return True
+    except PermissionError:
+        return False
+    deadline = time.monotonic() + 1.5
+    while time.monotonic() < deadline:
+        if _process_start_identity(pid) != started:
+            return True
+        time.sleep(0.05)
+    # Re-check identity immediately before escalation; never signal a reused PID.
+    if _process_start_identity(pid) == started:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        except PermissionError:
+            return False
+    return True
+
+
 def _read_message(stream: socket.socket) -> dict[str, Any]:
     data = bytearray()
     while not data.endswith(b"\n"):
@@ -143,10 +179,20 @@ class TransferService:
                     "A previous MediaGrab service process still matches the recorded identity; "
                     "refusing to start a second transfer owner"
                 )
+            child_pid = stale.get("child_process_pid")
+            child_started = stale.get("child_process_started")
+            if (
+                isinstance(child_pid, int) and child_pid > 0
+                and isinstance(child_started, str) and child_started
+            ):
+                _stop_matching_ffmpeg(
+                    child_pid, child_started, stale.get("temporary_path")
+                )
             try:
                 self.manager.transition(
                     stale["task_id"], "Interrupted", process_pid=None,
-                    process_started=None,
+                    process_started=None, child_process_pid=None,
+                    child_process_started=None,
                     error="Transfer service restarted; task requires reconciliation",
                 )
             except (KeyError, ValueError):
@@ -250,6 +296,7 @@ class TransferService:
             self.manager.transition(
                 task_id, "Running", process_pid=os.getpid(),
                 process_started=_process_start_identity(os.getpid()),
+                child_process_pid=None, child_process_started=None,
             )
             self._tasks[task_id] = task
             self._progress[task_id] = {
@@ -289,10 +336,14 @@ class TransferService:
                 temporary_path = str(temporary) if isinstance(temporary, Path) else None
                 with _LOCK:
                     self._progress[task_id]["temporary_path"] = temporary_path
+                child_pid = getattr(task, "process_pid", None)
+                child_started = getattr(task, "process_started", None)
                 try:
                     self.manager.checkpoint(
                         task_id, bytes_received=received, expected_bytes=expected,
                         temporary_path=temporary_path,
+                        child_process_pid=child_pid,
+                        child_process_started=child_started,
                     )
                 except (KeyError, ValueError):
                     pass
@@ -314,6 +365,7 @@ class TransferService:
                 try:
                     changes: dict[str, Any] = {
                         "process_pid": None, "process_started": None,
+                        "child_process_pid": None, "child_process_started": None,
                     }
                     if state == "Completed":
                         changes["output_path"] = detail
