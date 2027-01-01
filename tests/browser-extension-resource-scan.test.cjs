@@ -267,6 +267,7 @@ for (const browserName of EXTENSIONS) {
       "https://page.example.org/shadow/stream.m3u8"
     ]) assert.ok(byUrl.has(expected), "missing embedded media candidate " + expected);
     assert.equal(byUrl.get("https://page.example.org/jw/en.vtt").language, "en");
+    assert.equal(byUrl.get("https://page.example.org/hls/1080p.m3u8").averageBandwidth, 2100000);
     assert.equal(byUrl.get("https://page.example.org/jw/en.vtt").label, "English");
     assert.equal(byUrl.get("https://page.example.org/jw/1080.m3u8").label, "1080p");
     assert.equal(byUrl.get("https://page.example.org/videojs/720.mp4").label, "720p");
@@ -985,8 +986,8 @@ for (const browserName of EXTENSIONS) {
     const playlist = ["#EXTM3U",
       '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="English",LANGUAGE="en",DEFAULT=YES,AUTOSELECT=YES,URI="../audio/en.m3u8"',
       '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="Português",LANGUAGE="pt",URI="../audio/pt.m3u8"',
-      '#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360,AUDIO="aud"', "hls-360p.m3u8",
-      '#EXT-X-STREAM-INF:BANDWIDTH=2400000,RESOLUTION=1280x720,AUDIO="aud"', "hls-720p.m3u8", ""].join("\n");
+      '#EXT-X-STREAM-INF:BANDWIDTH=900000,AVERAGE-BANDWIDTH=780000,RESOLUTION=640x360,AUDIO="aud"', "hls-360p.m3u8",
+      '#EXT-X-STREAM-INF:BANDWIDTH=2400000,AVERAGE-BANDWIDTH=1900000,RESOLUTION=1280x720,AUDIO="aud"', "hls-720p.m3u8", ""].join("\n");
     const context = {URL, pageMeta:{videoUrl:"",duration:0,thumbnail:""},candidateDedupKey:value=>value};
     vm.runInNewContext(code, context);
     const rows = await context.expandHlsManifest(masterUrl,{kind:"HLS playlist",observed:false},{url:masterUrl,text:playlist});
@@ -995,6 +996,8 @@ for (const browserName of EXTENSIONS) {
     const audio = split.filter(item=>item.kind==="Audio file");
     assert.equal(videos.length,2);
     assert.deepEqual(Array.from(videos,item=>item.height),[360,720]);
+    assert.deepEqual(Array.from(videos,item=>item.bandwidth),[900000,2400000]);
+    assert.deepEqual(Array.from(videos,item=>item.averageBandwidth),[780000,1900000]);
     assert.deepEqual(Array.from(videos,item=>item.label),["360p","720p"]);
     assert.deepEqual(Array.from(videos,item=>item.url),[
       "https://media.example.org/movie/hls-360p.m3u8","https://media.example.org/movie/hls-720p.m3u8"]);
