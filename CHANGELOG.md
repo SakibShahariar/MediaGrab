@@ -1,7 +1,8 @@
-## 0.1.61
+## 0.1.62
 
 - Correct CI regressions in the HLS rendition test fixture and distributed-sample expectation; align popup version-label and combined HLS audio/video ETA tests with current behavior.
 - Keep FFmpeg failures with no diagnostic evidence classified as unknown instead of guessing an MP4 container incompatibility.
+- Allow explicit FFmpeg stream mirrors to be tried after HTTP 401/403/404/410 source failures; do not switch mirrors for rate limits, transient network failures, invalid media, or container errors.
 
 ## 0.1.60
 
