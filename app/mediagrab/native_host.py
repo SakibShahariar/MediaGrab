@@ -270,9 +270,12 @@ def handle_message(message: object, *, executable: str = "mediagrab") -> dict[st
     media_kind = message.get("media_kind") if isinstance(message, dict) else None
     source_page_url = (
         _validated_source_page_url(message)
-        if isinstance(message, dict) and message_type == "add-candidate"
-        and media_kind in {"hls", "dash"} else None
+        if isinstance(message, dict) and message_type in {"add-url", "add-candidate", "review-url"}
+        else None
     )
+    audio_only = message.get("audio_only", False) if isinstance(message, dict) else False
+    if not isinstance(audio_only, bool):
+        raise ProtocolError("audio_only must be a boolean")
     if message_type in {"add-candidate", "review-url"} and media_kind is not None:
         if media_kind not in {"hls", "dash"}:
             raise ProtocolError("media_kind must be hls or dash")
@@ -313,6 +316,10 @@ def handle_message(message: object, *, executable: str = "mediagrab") -> dict[st
         # It is an estimate, not a verified muxed-file size.
         if estimated_size is not None:
             payload["estimated_size"] = estimated_size
+        if source_page_url is not None:
+            payload["source_page_url"] = source_page_url
+        if audio_only:
+            payload["audio_only"] = True
         command = [executable, "--review-stream" if message_type == "review-url" else "--add-stream", json.dumps(payload, separators=(",", ":"), ensure_ascii=False)]
     else:
         payload: dict[str, object] = {"url": url}
@@ -335,6 +342,8 @@ def handle_message(message: object, *, executable: str = "mediagrab") -> dict[st
             payload["media_kind"] = media_kind
         if source_page_url is not None:
             payload["source_page_url"] = source_page_url
+        if audio_only:
+            payload["audio_only"] = True
         metadata_action = (
             "review-url-metadata" if message_type == "review-url"
             else "add-candidate-metadata" if message_type == "add-candidate"
