@@ -1082,7 +1082,7 @@ for (const browserName of EXTENSIONS) {
     const response = {ok: true, url: "https://cdn.example.net/master.m3u8",
       headers: {get: () => null}, body: null, text: async () => "#EXTM3U"};
     const fetchContext = {URL, AbortController, setTimeout, clearTimeout, TextEncoder, TextDecoder,
-      Uint8Array, pageMeta: {pageUrl: "https://watch.example.org/watch/episode-12"},
+      Uint8Array, pageMeta: {pageUrl: "https://watch.example.org/watch/episode-12?session=secret#section"},
       fetch: async (url, options) => { calls.push({url, options}); return response; }};
     vm.runInNewContext(fetchCode, fetchContext);
     await fetchContext.fetchHlsManifestText("https://cdn.example.net/master.m3u8");
@@ -1090,8 +1090,12 @@ for (const browserName of EXTENSIONS) {
     assert.equal(calls[0].options.redirect, "error");
     assert.equal(calls[0].options.referrer, "https://watch.example.org/watch/episode-12");
     assert.equal(calls[0].options.referrerPolicy, "unsafe-url");
+    fetchContext.pageMeta.pageUrl = "https://cdn.example.net/master.m3u8?sig=private#fragment";
+    await fetchContext.fetchHlsManifestText("https://cdn.example.net/master.m3u8?sig=another");
+    assert.equal(calls[1].options.referrer, "no-referrer", "a playlist must not refer to itself with its signed URL");
+    assert.equal(calls[1].options.referrerPolicy, "no-referrer");
     await assert.rejects(fetchContext.fetchHlsManifestText("http://127.0.0.1/master.m3u8"));
-    assert.equal(calls.length, 1, "unsafe hosts are rejected before any request");
+    assert.equal(calls.length, 2, "unsafe hosts are rejected before any request");
   });
 
 }
