@@ -83,6 +83,7 @@ def test_firefox_and_chromium_popup_implementations_stay_in_sync() -> None:
         assert 'hlsManifestParsed' in source and 'hlsAudioTracksUpdated' in source
         assert 'on.call(instance, eventName' in source
         assert 'audio_only: extra.audioOnly === true' in source
+        assert '(extra.kind === "Audio file" && extra.media_kind === "hls")' in source
         assert '(item.kind === "Audio file" && item.mediaKind === "hls")' in source
         assert 'hint === "hls-player-group"' in source
         assert "playerGroup: {levels: playerLevels, audio: playerTracks.audio, subtitles: playerTracks.subtitles}" in source
