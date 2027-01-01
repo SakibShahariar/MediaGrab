@@ -122,7 +122,7 @@ for (const browserName of ["firefox", "chromium"]) {
   test(browserName + ": observes and deduplicates media responses per tab", async () => {
     const h = loadBackground(browserName);
     assert.ok(h.webRequestRegistration);
-    assert.deepEqual(Array.from(h.webRequestRegistration.filter.types), ["media", "xmlhttprequest", "other"]);
+    assert.deepEqual(Array.from(h.webRequestRegistration.filter.types), ["media", "xmlhttprequest", "other", "sub_frame"]);
     assert.deepEqual(Array.from(h.webRequestRegistration.extraInfoSpec), ["responseHeaders"]);
 
     const observe = h.webRequestRegistration.listener;
@@ -236,6 +236,36 @@ for (const browserName of ["firefox", "chromium"]) {
     h.permissionRemoved.fire({origins: ["*://*/*"]});
     await settle();
     assert.equal(h.session[STORAGE_KEY].length, 0);
+  });
+
+  test(browserName + ": accepts live media discoveries from dynamically changed player frames", async () => {
+    const h = loadBackground(browserName);
+    let response = null;
+    const handled = h.runtimeMessage.fire({
+      type: "mediagrab:page-media",
+      pageUrl: "https://watch.example.test/title/42",
+      candidates: [
+        {url: "https://cdn-a.example.test/master.m3u8?quality=1080", kind: "hls"},
+        {url: "https://cdn-b.example.test/audio/en.m4a", kind: "audio", language: "en"},
+        {url: "https://cdn-b.example.test/captions/en.vtt", kind: "subtitle", language: "en"},
+        {url: "javascript:alert(1)", kind: "video"},
+        {url: "https://user:pass@cdn.example.test/private.mp4", kind: "video"}
+      ]
+    }, {tab: {id: 73}, frameId: 4, url: "https://embed.example.test/player/42"}, value => { response = value; });
+    assert.ok(handled.includes(true), "the background keeps the async response channel open");
+    await settle();
+    assert.deepEqual(response, {ok: true, accepted: 3});
+    const candidates = h.session[STORAGE_KEY] || [];
+    assert.equal(candidates.length, 3);
+    const manifest = candidates.find(item => item.url.includes("master.m3u8"));
+    const audio = candidates.find(item => item.url.endsWith("/en.m4a"));
+    const subtitle = candidates.find(item => item.url.endsWith("/en.vtt"));
+    assert.equal(manifest.kind, "HLS playlist");
+    assert.equal(audio.kind, "Audio resource");
+    assert.equal(subtitle.kind, "Subtitle resource");
+    assert.ok(candidates.every(item => item.tabId === 73 && item.frameId === 4));
+    assert.ok(candidates.every(item => item.sourcePage === "https://embed.example.test/player/42"));
+    assert.ok(candidates.every(item => !("requestHeaders" in item)));
   });
 
   test(browserName + ": stores HLS segment Content-Length separately for size estimation", async () => {
