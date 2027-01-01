@@ -806,8 +806,49 @@ function scanTab(tabId) {
           }
         } catch { /* Cross-origin frames are intentionally not inspected. */ }
       }
+      // Alternate servers are frequently stored on tabs/buttons as embed URLs,
+      // not as media sources. Preserve those page URLs for a bounded follow-up
+      // crawl so selecting a different server exposes its own player resources.
+      const serverPages = [];
+      const serverControls = document.querySelectorAll(
+        'a[href], area[href], button, [role="button"], [role="tab"], [data-server], [data-server-id], [data-server-url], [data-embed], [data-embed-url], [data-iframe-url], [data-player-url]'
+      );
+      for (const element of Array.from(serverControls).slice(0, 300)) {
+        const marker = [
+          element.id, element.className, element.getAttribute("name"),
+          element.getAttribute("title"), element.getAttribute("aria-label"),
+          element.getAttribute("data-server"), element.getAttribute("data-server-id"),
+          element.textContent
+        ].filter(value => typeof value === "string").join(" ").slice(0, 1200);
+        if (!/(?:server|mirror|embed|player|source|host|stream)/i.test(marker)) continue;
+        const values = [];
+        for (const name of [
+          "data-server-url", "data-embed-url", "data-iframe-url",
+          "data-player-url", "data-url", "data-src", "data-link", "href"
+        ]) {
+          const value = element.getAttribute(name);
+          if (value) values.push(value);
+        }
+        const handler = element.getAttribute("onclick") || "";
+        for (const match of handler.matchAll(/["']([^"']{1,2048})["']/g)) {
+          const value = match[1]?.trim();
+          if (value && (/^(?:https?:)?\/\//i.test(value) || value.startsWith("/"))) values.push(value);
+        }
+        for (const raw of values) {
+          try {
+            const url = new URL(raw, document.baseURI);
+            if (!/^https?:$/.test(url.protocol) || url.username || url.password) continue;
+            const value = url.href;
+            if (/\.(?:m3u8|mpd|mp4|m4v|webm|mkv|mov|mp3|m4a|aac|ogg|opus|wav|vtt|srt|ass|ssa|ttml|dfxp)(?:$|[?#])/i.test(value)) {
+              add(value);
+            } else if (serverPages.length < 30 && !serverPages.some(item => item.url === value)) {
+              serverPages.push({url:value, hint:"server-page", sourcePage});
+            }
+          } catch {}
+        }
+      }
       const usefulResources = resources.filter((item) => !ignoredImageUrls.has(item.url) && !isKnownTrackingImage(item.url));
-      return [...usefulResources, ...candidates, ...subtitleTracks];
+      return [...usefulResources, ...candidates, ...subtitleTracks, ...serverPages];
     }
   });
   const mainWorldPlayerScan = typeof api.runtime?.getBrowserInfo === "function"
@@ -2908,6 +2949,21 @@ async function scanActiveTab(options = {}) {
     console.info("[MediaGrab size-debug] scan sources", {
       tabId: tab.id, observedCount: observed.length, pageResourceCount: resources.length
     });
+    // Crawl only explicitly identified server/embed targets. This is separate
+    // from ordinary page-link crawling and bounded to prevent broad site scans.
+    const serverPages = resources.filter(item => item && item.hint === "server-page");
+    const mediaResources = resources.filter(item => !item || item.hint !== "server-page");
+    const serverPageResults = [];
+    for (const target of serverPages.slice(0, 8)) {
+      if (scanSequence !== activeScanSequence) return;
+      try {
+        const result = await crawlPages(target.url, 1, 6, fetchCrawlPage, null, null);
+        serverPageResults.push(...result.candidates);
+      } catch (error) {
+        console.debug("MediaGrab alternate server inspection unavailable:", error.message);
+      }
+    }
+    resources.splice(0, resources.length, ...mediaResources, ...serverPageResults);
     const found = new Map();
     for (const item of observed) {
       const kind = item.kind || classify(item.url);
