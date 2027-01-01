@@ -14,7 +14,7 @@
     "storage",
     "sidePanel"
   ],
-  "background": {
+  "options_ui": { "page": "options.html", "open_in_tab": true },\n  "background": {
     "service_worker": "background.js"
   },
   "action": {
