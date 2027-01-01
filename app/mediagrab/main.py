@@ -1394,7 +1394,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
     def _refresh_sidebar_counts(self) -> None:
         visible_rows = [
             row for row in self._rows
-            if not is_hidden_download(row.filename, row.file_type, self.hidden_file_types)
+            if not is_hidden_download(row.filename, row.file_type, self.hidden_file_types, source_url=row.url)
         ]
         status_counts = {"All": len(visible_rows), "Active": 0, "Detected": 0, "Paused": 0, "Scheduled": 0, "Completed": 0, "Failed": 0}
         category_counts = {name: 0 for name in self.category_buttons}
@@ -2687,7 +2687,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             row for row in self._rows
             if (self.active_status == "All" or _download_status_group(row) == self.active_status)
             and (self.active_category == "All" or row.category == self.active_category)
-            and not is_hidden_download(row.filename, row.file_type, self.hidden_file_types)
+            and not is_hidden_download(row.filename, row.file_type, self.hidden_file_types, source_url=row.url)
             and (not query or query in row._search_text or query in row.status_label.get_text().casefold())
         ]
 
