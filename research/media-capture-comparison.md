@@ -192,4 +192,4 @@ To discover all qualities/tracks, the original watch/player page or the master p
 
 ### HLS bitrate estimate refinement
 
-MediaGrab now preserves peak `BANDWIDTH` separately from `AVERAGE-BANDWIDTH` in each HLS variant. Peak bitrate remains available for stream metadata; duration-based size fallback prefers average bitrate when reliable segment measurements are unavailable. Exact byte-range totals and per-quality segment sampling remain higher-confidence sources.
+MediaGrab now preserves peak `BANDWIDTH` separately from `AVERAGE-BANDWIDTH` in each HLS variant. Peak bitrate remains available for stream metadata; duration-based size fallback prefers average bitrate when reliable segment measurements are unavailable. Exact byte-range totals and per-quality segment sampling remain higher-confidence sources. The Chromium and Firefox player scanners also retain hls.js `averageBitrate` values and carry them through candidate normalization and synthetic-master generation, so the browser fallback does not discard player-supplied average rates.
