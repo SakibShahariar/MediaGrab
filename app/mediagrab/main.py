@@ -3912,8 +3912,8 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                         output_format="vtt",
                         metadata="WebVTT · " + self._rendition_label(item, "Subtitles"),
                     )
-            if not variants and not result.renditions:
-                present(original_url, label="Stream", output_format="mp4" if result.has_video_stream else None)
+            if not variants and not result.renditions and not (result.has_video_stream or result.has_audio_stream):
+                present(original_url, label="Stream", output_format=None)
 
         elif result.kind is MediaKind.DASH:
             representations = sorted(result.representations, key=lambda item: (item.height or 0, item.bandwidth or 0), reverse=True)
