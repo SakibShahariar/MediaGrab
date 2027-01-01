@@ -150,6 +150,7 @@ function sendNative(url, type = "add-candidate", extra = {}) {
     format: extra.format || undefined,
     media_kind: extra.media_kind || (extra.kind === "HLS playlist" ? "hls" : extra.kind === "DASH manifest" ? "dash" : undefined),
     audio_url: extra.audio_url || undefined,
+    audio_only: extra.audioOnly === true,
     thumbnail_data: extra.thumbnailData || undefined,
     duration_seconds: extra.duration || undefined,
     width: extra.width || undefined,
@@ -1479,7 +1480,9 @@ async function addSelectedCandidates() {
       const filename = downloadFilename(item.url, item, displayTitle(item.url, item.kind, item.filename, item.language || ""), item.format || null);
       const response = await sendNative(item.url, "add-url", {
         filename, format: item.format || null, kind: item.kind, media_kind: item.mediaKind,
-        audio_url: item.audioUrl, duration: item.duration, width: item.width, height: item.height,
+        audio_url: item.audioUrl, audioOnly: item.audioOnly === true ||
+          (item.kind === "Audio file" && item.mediaKind === "hls"),
+        duration: item.duration, width: item.width, height: item.height,
         size: item.size, estimatedSize: item.estimatedSize, sourcePage: item.sourcePage
       });
       if (!response || response.ok !== true) throw new Error((response && response.error) || "Rejected");
