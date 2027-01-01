@@ -3865,7 +3865,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                             if combined_size is not None and not combined_exact else None
                         ),
                     )
-            if not variants and result.has_video_stream:
+            if not variants and (result.has_video_stream or result.has_audio_stream):
                 details = []
                 if result.duration_seconds is not None:
                     duration_label = format_duration(result.duration_seconds)
@@ -3873,8 +3873,12 @@ class MediaGrabWindow(Adw.ApplicationWindow):
                         details.append("Duration " + duration_label)
                 if result.segment_count is not None:
                     details.append(f"{result.segment_count} parts")
+                audio_only = result.has_audio_stream and not result.has_video_stream
                 present(
-                    original_url, label="Video", output_format="mp4",
+                    original_url,
+                    label="Audio" if audio_only else "Video",
+                    output_format="m4a" if audio_only else "mp4",
+                    audio_only=audio_only,
                     metadata=" · ".join(details),
                     expected_size=(
                         result.estimated_size_bytes if result.size_is_exact else None
