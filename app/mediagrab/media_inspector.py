@@ -276,6 +276,8 @@ def _hls_segment_size(
             return total if total > 0 else None
     except (HTTPError, URLError, TimeoutError, OSError, ValueError):
         return None
+
+
 def _hls_exact_size(playlist_url: str, playlist: str, *, timeout: float, source_page_url: str | None = None) -> int | None:
     """Sum segment and initialization-object lengths only when every object is known.
 

@@ -201,10 +201,10 @@ def test_inspects_hls_variants_and_alternate_tracks(manifest_server):
     assert result.variants[0].duration_seconds == 90.0
     assert result.variants[0].duration_is_complete is True
     assert result.variants[0].estimated_size_bytes == 300
-    # Validated one-byte Range probes provide segment-object estimates, not exact playlist totals.
-    assert result.variants[0].size_is_exact is False
+    # Every segment object in these short variant playlists returned a validated total.
+    assert result.variants[0].size_is_exact is True
     assert result.variants[1].estimated_size_bytes == 250
-    assert result.variants[1].size_is_exact is False
+    assert result.variants[1].size_is_exact is True
     assert [track.kind for track in result.renditions] == ["audio", "subtitles"]
     rendered = format_inspection(result)
     assert "1920x1080" in rendered
@@ -248,6 +248,36 @@ def test_hls_variant_sizes_use_each_renditions_sampled_segments(monkeypatch):
     result = _expand_hls_variants("https://cdn.example/master.m3u8", variants, timeout=2)
 
     assert [item.estimated_size_bytes for item in result] == [4_200_000, 1_100_000]
+    assert all(item.size_is_exact is False for item in result)
+
+
+def test_hls_variant_falls_back_to_its_own_bandwidth_when_segment_ranges_are_unavailable(monkeypatch):
+    from mediagrab.capture import HLSVariant
+    from mediagrab.media_inspector import _expand_hls_variants
+
+    playlist = "#EXTM3U\n#EXTINF:10,\nseg.ts\n#EXT-X-ENDLIST\n"
+    monkeypatch.setattr(
+        "mediagrab.media_inspector._fetch_hls_playlist",
+        lambda url, **_kwargs: (url, playlist),
+    )
+    monkeypatch.setattr(
+        "mediagrab.media_inspector._hls_exact_size",
+        lambda *_args, **_kwargs: None,
+    )
+    monkeypatch.setattr(
+        "mediagrab.media_inspector._summarize_hls_media_playlist",
+        lambda *_args, **_kwargs: (1, 10.0, None, False),
+    )
+    variants = [
+        HLSVariant("https://cdn.example/2160p.m3u8", 8_000_000, 3840, 2160, "avc1"),
+        HLSVariant("https://cdn.example/1080p.m3u8", 2_000_000, 1920, 1080, "avc1"),
+    ]
+
+    result = _expand_hls_variants(
+        "https://cdn.example/master.m3u8", variants, timeout=2,
+    )
+
+    assert [item.estimated_size_bytes for item in result] == [10_000_000, 2_500_000]
     assert all(item.size_is_exact is False for item in result)
 
 
@@ -376,7 +406,7 @@ def test_live_hls_playlist_duration_is_not_reported_as_total(manifest_server):
     assert complete is False
 
 
-def test_inspects_standalone_hls_media_playlist_segments_and_estimates_size(manifest_server):
+def test_inspects_standalone_hls_media_playlist_segments_and_exact_size(manifest_server):
     result = inspect_manifest(manifest_server + "/direct/index.m3u8")
 
     assert result.variants == ()
@@ -384,17 +414,17 @@ def test_inspects_standalone_hls_media_playlist_segments_and_estimates_size(mani
     assert result.segment_count == 3
     assert result.duration_seconds == 18.0
     assert result.estimated_size_bytes == 600
-    assert result.size_is_exact is False
+    assert result.size_is_exact is True
 
 
-def test_standalone_hls_samples_spread_across_large_playlist(manifest_server):
+def test_standalone_hls_exact_segment_totals_when_all_ranges_validate(manifest_server):
     result = inspect_manifest(manifest_server + "/sampled/index.m3u8")
 
     assert result.segment_count == 6
     assert result.duration_seconds == 36.0
-    # All six segments are sampled for this short playlist, not just three.
+    # Every segment object is individually measured because the playlist is short.
     assert result.estimated_size_bytes == 2100
-    assert result.size_is_exact is False
+    assert result.size_is_exact is True
 
 
 def test_standalone_hls_large_playlist_samples_twelve_spread_segments(monkeypatch):
