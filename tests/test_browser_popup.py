@@ -69,7 +69,15 @@ def test_popup_scan_is_user_triggered_and_redacts_secrets_in_display() -> None:
 def test_firefox_and_chromium_popup_implementations_stay_in_sync() -> None:
     firefox = (EXT / "firefox" / "popup.js").read_text(encoding="utf-8")
     chromium = (EXT / "chromium" / "popup.js").read_text(encoding="utf-8")
-    assert firefox == chromium
+    # Browser injection boundaries differ (Firefox wrappedJSObject vs Chromium
+    # MAIN-world execution), but both implementations must expose the same
+    # player-derived HLS grouping contract and shared UI/parser helpers.
+    for source in (firefox, chromium):
+        assert "function buildPlayerHlsMasterText(playerGroup)" in source
+        assert 'hint === "hls-player-group"' in source
+        assert "playerGroup: {levels: playerLevels, audio: playerTracks.audio, subtitles: playerTracks.subtitles}" in source
+        assert "function expandHlsManifest(" in source
+        assert "function expandHlsVariantTree(" in source
     firefox_html = (EXT / "firefox" / "popup.html").read_text(encoding="utf-8")
     chromium_html = (EXT / "chromium" / "popup.html").read_text(encoding="utf-8")
     assert firefox_html == chromium_html
