@@ -258,7 +258,7 @@ for (const browserName of ["firefox", "chromium"]) {
     await settle();
     assert.equal(JSON.stringify(response), JSON.stringify({ok: true, accepted: 5}));
     const candidates = h.session[STORAGE_KEY] || [];
-    assert.equal(candidates.length, 3);
+    assert.equal(candidates.length, 5);
     const manifest = candidates.find(item => item.url.includes("master.m3u8"));
     const audio = candidates.find(item => item.url.endsWith("/en.m4a"));
     const subtitle = candidates.find(item => item.url.endsWith("/en.vtt"));
