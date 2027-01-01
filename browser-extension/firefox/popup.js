@@ -1720,9 +1720,17 @@ async function expandHlsManifest(url, sourceItem, result = null) {
   }
   // EXT-X-MEDIA may appear before or after EXT-X-STREAM-INF entries.
   for (const variant of variants) {
-    const audioTrack = renditions.find(track =>
-      track.kind === "audio" && track.group === variant.audioGroup && track.isDefault) ||
-      renditions.find(track => track.kind === "audio" && track.group === variant.audioGroup);
+    const audioTracks = renditions.filter(track =>
+      track.kind === "audio" && track.group === variant.audioGroup);
+    variant.audioChoices = audioTracks.map(track => ({
+      url: track.url,
+      label: track.name || track.language || "Audio",
+      language: track.language || "",
+      isDefault: track.isDefault === true,
+      autoSelect: track.autoSelect === true
+    }));
+    const audioTrack = audioTracks.find(track => track.isDefault) ||
+      audioTracks.find(track => track.autoSelect) || audioTracks[0];
     variant.audioUrl = audioTrack ? audioTrack.url : null;
   }
   const output = [];
@@ -1782,6 +1790,7 @@ function splitHlsVariantRows(rows) {
         bandwidth: Number(variant.bandwidth) || 0,
         averageBandwidth: Number(variant.averageBandwidth) || 0,
         audioUrl: variant.audioUrl || null,
+        audioChoices: Array.isArray(variant.audioChoices) ? variant.audioChoices : [],
         label: variant.label || (variant.height ? String(variant.height) + "p" : "HLS stream"),
         representationId: variant.representationId || row.representationId || null
       });
@@ -2138,6 +2147,8 @@ function addCandidate(url, item, tabId, pageUrl = "") {
       (Number(right.bandwidth) || 0) - (Number(left.bandwidth) || 0))[0] : null;
   let activeUrl = selectedVariant ? selectedVariant.url : url;
   let activeAudioUrl = selectedVariant ? selectedVariant.audioUrl : item.audioUrl || null;
+  const audioChoices = selectedVariant && Array.isArray(selectedVariant.audioChoices)
+    ? selectedVariant.audioChoices : Array.isArray(item.audioChoices) ? item.audioChoices : [];
   const node = document.createElement("li");
   node.className = "candidate card";
   node.dataset.foundOrder = String(candidateFoundSequence++);
@@ -2305,6 +2316,30 @@ function addCandidate(url, item, tabId, pageUrl = "") {
   });
   actions.append(detailsToggle);
 
+  if (isVideoCandidate && audioChoices.length > 1) {
+    const audioLabel = document.createElement("label");
+    audioLabel.className = "audio-track-select-wrap";
+    audioLabel.textContent = "Audio ";
+    const audioSelect = document.createElement("select");
+    audioSelect.className = "audio-track-select";
+    audioSelect.setAttribute("aria-label", "Audio language");
+    for (const choice of audioChoices) {
+      if (!choice || typeof choice.url !== "string") continue;
+      const option = document.createElement("option");
+      option.value = choice.url;
+      option.textContent = choice.label || choice.language || "Audio";
+      option.selected = choice.url === activeAudioUrl;
+      audioSelect.append(option);
+    }
+    audioSelect.addEventListener("change", () => {
+      activeAudioUrl = audioSelect.value || null;
+      item.audioUrl = activeAudioUrl;
+      if (selectedVariant) selectedVariant.audioUrl = activeAudioUrl;
+    });
+    audioLabel.append(audioSelect);
+    actions.append(audioLabel);
+  }
+
   if (isVideoCandidate || item.kind.includes("Audio") || item.kind.includes("Subtitle")) {
     const thumb = document.createElement("div");
     thumb.className = "thumb";
@@ -2336,6 +2371,7 @@ function addCandidate(url, item, tabId, pageUrl = "") {
   node.dataset.group = groupName;
   item.url = activeUrl;
   item.audioUrl = activeAudioUrl;
+  item.audioChoices = audioChoices;
   node._mediagrabItem = item;
   if (candidateIsBulkDownloadable(node._mediagrabItem)) {
     const selectLabel = document.createElement("label");
