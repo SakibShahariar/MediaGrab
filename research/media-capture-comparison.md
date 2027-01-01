@@ -177,6 +177,26 @@ The browser scanner reads bounded metadata from explicitly exposed hls.js instan
 4. **Live HLS:** Segment count is a snapshot of the current playlist window, not a total file count or final size.
 5. **Live third-party URL verification:** The signed `totallyacdn.app` manifest supplied in the conversation could not be fetched from the research environment. The new tests use controlled local HLS fixtures; they prove parser behavior, not that this specific signed URL is currently valid or that its CDN accepts MediaGrab's request context.
 
+## 5.1 Live player/server changes: ClintGecko's actual observation model
+
+The source review of ClintGecko's built-in WebExtension (app/src/main/assets/clint-ext/background.js) shows why a one-time server-selector crawl is not equivalent:
+
+- Its content-script bundle is registered at document_start with allFrames enabled. This lets the page-side detector run inside newly navigated player iframes, not only in the top document.
+- Its background observer listens to webRequest.onSendHeaders for GET requests across media, XHR/fetch, other, object, object_subrequest, and sub-frame request types. It records the request URL and safe request metadata before the response arrives.
+- For non-direct candidates it keeps a bounded pending-request map and settles observations from response headers/completion, rejecting non-success, tiny, segment, and non-media responses.
+- The native bridge maps WebExtension tab IDs back to the browser view and forwards both network observations and page-discovered media candidates to ClintWebViewClient.
+- MediaCaptureDetector.onRequestObserved handles network-derived URLs; onPageMediaFound handles page/player-derived candidates. Both feed the same per-tab media store.
+
+The key behavior is continuous observation across frames and page/player source discovery. It is not a generic "click every server button" crawler. ClintGecko's own privacy description also says it inspects page content (including media players, links, and player settings) alongside network requests.
+
+### MediaGrab gap and correction
+
+Before this update, MediaGrab primarily used a popup-triggered scan plus a background onHeadersReceived observer limited to media, xmlhttprequest, and other. It had no persistent content script to notice a player source mutation after the popup scan, and did not include sub-frame responses in the network observer.
+
+The current implementation adds a passive content script in every HTTP(S) frame at document start. It observes video/audio/source/track elements, player configuration attributes, inline player configuration, resource timing entries, and DOM/source mutations. New candidates are sent to the background with their frame and source-page identity; the background validates HTTP(S) URLs and stores them in the existing per-tab candidate store. The popup/sidebar's existing session-storage change listener then schedules a refresh. The response observer also includes sub-frame requests.
+
+This is a clean-room behavior implementation; no ClintGecko source code is copied. The content observer does not click server controls, alter playback, or forward cookies/authorization headers. It only reports media URLs and lightweight labels/language metadata.
+
 ## 6. Alternate video-server discovery
 
 The browser extension's explicit same-origin crawl now also recognizes alternate server/embed targets exposed by player iframes and server-like buttons/tabs. It reads common URL-bearing attributes and quoted URLs in inline click handlers without invoking those handlers or changing the active player. These targets are carried as explicit server-page entries so the crawler can distinguish them from ordinary navigation links.
