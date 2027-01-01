@@ -379,3 +379,49 @@ body.sidebar-page .candidate.card { padding: 12px; }
   body:not(.sidebar-page) .brand { flex: 1 1 auto; }
   body:not(.sidebar-page) .topbar-actions { width: 100%; flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-end; }
 }
+
+/* Compact media-first layout: keep the detected resources near the top. */
+main { gap: 7px; padding: 10px; }
+.topbar { min-height: 36px; padding: 0 0 6px; gap: 8px; border-bottom: 1px solid var(--mg-line); }
+.brand { gap: 8px; }
+.mark { flex-basis: 30px; width: 30px; height: 30px; border-radius: 9px; font-size: 14px; }
+.brand h1 { font-size: 14px; }
+.version-label { display: none; }
+.topbar-actions { gap: 5px; }
+.topbar-actions button { min-height: 28px; padding: 5px 8px; font-size: 10px; }
+.desktop-status { max-width: 95px; font-size: 9px; }
+.search-wrap { min-height: 34px; border-radius: 10px; }
+.search-wrap input { padding-block: 5px; }
+.secondary-tools { border: 1px solid var(--mg-line); border-radius: 10px; background: var(--mg-panel); }
+.secondary-tools > summary {
+  min-height: 30px; display: flex; align-items: center; padding: 5px 10px;
+  color: var(--mg-muted); cursor: pointer; font-size: 10px; font-weight: 650;
+}
+.secondary-tools[open] > summary { border-bottom: 1px solid var(--mg-line); }
+.secondary-tools-content { display: grid; gap: 8px; padding: 9px; }
+.secondary-tools-content .selection-toolbar { gap: 7px; }
+.selection-toolbar { gap: 0; padding: 0; border: 0; background: transparent; }
+.selection-primary { min-height: 0; gap: 7px; }
+#selection-summary { font-size: 10px; }
+#bulk-download { min-height: 30px; padding: 5px 10px; border-radius: 8px; box-shadow: none; font-size: 10px; }
+#candidates { gap: 6px; padding-top: 0; }
+.candidate.card { gap: 9px; padding: 8px; border-radius: 11px; }
+.candidate .thumb { flex-basis: 88px; width: 88px; height: 58px; border-radius: 8px; }
+.candidate .title { font-size: 11px; line-height: 1.35; }
+.candidate .meta { gap: 4px; margin-top: 4px; }
+.format-chip, .quality-chip { padding: 2px 5px; font-size: 9px; }
+.candidate .url { margin-top: 3px; }
+.candidate .actions { gap: 5px; margin-top: 6px; }
+.candidate button { min-height: 27px; padding: 4px 8px; }
+.group-heading { padding: 6px 4px 2px; }
+#status, #crawl-status { font-size: 10px; }
+body.sidebar-page main { gap: 7px; padding: 9px; }
+body.sidebar-page .topbar { min-height: 30px; padding: 0 0 5px; }
+body.sidebar-page .brand { display: none !important; }
+body.sidebar-page .topbar-actions { width: 100%; justify-content: flex-end; flex-wrap: nowrap; }
+body.sidebar-page .desktop-status { margin-left: auto; }
+body.sidebar-page .candidate .thumb { flex-basis: 92px; width: 92px; height: 60px; }
+@media (max-width: 350px) {
+  main, body.sidebar-page main { padding: 8px; gap: 6px; }
+  .candidate .thumb, body.sidebar-page .candidate .thumb { flex-basis: 68px; width: 68px; height: 52px; }
+}
