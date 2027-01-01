@@ -437,7 +437,6 @@ def test_killed_service_reaps_real_ffmpeg_child_after_restart(
 ) -> None:
     import shutil
     import subprocess
-    from urllib.parse import urlparse
 
     from mediagrab.task_manager import TaskManager
     from mediagrab.transfer_service import (
@@ -465,20 +464,9 @@ def test_killed_service_reaps_real_ffmpeg_child_after_restart(
     assert len(segment_bytes) > 32768
     segment_requested = threading.Event()
 
-    class SlowHlsHandler(BaseHTTPRequestHandler):
+    class SlowTransportStreamHandler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
-            if urlparse(self.path).path == "/live.m3u8":
-                playlist = (
-                    "#EXTM3U\\n#EXT-X-VERSION:3\\n#EXT-X-TARGETDURATION:30\\n"
-                    "#EXTINF:30.0,\\nsegment.ts\\n#EXT-X-ENDLIST\\n"
-                ).encode()
-                self.send_response(200)
-                self.send_header("Content-Length", str(len(playlist)))
-                self.send_header("Content-Type", "application/vnd.apple.mpegurl")
-                self.end_headers()
-                self.wfile.write(playlist)
-                return
-            if urlparse(self.path).path != "/segment.ts":
+            if self.path.split("?", 1)[0] != "/segment.ts":
                 self.send_error(404)
                 return
             segment_requested.set()
@@ -497,7 +485,7 @@ def test_killed_service_reaps_real_ffmpeg_child_after_restart(
         def log_message(self, *_args: object) -> None:
             pass
 
-    http = ThreadingHTTPServer(("127.0.0.1", 0), SlowHlsHandler)
+    http = ThreadingHTTPServer(("127.0.0.1", 0), SlowTransportStreamHandler)
     http_thread = threading.Thread(target=http.serve_forever, daemon=True)
     http_thread.start()
     env = os.environ.copy()
@@ -524,7 +512,7 @@ def test_killed_service_reaps_real_ffmpeg_child_after_restart(
         assert client is not None
 
         task_id = "service-hard-crash-ffmpeg"
-        url = f"http://127.0.0.1:{http.server_port}/live.m3u8"
+        url = f"http://127.0.0.1:{http.server_port}/segment.ts"
         destination = tmp_path / "stream-output"
         assert client.submit(
             task_id, url, str(destination),
@@ -575,8 +563,6 @@ def test_killed_service_reaps_real_ffmpeg_child_after_restart(
         assert record["temporary_path"] is None
         assert not Path(temporary_path).exists()
 
-        # A pidfd pins the original child; once it exits, a reused numeric PID
-        # cannot be mistaken for the orphan we just reconciled.
         def original_child_is_running() -> bool:
             if _process_start_identity(child_pid) != child_started:
                 return False
