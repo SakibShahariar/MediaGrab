@@ -161,7 +161,8 @@
     const observer = new MutationObserver(records => {
       for (const record of records) {
         if (record.type === "attributes") {
-          if (/^(?:src|data-server-url|data-embed-url|data-iframe-url|data-player-url|data-server|data-server-id)$/.test(record.attributeName || "")) {
+          if ((record.attributeName === "src" && /^(?:IFRAME|FRAME)$/.test(record.target?.tagName || "")) ||
+              /^(?:data-server-url|data-embed-url|data-iframe-url|data-player-url|data-server|data-server-id)$/.test(record.attributeName || "")) {
             notifyPageChange();
           }
           const element = record.target;
