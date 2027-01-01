@@ -1082,16 +1082,16 @@ for (const browserName of EXTENSIONS) {
       "#EXT-X-ENDLIST", ""
     ].join("\n")};
     const observed = [
-      {url:"https://hls.example.net/video/seg-1.ts",size:1000},
-      {url:"https://hls.example.net/video/seg-2.ts",size:2000},
-      {url:"https://hls.example.net/video/seg-3.ts",size:3000}
+      {url:"https://hls.example.net/video/seg-1.ts",size:1000,sizeSource:"content-length"},
+      {url:"https://hls.example.net/video/seg-2.ts",size:2000,sizeSource:"content-length"},
+      {url:"https://hls.example.net/video/seg-3.ts",size:3000,sizeSource:"content-length"}
     ];
     const variantSpecific = [
-      {url:"https://hls.example.net/video/seg-1.ts?rendition=1080",size:1000},
-      {url:"https://hls.example.net/video/seg-2.ts?rendition=1080",size:2000},
-      {url:"https://hls.example.net/video/seg-3.ts?rendition=1080",size:3000},
-      {url:"https://hls.example.net/video/seg-1.ts?rendition=2160",size:9000},
-      {url:"https://hls.example.net/video/seg-2.ts?rendition=2160",size:18000}
+      {url:"https://hls.example.net/video/seg-1.ts?rendition=1080",size:1000,sizeSource:"content-length"},
+      {url:"https://hls.example.net/video/seg-2.ts?rendition=1080",size:2000,sizeSource:"content-length"},
+      {url:"https://hls.example.net/video/seg-3.ts?rendition=1080",size:3000,sizeSource:"content-length"},
+      {url:"https://hls.example.net/video/seg-1.ts?rendition=2160",size:9000,sizeSource:"content-length"},
+      {url:"https://hls.example.net/video/seg-2.ts?rendition=2160",size:18000,sizeSource:"content-length"}
     ];
     const context = {URL, candidateDedupKey:value=>value};
     vm.runInNewContext(code, context);
@@ -1105,7 +1105,7 @@ for (const browserName of EXTENSIONS) {
         "#EXTINF:6,", "seg-1.ts", "#EXTINF:6,", "seg-2.ts",
         "#EXTINF:6,", "seg-3.ts", "#EXT-X-ENDLIST", ""].join("\n")
     };
-    const mappedObserved = [...observed, {url:"https://hls.example.net/video/init.mp4",size:500}];
+    const mappedObserved = [...observed, {url:"https://hls.example.net/video/init.mp4",size:500,sizeSource:"content-length"}];
     assert.deepEqual(
       JSON.parse(JSON.stringify(context.observedHlsPlaylistSize(mappedPlaylist, mappedObserved))),
       {size:6500,segmentCount:3,estimated:false},
@@ -1115,6 +1115,15 @@ for (const browserName of EXTENSIONS) {
       context.observedHlsPlaylistSize(mappedPlaylist, observed),
       null,
       "a missing initialization-map measurement must not be labelled exact"
+    );
+    const partialMapObserved = [
+      ...observed,
+      {url:"https://hls.example.net/video/init.mp4",size:9000,sizeSource:"content-range"}
+    ];
+    assert.equal(
+      context.observedHlsPlaylistSize(mappedPlaylist, partialMapObserved),
+      null,
+      "a 206 Content-Range total must not be mistaken for the initialization object's response size"
     );
     const rangedMap = {...mappedPlaylist, text: mappedPlaylist.text.replace('URI="init.mp4"', 'URI="init.mp4",BYTERANGE="500@0"')};
     assert.equal(
@@ -1136,7 +1145,7 @@ for (const browserName of EXTENSIONS) {
         "#EXTINF:6,", "seg-4.ts?rendition=2160", "#EXT-X-ENDLIST", ""
       ].join("\n")
     };
-    variantSpecific.push({url:"https://hls.example.net/video/seg-3.ts?rendition=2160",size:27000});
+    variantSpecific.push({url:"https://hls.example.net/video/seg-3.ts?rendition=2160",size:27000,sizeSource:"content-length"});
     assert.deepEqual(
       JSON.parse(JSON.stringify(context.observedHlsPlaylistSize(fourKPlaylist, variantSpecific))),
       {size:72000,segmentCount:4,estimated:true,observedSegmentCount:3,observedDuration:18,totalDuration:24},
