@@ -440,7 +440,10 @@ def test_killed_service_reaps_real_ffmpeg_child_after_restart(
     from urllib.parse import urlparse
 
     from mediagrab.task_manager import TaskManager
-    from mediagrab.transfer_service import _process_start_identity
+    from mediagrab.transfer_service import (
+        _process_start_identity, _remove_stale_ffmpeg_output,
+        _stop_matching_ffmpeg,
+    )
 
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
@@ -574,14 +577,31 @@ def test_killed_service_reaps_real_ffmpeg_child_after_restart(
 
         # A pidfd pins the original child; once it exits, a reused numeric PID
         # cannot be mistaken for the orphan we just reconciled.
+        def original_child_is_running() -> bool:
+            if _process_start_identity(child_pid) != child_started:
+                return False
+            try:
+                stat_line = Path(f"/proc/{child_pid}/stat").read_text(encoding="ascii")
+                state = stat_line[stat_line.rfind(")") + 2:].split()[0]
+                return state not in {"Z", "X"}
+            except OSError:
+                return False
+
         deadline = time.monotonic() + 3
-        while time.monotonic() < deadline and _process_start_identity(child_pid) == child_started:
+        while time.monotonic() < deadline and original_child_is_running():
             time.sleep(0.03)
-        assert _process_start_identity(child_pid) != child_started
+        assert not original_child_is_running()
     finally:
         if service_process.poll() is None:
             service_process.kill()
             service_process.wait(timeout=3)
+        if (
+            child_pid is not None and child_started is not None
+            and temporary_path is not None
+            and _process_start_identity(child_pid) == child_started
+        ):
+            if _stop_matching_ffmpeg(child_pid, child_started, temporary_path):
+                _remove_stale_ffmpeg_output(temporary_path)
         if restarted_pid is not None:
             try:
                 _exchange({"command": "shutdown"})
