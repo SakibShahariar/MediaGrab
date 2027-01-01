@@ -1313,7 +1313,7 @@ async function loadHiddenFileTypes() {
     const values = stored && stored[HIDDEN_FILE_TYPES_KEY];
     if (Array.isArray(values)) {
       const allowed = new Set(["documents", "images", "archives", "fonts", "other"]);
-      hiddenFileTypes = new Set(values.map(value => value === "png" || value === "other_images" ? "images" : value).filter(value => allowed.has(value)));
+      hiddenFileTypes = new Set(values.map(value => value === "other_images" ? "images" : value).filter(value => allowed.has(value)));
     }
   } catch (error) {
     console.debug("MediaGrab hidden-file preferences unavailable:", error.message);
