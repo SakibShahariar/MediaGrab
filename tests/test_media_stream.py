@@ -335,7 +335,7 @@ def test_invalid_output_container_is_rejected(tmp_path: Path) -> None:
         )
 
 
-def test_mp4_muxing_failure_explains_container_compatibility(tmp_path: Path, monkeypatch) -> None:
+def test_mp4_failure_without_stderr_remains_unclassified(tmp_path: Path, monkeypatch) -> None:
     task = MediaStreamTask(
         "https://cdn.example/master.m3u8", tmp_path,
         ffmpeg_path="/fake/ffmpeg", output_format="mp4",
@@ -345,11 +345,12 @@ def test_mp4_muxing_failure_explains_container_compatibility(tmp_path: Path, mon
         lambda *_args, **_kwargs: FakeProcess("", 1),
     )
 
-    with pytest.raises(DownloadError, match="chosen MP4 container") as error:
+    with pytest.raises(DownloadError) as error:
         task.run()
 
-    assert "does not re-encode streams" in str(error.value)
-
+    assert "diagnostic: unknown" in str(error.value)
+    assert "does not identify the cause" in str(error.value)
+    assert "chosen MP4 container" not in str(error.value)
 
 def test_stream_state_is_not_overwritten_after_termination(tmp_path: Path, monkeypatch) -> None:
     task = MediaStreamTask(
