@@ -232,7 +232,7 @@ function candidateTitle(url, kind, language = "") {
 
 function readPageMeta(tabId) {
   return api.scripting.executeScript({
-    target: {tabId, allFrames: true},
+    target: {tabId},
     func: () => {
       const videos = [...document.querySelectorAll("video")];
       const video = videos.find((entry) => entry.currentSrc || entry.src || entry.poster) || videos[0] || null;
@@ -393,8 +393,9 @@ function displayTitle(url, kind, serverFilename = "", language = "") {
 }
 
 function scanTab(tabId) {
-  return api.scripting.executeScript({
-    target: {tabId, allFrames: true},
+  const target = {tabId, allFrames: true};
+  const pageScan = api.scripting.executeScript({
+    target,
     func: () => {
       const resources = performance.getEntriesByType("resource").slice(-1000).map((entry) => ({url: entry.name, hint: ""}));
       const candidates = [];
@@ -546,7 +547,8 @@ function scanTab(tabId) {
       };
       const scanPlayerApis = () => {
         try {
-          const jw = window.jwplayer;
+          const pageWindow = window.wrappedJSObject || window;
+          const jw = pageWindow.jwplayer;
           if (typeof jw === "function") {
             for (let index = 0; index < 10; index++) {
               let player;
@@ -557,7 +559,8 @@ function scanTab(tabId) {
           }
         } catch {}
         try {
-          const videojs = window.videojs;
+          const pageWindow = window.wrappedJSObject || window;
+          const videojs = pageWindow.videojs;
           const players = videojs && typeof videojs.getPlayers === "function" ? videojs.getPlayers() : null;
           if (players) {
             for (const key of Object.keys(players).slice(0, 10)) {
@@ -570,7 +573,8 @@ function scanTab(tabId) {
           }
         } catch {}
         try {
-          const player = readPlayerProp(window, "player");
+          const pageWindow = window.wrappedJSObject || window;
+          const player = readPlayerProp(pageWindow, "player");
           const source = player ? readPlayerProp(player, "source") : null;
           if (source && typeof source === "object") scanPlayerList(readPlayerProp(source, "sources"));
         } catch {}
@@ -691,9 +695,104 @@ function scanTab(tabId) {
       const usefulResources = resources.filter((item) => !ignoredImageUrls.has(item.url) && !isKnownTrackingImage(item.url));
       return [...usefulResources, ...candidates, ...subtitleTracks];
     }
-  }).then((results) => Array.isArray(results)
+  });
+  const mainWorldPlayerScan = typeof api.runtime?.getBrowserInfo === "function"
+    ? Promise.resolve([])
+    : api.scripting.executeScript({
+      target,
+      world: "MAIN",
+      func: () => {
+        if (typeof window === "undefined") return [];
+        const found = [];
+        const seen = new Set();
+        const read = (object, name) => {
+          try { return object ? object[name] : undefined; } catch { return undefined; }
+        };
+        const add = (raw, hint, extra = {}) => {
+          if (typeof raw !== "string" || !raw.trim() || found.length >= 300) return;
+          try {
+            const url = new URL(raw.trim(), document.baseURI);
+            if (!/^https?:$/.test(url.protocol) || url.username || url.password) return;
+            url.hash = "";
+            const value = url.href;
+            const key = hint + "|" + value;
+            if (seen.has(key)) return;
+            seen.add(key);
+            found.push({url: value, hint, ...extra});
+          } catch {}
+        };
+        const scanned = new WeakSet();
+        const scanList = (list) => {
+          if (!list || (typeof list !== "object" && typeof list !== "function") || scanned.has(list)) return;
+          scanned.add(list);
+          const count = Math.min(Number(read(list, "length")) || 0, 50);
+          for (let index = 0; index < count; index++) {
+            const item = read(list, index);
+            if (!item) continue;
+            const file = read(item, "file") || read(item, "src") || read(item, "url");
+            if (typeof file === "string") {
+              const type = String(read(item, "type") || "").toLowerCase();
+              const label = read(item, "label") || read(item, "res") || read(item, "size") || read(item, "quality") || "";
+              add(file, type.startsWith("audio/") ? "audio" : "video", {label: String(label).slice(0, 80)});
+            }
+            const sources = read(item, "sources");
+            if (sources && sources !== list) scanList(sources);
+            const tracks = read(item, "tracks");
+            const trackCount = Math.min(Number(read(tracks, "length")) || 0, 50);
+            for (let index = 0; index < trackCount; index++) {
+              const track = read(tracks, index);
+              if (!track) continue;
+              const kind = String(read(track, "kind") || "captions").toLowerCase();
+              if (kind !== "captions" && kind !== "subtitles") continue;
+              const trackUrl = read(track, "file") || read(track, "src");
+              if (typeof trackUrl === "string") add(trackUrl, "subtitle", {
+                label: String(read(track, "label") || "").slice(0, 80),
+                language: String(read(track, "language") || read(track, "srclang") || "").slice(0, 16)
+              });
+            }
+          }
+        };
+        try {
+          const jw = window.jwplayer;
+          if (typeof jw === "function") {
+            for (let index = 0; index < 10; index++) {
+              let player;
+              try { player = jw(index); } catch { break; }
+              if (!player || typeof player.getPlaylist !== "function") break;
+              scanList(player.getPlaylist());
+            }
+          }
+        } catch {}
+        try {
+          const videojs = window.videojs;
+          const players = videojs && typeof videojs.getPlayers === "function" ? videojs.getPlayers() : null;
+          if (players) {
+            for (const key of Object.keys(players).slice(0, 10)) {
+              const player = players[key];
+              if (!player) continue;
+              if (typeof player.currentSources === "function") scanList(player.currentSources());
+              const options = read(player, "options_");
+              if (options) scanList(read(options, "sources"));
+            }
+          }
+        } catch {}
+        try {
+          const player = read(window, "player");
+          const playerSource = player ? read(player, "source") : null;
+          if (playerSource && typeof playerSource === "object") scanList(read(playerSource, "sources"));
+        } catch {}
+        return found;
+      }
+    }).then((results) => Array.isArray(results)
+      ? results.flatMap((item) => Array.isArray(item?.result) ? item.result : [])
+      : []).catch(() => []);
+  const flatten = (results) => Array.isArray(results)
     ? results.flatMap((item) => Array.isArray(item?.result) ? item.result : [])
-    : []);
+    : [];
+  return Promise.all([pageScan, mainWorldPlayerScan]).then(([pageResults, playerResults]) => [
+    ...flatten(pageResults),
+    ...playerResults
+  ]);
 }
 
 async function getObservedCandidates(tabId) {
