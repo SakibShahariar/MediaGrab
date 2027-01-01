@@ -36,7 +36,7 @@ def test_save_and_load_settings_atomically(tmp_path: Path) -> None:
         "reduced_motion": False,
         "mini_window": False,
         "monitor_clipboard": False,
-        "hidden_file_types": ["documents", "png"],
+        "hidden_file_types": ["documents"],
         "routing_rules": [],
         "key_bindings": {
             "add-download": "<Control>n",
@@ -262,9 +262,9 @@ def test_hidden_file_type_preferences_are_persisted_and_validated(tmp_path: Path
     assert defaults["hidden_file_types"] == ["documents", "png"]
     save_settings({
         "download_directory": str(tmp_path / "Downloads"),
-        "hidden_file_types": ["archives", "fonts", "png"],
+        "hidden_file_types": ["archives", "fonts", "images"],
     }, path)
-    assert load_settings(path)["hidden_file_types"] == ["png", "archives", "fonts"]
+    assert load_settings(path)["hidden_file_types"] == ["images", "archives", "fonts"]
     with pytest.raises(ValueError, match="hidden_file_types"):
         save_settings({
             "download_directory": str(tmp_path / "Downloads"),
