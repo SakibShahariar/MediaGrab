@@ -246,8 +246,8 @@ for (const browserName of ["firefox", "chromium"]) {
       pageUrl: "https://watch.example.test/title/42",
       candidates: [
         {url: "https://cdn-a.example.test/master.m3u8?quality=1080", kind: "hls"},
-        {url: "https://cdn-b.example.test/audio/en.m4a", kind: "audio", language: "en"},
-        {url: "https://cdn-b.example.test/captions/en.vtt", kind: "subtitle", language: "en"},
+        {url: "https://cdn-b.example.test/audio/en.m4a", kind: "audio", language: "en", label: "English"},
+        {url: "https://cdn-b.example.test/captions/en.vtt", kind: "subtitle", language: "en", label: "English captions"},
         {url: "https://cdn-b.example.test/captions/pt.srt", kind: "subtitle", language: "pt"},
         {url: "https://cdn-b.example.test/captions/pt/index.m3u8", kind: "subtitle", language: "pt"},
         {url: "javascript:alert(1)", kind: "video"},
@@ -272,8 +272,12 @@ for (const browserName of ["firefox", "chromium"]) {
     const subtitlePlaylist = candidates.find(item => item.url.endsWith("/pt/index.m3u8"));
     assert.equal(manifest.kind, "HLS playlist");
     assert.equal(audio.kind, "Audio resource");
+    assert.equal(audio.language, "en");
+    assert.equal(audio.label, "English");
     assert.equal(subtitle.kind, "Subtitle resource");
     assert.equal(subtitle.mimeType, "text/vtt");
+    assert.equal(subtitle.language, "en");
+    assert.equal(subtitle.label, "English captions");
     assert.equal(subtitleSrt.kind, "Subtitle resource");
     assert.equal(subtitleSrt.mimeType, "application/x-subrip");
     assert.equal(subtitlePlaylist.kind, "Subtitle resource",
