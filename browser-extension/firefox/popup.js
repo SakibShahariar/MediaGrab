@@ -2275,12 +2275,6 @@ function parseCrawlHtml(html, pageUrl) {
       scriptTargets++;
       if (scriptTargets >= 100) break;
     }
-      const before = text.slice(Math.max(0, match.index - 180), match.index);
-      if (!/(?:server|mirror|embed|player|iframe|sources?)/i.test(before)) continue;
-      addPage(match[1], true);
-      scriptTargets++;
-      if (scriptTargets >= 100) break;
-    }
   }
   return {title: doc.title || "", resources, pages};
 }
