@@ -134,6 +134,46 @@ def test_ffmpeg_failure_classification_uses_diagnostic_not_exit_code(
     assert guidance.lower() in message.lower()
 
 
+@pytest.mark.parametrize(("status", "expected_kind"), [
+    (401, "authentication"),
+    (403, "authentication"),
+    (404, "missing_or_expired"),
+    (410, "missing_or_expired"),
+])
+def test_source_specific_ffmpeg_http_failures_allow_explicit_mirror_failover(
+    status: int, expected_kind: str, tmp_path: Path, monkeypatch,
+) -> None:
+    from mediagrab.downloader import DownloadSourceError
+
+    task = MediaStreamTask(
+        "https://cdn.example/master.m3u8", tmp_path, ffmpeg_path="/fake/ffmpeg",
+    )
+    monkeypatch.setattr(
+        "mediagrab.media_stream.subprocess.Popen",
+        lambda *_a, **_k: FakeProcess("", 1, f"HTTP error {status} Source failure"),
+    )
+    with pytest.raises(DownloadSourceError) as error:
+        task.run()
+    assert f"diagnostic: {expected_kind}" in str(error.value)
+    assert not (tmp_path / ".master.mediagrab-part.mkv").exists()
+
+
+def test_transient_ffmpeg_failures_do_not_become_mirror_source_failures(
+    tmp_path: Path, monkeypatch,
+) -> None:
+    from mediagrab.downloader import DownloadSourceError
+
+    task = MediaStreamTask(
+        "https://cdn.example/master.m3u8", tmp_path, ffmpeg_path="/fake/ffmpeg",
+    )
+    monkeypatch.setattr(
+        "mediagrab.media_stream.subprocess.Popen",
+        lambda *_a, **_k: FakeProcess("", 1, "HTTP error 503 Service Unavailable"),
+    )
+    with pytest.raises(DownloadError) as error:
+        task.run()
+    assert not isinstance(error.value, DownloadSourceError)
+    assert "diagnostic: server_or_rate_limit" in str(error.value)
 def test_unknown_ffmpeg_exit_code_is_not_misdiagnosed(tmp_path: Path, monkeypatch) -> None:
     task = MediaStreamTask(
         "https://cdn.example/master.m3u8", tmp_path, ffmpeg_path="/fake/ffmpeg",
