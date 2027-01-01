@@ -1482,7 +1482,10 @@ function candidateDedupKey(url) {
   // as identity was allowing the same file to appear several times.
   const identityParameters = new Set([
     "id", "file", "media_id", "asset_id", "resource_id", "video_id",
-    "document_id", "v"
+    "document_id", "v",
+    // Keep server/mirror identity when a player reuses one endpoint path.
+    "server", "server_id", "serverid", "mirror", "mirror_id",
+    "embed_id", "host_id", "player_id", "stream_id"
   ]);
   const variantParameters = new Set([
     "quality", "resolution", "height", "width", "bitrate", "bandwidth",
