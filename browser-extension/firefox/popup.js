@@ -232,7 +232,7 @@ function candidateTitle(url, kind, language = "") {
 
 function readPageMeta(tabId) {
   return api.scripting.executeScript({
-    target: {tabId},
+    target: {tabId, allFrames: true},
     func: () => {
       const videos = [...document.querySelectorAll("video")];
       const video = videos.find((entry) => entry.currentSrc || entry.src || entry.poster) || videos[0] || null;
@@ -691,7 +691,9 @@ function scanTab(tabId) {
       const usefulResources = resources.filter((item) => !ignoredImageUrls.has(item.url) && !isKnownTrackingImage(item.url));
       return [...usefulResources, ...candidates, ...subtitleTracks];
     }
-  }).then((results) => (results && results[0] && results[0].result) || []);
+  }).then((results) => Array.isArray(results)
+    ? results.flatMap((item) => Array.isArray(item?.result) ? item.result : [])
+    : []);
 }
 
 async function getObservedCandidates(tabId) {
