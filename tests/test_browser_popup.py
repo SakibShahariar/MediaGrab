@@ -211,6 +211,7 @@ def test_popup_shows_rich_candidate_cards_and_queue_status() -> None:
         assert ".candidate.card" in css
         assert ".format-chip" in css
         assert "function formatChip(" in js
+        assert 'if (kind.includes("Subtitle")) return "VTT";' in js
         assert "function cleanPageTitle(" in js
         assert "node.dataset.url = activeUrl" in js
         assert 'node.dataset.format = outputFormat || ""' in js
@@ -287,7 +288,7 @@ def test_popup_uses_clean_filename_titles() -> None:
     source = js[js.index("function displayTitle("):]
     for expression in (
         'kind.includes("HLS") ? "m3u8"',
-        'kind.includes("Subtitle") ? "srt"',
+        'kind.includes("Subtitle") ? "vtt"',
         "return extension ? `${base}.${extension}` : candidateTitle(url, kind, serverFilename, language);",
     ):
         assert expression in source
