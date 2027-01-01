@@ -177,7 +177,15 @@ The browser scanner reads bounded metadata from explicitly exposed hls.js instan
 4. **Live HLS:** Segment count is a snapshot of the current playlist window, not a total file count or final size.
 5. **Live third-party URL verification:** The signed `totallyacdn.app` manifest supplied in the conversation could not be fetched from the research environment. The new tests use controlled local HLS fixtures; they prove parser behavior, not that this specific signed URL is currently valid or that its CDN accepts MediaGrab's request context.
 
-## 6. Interpretation of a direct `video_1080p.m3u8` URL
+## 6. Alternate video-server discovery
+
+The browser extension's explicit same-origin crawl now also recognizes alternate server/embed targets exposed by player iframes and server-like buttons/tabs. It reads common URL-bearing attributes and quoted URLs in inline click handlers without invoking those handlers or changing the active player. These targets are carried as explicit server-page entries so the crawler can distinguish them from ordinary navigation links.
+
+An explicitly identified server/embed page may be on another public HTTP(S) origin. After that transition, ordinary links discovered on the server page remain restricted to that page's own origin; unrelated external links are not followed. The crawl retains its existing page/depth limits, per-page timeout and response-size bounds, omits cookies, and skips inaccessible or unsupported pages. Media candidates retain the page URL and title from which they were found, allowing the user to distinguish resources discovered through different server pages.
+
+This is a bounded discovery pass, not a universal server-switch interpreter. Sites that construct server URLs only after API calls, require a user gesture, or hide their choices inside inaccessible/closed player contexts may still need dedicated site/player support. The extension never clicks server controls or changes playback automatically.
+
+## 7. Interpretation of a direct `video_1080p.m3u8` URL
 
 A URL whose path ends in `video_1080p.m3u8` looks like a single video rendition/media playlist rather than the top-level master playlist, but the path name alone cannot prove its contents.
 
