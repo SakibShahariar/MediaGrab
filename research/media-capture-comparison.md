@@ -159,6 +159,8 @@ Getter's live recorder separately follows changing media playlists, uses media s
 
 Getter's request session carries Referer, User-Agent, selected extra headers and optional cookies. Browser-cookie use can be disabled for incognito and is gated by its cookie preference. MediaGrab should not copy this policy blindly: any authenticated-session handoff needs an explicit user-visible permission, strict origin scoping, private-window isolation and a clear retention policy.
 
+The browser scanner now also reads bounded metadata from explicitly exposed hls.js instances: level URLs, dimensions, bitrate, codecs, frame rate, representation IDs, audio/subtitle group IDs, and track language/name/default/autoselect/channel/codec fields. This is metadata-only inspection; it does not patch hls.js event dispatch or capture private instances. The current candidate pipeline preserves these fields during merging, but does not yet synthesize a fully linked player-derived master when the player hides its original master URL. That relationship reconstruction remains a separate implementation task.
+
 ### Practical implementation priorities for MediaGrab
 
 1. HLS.js event capture and relationship-preserving track metadata, implemented as a separate observer with bounded work and tests.
