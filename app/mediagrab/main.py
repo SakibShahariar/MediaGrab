@@ -3412,6 +3412,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         repeat: str | None = None,
         speed_limit_kbps: int | None = None,
         audio_url: str | None = None,
+        audio_only: bool = False,
         output_format: str | None = None,
         expected_size: int | None = None,
         estimated_size: int | None = None,
@@ -3686,6 +3687,7 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             return self.add_download_url(
                 url,
                 audio_url=audio_url,
+                audio_only=audio_only,
                 output_format=output_format,
                 expected_checksum=selected_checksum,
                 filename=selected_name,
@@ -5316,6 +5318,8 @@ class MediaGrabApplication(Adw.Application):
                     payload["url"], filename=payload.get("title"),
                     output_format=payload.get("format"), expected_size=expected_size,
                     estimated_size=estimated_size,
+                    source_page_url=payload.get("source_page_url"),
+                    audio_only=payload.get("audio_only") is True,
                 )
             elif action == "add-candidate-metadata":
                 accepted = window.add_candidate_url(
@@ -5330,6 +5334,8 @@ class MediaGrabApplication(Adw.Application):
                     payload["url"], filename=payload.get("title"),
                     output_format=payload.get("format") or "mp4", expected_size=expected_size,
                     estimated_size=estimated_size,
+                    source_page_url=payload.get("source_page_url"),
+                    audio_only=payload.get("audio_only") is True,
                 )
             if not accepted:
                 raise ValueError("The browser download handoff was rejected.")
@@ -5344,6 +5350,8 @@ class MediaGrabApplication(Adw.Application):
                 audio_url=payload["audio_url"],
                 output_format=payload.get("format", "mp4"),
                 estimated_size=payload.get("estimated_size"),
+                source_page_url=payload.get("source_page_url"),
+                audio_only=payload.get("audio_only") is True,
             ):
                 raise ValueError("The stream download could not be opened for review.")
             return "Stream download confirmation opened."
@@ -5356,6 +5364,8 @@ class MediaGrabApplication(Adw.Application):
                 payload["url"], audio_url=payload["audio_url"],
                 filename=payload.get("title"), output_format=payload.get("format", "mp4"),
                 estimated_size=payload.get("estimated_size"),
+                source_page_url=payload.get("source_page_url"),
+                audio_only=payload.get("audio_only") is True,
             )
             if not accepted:
                 raise ValueError("The selected stream was rejected or is already queued.")
