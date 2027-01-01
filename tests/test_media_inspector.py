@@ -197,6 +197,43 @@ def test_inspects_hls_variants_and_alternate_tracks(manifest_server):
 
 
 
+def test_hls_variant_sizes_use_each_renditions_sampled_segments(monkeypatch):
+    from mediagrab.capture import HLSVariant
+    from mediagrab.media_inspector import _expand_hls_variants
+
+    playlists = {
+        "https://cdn.example/2160p.m3u8": (
+            "#EXTM3U\n#EXTINF:6,\na.ts\n#EXTINF:6,\nb.ts\n#EXTINF:6,\nc.ts\n#EXT-X-ENDLIST\n"
+        ),
+        "https://cdn.example/1080p.m3u8": (
+            "#EXTM3U\n#EXTINF:6,\na.ts\n#EXTINF:6,\nb.ts\n#EXTINF:6,\nc.ts\n#EXT-X-ENDLIST\n"
+        ),
+    }
+    monkeypatch.setattr(
+        "mediagrab.media_inspector._fetch_hls_playlist",
+        lambda url, **_kwargs: (url, playlists[url]),
+    )
+    monkeypatch.setattr(
+        "mediagrab.media_inspector._hls_exact_size",
+        lambda *_args, **_kwargs: None,
+    )
+    monkeypatch.setattr(
+        "mediagrab.media_inspector._summarize_hls_media_playlist",
+        lambda url, *_args, **_kwargs: (
+            3, 18.0, 4_200_000 if "2160p" in url else 1_100_000, False,
+        ),
+    )
+    variants = [
+        HLSVariant("https://cdn.example/2160p.m3u8", 5_000_000, 3840, 2160, "avc1"),
+        HLSVariant("https://cdn.example/1080p.m3u8", 2_000_000, 1920, 1080, "avc1"),
+    ]
+
+    result = _expand_hls_variants("https://cdn.example/master.m3u8", variants, timeout=2)
+
+    assert [item.estimated_size_bytes for item in result] == [4_200_000, 1_100_000]
+    assert all(item.size_is_exact is False for item in result)
+
+
 def test_collects_subtitle_languages_from_nested_hls_master(manifest_server):
     result = inspect_manifest(manifest_server + "/nested")
     subtitles = [item for item in result.renditions if item.kind == "subtitles"]
