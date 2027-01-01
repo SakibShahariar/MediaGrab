@@ -88,7 +88,7 @@
     observedEventTargets.add(target);
     for (const eventName of events) {
       target.addEventListener(eventName, () => {
-        if (eventName === "loadstart" || eventName === "emptied") notifyPageChange();
+        if (["loadstart", "emptied", "addtrack", "removetrack", "change"].includes(eventName)) notifyPageChange();
         scheduleScan();
       }, true);
     }
