@@ -13,10 +13,12 @@ from pathlib import Path
 from mediagrab.transfer_client import TransferClient, _exchange
 
 
-_PAYLOAD = b"MediaGrab GTK process lifecycle payload\n" * 65536
+_PAYLOAD = b"MediaGrab GTK process lifecycle payload\n" * 262144
 
 
 class _GtkLifecycleHandler(BaseHTTPRequestHandler):
+    slow = True
+
     def do_GET(self) -> None:
         self.send_response(200)
         self.send_header("Content-Length", str(len(_PAYLOAD)))
@@ -27,7 +29,8 @@ class _GtkLifecycleHandler(BaseHTTPRequestHandler):
             for offset in range(0, len(_PAYLOAD), 4096):
                 self.wfile.write(_PAYLOAD[offset:offset + 4096])
                 self.wfile.flush()
-                time.sleep(0.01)
+                if type(self).slow:
+                    time.sleep(0.02)
         except (BrokenPipeError, ConnectionResetError):
             pass
 
@@ -137,8 +140,11 @@ def test_real_gtk_process_can_exit_and_reopen_during_transfer(
             "            print('GTK refused the lifecycle test URL', flush=True)",
             "            os._exit(4)",
             "        added = True",
-            "    if window._rows and window._rows[-1].status_label.get_text() == 'Running':",
-            "        print(json.dumps({'task_id': window._rows[-1].task_id}), flush=True)",
+            "    if window._rows and window._rows[-1].is_active:",
+            "        row = window._rows[-1]",
+            "        record = next((item for item in bridge._client.list() if item['task_id'] == row.task_id), None)",
+            "        if record and record['state'] == 'Running':",
+            "            print(json.dumps({'task_id': row.task_id}), flush=True)",
             "        os._exit(0)",
             "    return GLib.SOURCE_CONTINUE",
             "GLib.timeout_add(20, tick)",
@@ -150,6 +156,9 @@ def test_real_gtk_process_can_exit_and_reopen_during_transfer(
         )
         started = json.loads(first.stdout.strip().splitlines()[-1])
         task_id = started["task_id"]
+        # Let the already-running response finish quickly after the GTK
+        # process has exited, while retaining a long active window beforehand.
+        _GtkLifecycleHandler.slow = False
 
         # A new GTK process reconstructs its row from the queue JSON and
         # reconnects to the still-running service. The terminal snapshot must
