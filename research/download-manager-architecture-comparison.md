@@ -571,7 +571,7 @@ The independent service is now connected to the GTK queue for new and retried tr
 - Schema version 3 adds separate FFmpeg child PID/start-time identity and reserved final-output-path fields. The service checkpoints both the deterministic temporary output path and final path before transfer work begins.
 - FFmpeg is launched in its own session. On service restart, cleanup is attempted only when the recorded PID still has the exact start-time identity, its executable resolves to FFmpeg, and its command line contains the task's exact recorded temporary output path. The process is pinned with a Linux pidfd before signalling, preventing PID reuse from redirecting a signal; uncertain processes or systems without pidfd support are left untouched.
 - On restart, the service also recognizes the narrow atomic-rename crash window: it restores `Completed` only when the recorded final file is a user-owned regular file, the partial path is absent, expected size matches when known, and any requested checksum verifies. Incomplete partials remain `Interrupted` and resumable.
-- CI covers child identity, schema migration, completed-output reconciliation, real FFmpeg orphan termination/output cleanup, service IPC pause/resume/cancel, and an actual GTK-process lifecycle test under Xvfb/DBus. That GTK test kills the GTK process during an active HTTP transfer, lets the independent service finish while GTK is absent, then launches a second GTK process and verifies the same task ID is restored, the completed row is projected, and exactly one completed-history record is written. The dedicated FFmpeg job runs the transfer-service and IPC suite alongside HLS/DASH integration.
+- CI covers child identity, schema migration, completed-output reconciliation, real FFmpeg orphan termination/output cleanup, service IPC pause/resume/cancel, and three actual GTK-process integration scenarios under Xvfb/DBus: completed transfer/history projection after GTK exits, mirror failover after a source-failure snapshot, and service-owned partial-data deletion after reconnect. The restart scenario verifies that the same task ID is restored and exactly one completed-history record is written. The dedicated FFmpeg job runs the transfer-service and IPC suite alongside HLS/DASH integration.
 - The full FFmpeg service-crash scenario is covered end-to-end: CI kills the actual service while a real FFmpeg child is active, restarts the service, and verifies the orphan exits, its temporary output is removed, and the task becomes `Interrupted`.
 - A service-level mirror-failover regression test now exercises the exact retry contract used by GTK: a primary returns a source failure, the same stable task ID is resubmitted against the next mirror after the worker exits, and the retry completes with the expected file contents.
 - Queue JSON now preserves validated stable `task_id` values. The GTK process-restart test exposed that the serializer had previously dropped this field, causing the reopened UI to generate a new ID and miss the service's completed task; a queue-store regression test now protects the round trip.
@@ -579,14 +579,13 @@ The independent service is now connected to the GTK queue for new and retried tr
 
 #### Still unproven or incomplete
 
-- The GTK lifecycle test runs a real GTK application window under Xvfb and a private D-Bus session, but it does not run inside a full GNOME desktop session or exercise the GNOME-specific window-close/quit path.
+- The GTK lifecycle tests run a real GTK application window under Xvfb and a private D-Bus session, but they do not run inside a full GNOME desktop session or exercise GNOME-specific window-close/quit callbacks.
 - FFmpeg descendants, if any, are not yet tracked as a full process tree. Recovery deliberately avoids broad process-group signalling and leaves any process whose executable, start identity, or exact output argument cannot be verified untouched.
-- The old GTK-local worker method remains as unused legacy code and should be removed after the service-backed path has passed runtime and integration coverage.
+- The obsolete GTK-local transfer worker has been removed; new and retried transfers now use the service bridge.
 
 #### Next gates
 
-1. Exercise the GTK close-request/quit behaviour in a real GNOME session, beyond the now-passing Xvfb process-kill/reopen test.
-2. Exercise an actual GTK mirror switch after a service source-failure snapshot, plus partial-data deletion through the service-backed UI. Closed-window completion and history projection are now covered end-to-end by the GTK process test.
-3. Extend child cleanup to descendants only if runtime evidence shows FFmpeg spawns relevant helper processes; the direct-child crash/restart path is now verified.
-4. Verify the complete workflow in a real GNOME session. Fedora RPM CI now builds, installs, and smoke-tests the user-session service under an unprivileged account.
-5. Only after those gates pass, consider the service architecture release-ready and make a release-level version decision.
+1. Exercise GTK close-request/quit behaviour in a real GNOME session, beyond the passing Xvfb process-kill/reopen tests.
+2. Extend child cleanup to descendants only if runtime evidence shows FFmpeg spawns relevant helper processes; the direct-child crash/restart path is already verified.
+3. Verify the complete workflow in a real GNOME session. Fedora RPM CI builds, installs, and smoke-tests the user-session service under an unprivileged account.
+4. Once the GNOME-session gate passes, ship the accumulated compatible fixes as **0.1.51**. There is no need to jump directly to 0.2.0; reserve a minor bump for a deliberate feature-release milestone.
