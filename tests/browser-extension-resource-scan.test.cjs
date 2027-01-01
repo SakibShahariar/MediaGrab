@@ -1103,7 +1103,7 @@ for (const browserName of EXTENSIONS) {
       url: playlistUrl,
       text: ["#EXTM3U",'#EXT-X-MAP:URI="init.mp4"',
         "#EXTINF:6,", "seg-1.ts", "#EXTINF:6,", "seg-2.ts",
-        "#EXTINF:6,", "seg-3.ts", "#EXT-X-ENDLIST", ""].join("\\n")
+        "#EXTINF:6,", "seg-3.ts", "#EXT-X-ENDLIST", ""].join("\n")
     };
     const mappedObserved = [...observed, {url:"https://hls.example.net/video/init.mp4",size:500}];
     assert.deepEqual(
