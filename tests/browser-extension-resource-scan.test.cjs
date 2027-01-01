@@ -73,7 +73,8 @@ for (const browserName of EXTENSIONS) {
     assert.match(source, /async function scanActiveTab\(options = \{\}\)/);
     assert.match(source, /if \(activeScanInProgress\) \{\s*if \(automatic\) autoRefreshQueued = true;\s*return;/);
     assert.match(source, /activeScanInProgress = false;\s*if \(sharedScanLease\) await releaseSharedScan\(sharedScanLease\);\s*(?:if \(pendingSidebarTabSwitch\) \{\s*pendingSidebarTabSwitch = false;\s*scanActiveTab\(\{automatic: true\}\);\s*return;\s*\}\s*)?if \(autoRefreshQueued\) \{\s*autoRefreshQueued = false;\s*scheduleCandidateRefresh\(\);/);
-    const schedulerStart = source.indexOf("function scheduleCandidateRefresh()");
+    const schedulerStart = source.indexOf("function scheduleCandidateRefresh(");
+    assert.notEqual(schedulerStart, -1, "automatic refresh scheduler must exist");
     const schedulerEnd = source.indexOf("\nif (api.storage && api.storage.onChanged)", schedulerStart);
     const scheduler = source.slice(schedulerStart, schedulerEnd);
     assert.equal((scheduler.match(/scanActiveTab\(\{automatic: true\}\)/g) || []).length, 2,
