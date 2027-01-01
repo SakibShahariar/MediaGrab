@@ -1878,15 +1878,17 @@ async function expandHlsManifest(url, sourceItem, result = null) {
       }
     } else if (line && !line.startsWith("#") && pending) {
       const resolution = (pending.RESOLUTION || "").split("x");
+      const width = Number(resolution[0]) || null;
       const height = Number(resolution[1]) || null;
+      const audioOnly = isHlsAudioOnlyVariant(pending);
       variants.push({
-        url: new URL(line, playlist.url).href, height,
+        url: new URL(line, playlist.url).href, width, height,
         bandwidth: Number(pending.BANDWIDTH || pending["AVERAGE-BANDWIDTH"]) || 0,
         averageBandwidth: Number(pending["AVERAGE-BANDWIDTH"]) || 0,
-        audioGroup: pending.AUDIO || "", audioUrl: null,
-        codecs: String(pending.CODECS || ""),
-        audioOnly: isHlsAudioOnlyVariant(pending),
-        label: height ? height + "p" : isHlsAudioOnlyVariant(pending) ? "Audio-only stream" : "Variant " + (variants.length + 1)
+        audioGroup: pending.AUDIO || "", subtitleGroup: pending.SUBTITLES || "",
+        videoGroup: pending.VIDEO || "", frameRate: Number(pending["FRAME-RATE"]) || null,
+        audioUrl: null, codecs: String(pending.CODECS || ""), audioOnly,
+        label: height ? height + "p" : audioOnly ? "Audio-only stream" : "Variant " + (variants.length + 1)
       });
       pending = null;
     }
@@ -2025,6 +2027,14 @@ async function expandHlsVariantTree(variants, sourceItem, state, depth = 0) {
       const nestedGroup = nestedRows.find(row =>
         Array.isArray(row.variants) && row.variants.length > 0);
       if (!nestedGroup) {
+        const auxiliaryRows = nestedRows.filter(row =>
+          row.kind === "Audio file" || row.kind === "Subtitle file");
+        if (auxiliaryRows.length) {
+          state.renditionRows.push(...auxiliaryRows);
+          hideHlsChildUrl(variant.url, state.hiddenChildren);
+          hideHlsChildUrl(result.url, state.hiddenChildren);
+          continue;
+        }
         flattened.push(variant);
         continue;
       }
@@ -2049,6 +2059,14 @@ async function expandHlsVariantTree(variants, sourceItem, state, depth = 0) {
           bandwidth: Number(child.bandwidth) || Number(variant.bandwidth) || 0,
           averageBandwidth: Number(child.averageBandwidth) || Number(variant.averageBandwidth) || 0,
           audioUrl: child.audioUrl || variant.audioUrl || null,
+          audioChoices: Array.isArray(child.audioChoices) && child.audioChoices.length
+            ? child.audioChoices : (variant.audioChoices || []),
+          audioGroup: child.audioGroup || variant.audioGroup || "",
+          subtitleGroup: child.subtitleGroup || variant.subtitleGroup || "",
+          videoGroup: child.videoGroup || variant.videoGroup || "",
+          codecs: child.codecs || variant.codecs || "",
+          frameRate: Number(child.frameRate) || Number(variant.frameRate) || null,
+          width: Number(child.width) || Number(variant.width) || null,
           label: height ? height + "p" : (variant.label || child.label || "Variant")
         });
       }
