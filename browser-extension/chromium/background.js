@@ -45,7 +45,9 @@ function sendUrl(url) {
 }
 
 const STORAGE_KEY = "mediagrabDetectedCandidates";
+const SEGMENT_STORAGE_KEY = "mediagrabObservedSegments";
 const MAX_CANDIDATES = 100;
+const MAX_OBSERVED_SEGMENTS = 512;
 const CANDIDATE_TTL_MS = 30 * 60 * 1000;
 const CANDIDATE_ACTIVITY_REFRESH_MS = 5 * 60 * 1000;
 
@@ -162,6 +164,48 @@ function mutateCandidates(mutator) {
 }
 
 
+let segmentWriteQueue = Promise.resolve();
+
+function rememberObservedSegment(details, metadata) {
+  if (details.statusCode !== 200 || !metadata ||
+      !Number.isSafeInteger(metadata.size) || metadata.size <= 0 ||
+      metadata.sizeSource !== "content-length") return;
+  segmentWriteQueue = segmentWriteQueue.then(async () => {
+    const stored = await api.storage.session.get(SEGMENT_STORAGE_KEY);
+    const current = Array.isArray(stored[SEGMENT_STORAGE_KEY]) ? stored[SEGMENT_STORAGE_KEY] : [];
+    const now = Date.now();
+    const fresh = current.filter(item =>
+      item && typeof item.url === "string" && Number.isInteger(item.tabId) &&
+      Number.isFinite(item.lastSeenAt) && now - item.lastSeenAt >= 0 &&
+      now - item.lastSeenAt < CANDIDATE_TTL_MS
+    );
+    const existing = fresh.find(item => item.tabId === details.tabId && item.url === details.url);
+    if (existing) {
+      existing.size = metadata.size;
+      existing.lastSeenAt = now;
+    } else {
+      fresh.push({tabId:details.tabId, url:details.url, size:metadata.size, lastSeenAt:now});
+    }
+    fresh.sort((a,b) => a.lastSeenAt - b.lastSeenAt);
+    await api.storage.session.set({[SEGMENT_STORAGE_KEY]:fresh.slice(-MAX_OBSERVED_SEGMENTS)});
+  }).catch(error => {
+    console.error("MediaGrab segment observation storage failed:", error.message);
+  });
+  return segmentWriteQueue;
+}
+
+async function removeTabObservedSegments(tabId) {
+  await segmentWriteQueue;
+  const stored = await api.storage.session.get(SEGMENT_STORAGE_KEY);
+  const items = Array.isArray(stored[SEGMENT_STORAGE_KEY]) ? stored[SEGMENT_STORAGE_KEY] : [];
+  await api.storage.session.set({[SEGMENT_STORAGE_KEY]:items.filter(item => item.tabId !== tabId)});
+}
+
+async function clearObservedSegments() {
+  await segmentWriteQueue;
+  await api.storage.session.set({[SEGMENT_STORAGE_KEY]:[]});
+}
+
 function rememberCandidate(details) {
   if (!details) return;
   if (!Number.isInteger(details.tabId) || details.tabId < 0) return;
@@ -169,6 +213,10 @@ function rememberCandidate(details) {
   if (Number.isInteger(details.statusCode) && (details.statusCode < 200 || details.statusCode >= 300)) return;
   const kind = classifyResponse(details);
   const metadata = responseMetadata(details);
+  if (kind === "Media segment") {
+    rememberObservedSegment(details, metadata);
+    return;
+  }
   if (kind && metadata.size !== null) {
     if (typeof console.info === "function") console.info("[MediaGrab size-debug] background response", {
       ...sizeDebugUrl(details.url), tabId: details.tabId, requestType: details.type,
@@ -180,7 +228,7 @@ function rememberCandidate(details) {
   }
   if (!kind) return;
   // A manifest or segment is only one component of a stream, not the final file.
-  if (kind === "HLS playlist" || kind === "DASH manifest" || kind === "Media segment") {
+  if (kind === "HLS playlist" || kind === "DASH manifest") {
     metadata.size = null;
   }
   const update = mutateCandidates((current, now) => {
@@ -214,10 +262,12 @@ return update;
 }
 
 function removeTabCandidates(tabId) {
+  removeTabObservedSegments(tabId).catch(error => console.error("MediaGrab segment cleanup failed:", error.message));
   return mutateCandidates((current) => current.filter((item) => item.tabId !== tabId));
 }
 
 function clearCandidates() {
+  clearObservedSegments().catch(error => console.error("MediaGrab segment cleanup failed:", error.message));
   return mutateCandidates(() => []);
 }
 
