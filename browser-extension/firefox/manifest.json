@@ -19,7 +19,8 @@
     "*://*/*",
     "theme"
   ],
-  "options_ui": { "page": "options.html", "open_in_tab": true },\n  "background": {
+  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "background": {
     "scripts": [
       "background.js"
     ]
