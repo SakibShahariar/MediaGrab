@@ -890,11 +890,16 @@ function scanTab(tabId) {
           for (const instance of instances) {
             const levels = read(instance, "levels");
             const levelCount = Math.min(Number(read(levels, "length")) || 0, 64);
+            const playerLevels = [];
+            const playerTracks = {audio: [], subtitles: []};
+            const instanceUrl = read(instance, "url");
+            let groupAnchor = typeof instanceUrl === "string" ? instanceUrl : "";
             for (let index = 0; index < levelCount; index++) {
               const level = read(levels, index);
               if (!level) continue;
               const rawUrls = read(level, "url");
-              const urls = Array.isArray(rawUrls) ? rawUrls.slice(0, 4) : [rawUrls];
+              const urls = (Array.isArray(rawUrls) ? rawUrls : [rawUrls])
+                .filter(url => typeof url === "string").slice(0, 4);
               const height = Number(read(level, "height")) || null;
               const width = Number(read(level, "width")) || null;
               const bandwidth = Number(read(level, "bitrate") || read(level, "maxBitrate")) || null;
@@ -907,13 +912,17 @@ function scanTab(tabId) {
                 [read(level, "videoCodec"), read(level, "audioCodec")].filter(Boolean).join(",") || "").slice(0, 160);
               const frameRate = Number(read(level, "frameRate")) || null;
               const representationId = String(read(level, "id") ?? read(level, "urlId") ?? "").slice(0, 80);
-              for (const url of urls) if (typeof url === "string") add(url, "video", {
+              playerLevels.push({urls, height, width, bandwidth, audioGroupId, subtitleGroupId,
+                codecs, frameRate, representationId});
+              if (!groupAnchor && urls.length) groupAnchor = urls[0];
+              for (const url of urls) add(url, "video", {
                 label: height ? height + "p" : "", width, height, bandwidth,
                 audioGroupId, subtitleGroupId, codecs, frameRate, representationId
               });
             }
-            for (const [trackType, hint, limit] of [
-              ["audioTracks", "audio", 32], ["subtitleTracks", "subtitle", 32]
+            for (const [trackType, hint, limit, target] of [
+              ["audioTracks", "audio", 32, playerTracks.audio],
+              ["subtitleTracks", "subtitle", 32, playerTracks.subtitles]
             ]) {
               const tracks = read(instance, trackType);
               const count = Math.min(Number(read(tracks, "length")) || 0, limit);
@@ -922,8 +931,8 @@ function scanTab(tabId) {
                 if (!track) continue;
                 const url = read(track, "url");
                 if (typeof url !== "string") continue;
-                add(url, hint, {
-                  language: String(read(track, "lang") || read(track, "language") || "").slice(0, 16),
+                const metadata = {
+                  url, language: String(read(track, "lang") || read(track, "language") || "").slice(0, 16),
                   label: String(read(track, "name") || read(track, "label") || "").slice(0, 80),
                   groupId: String(read(track, "groupId") || "").slice(0, 128),
                   assocLanguage: String(read(track, "assocLang") || "").slice(0, 16),
@@ -931,8 +940,20 @@ function scanTab(tabId) {
                   codec: String(read(track, "audioCodec") || read(track, "textCodec") || "").slice(0, 80),
                   isDefault: read(track, "default") === true,
                   autoSelect: read(track, "autoselect") === true
-                });
+                };
+                target.push(metadata);
+                add(url, hint, metadata);
               }
+            }
+            if (groupAnchor && playerLevels.length) {
+              try {
+                const normalized = new URL(groupAnchor, document.baseURI);
+                if (/^https?:$/.test(normalized.protocol) && !normalized.username && !normalized.password) {
+                  add(normalized.href, "hls-player-group", {
+                    playerGroup: {levels: playerLevels, audio: playerTracks.audio, subtitles: playerTracks.subtitles}
+                  });
+                }
+              } catch {}
             }
           }
         } catch {}
