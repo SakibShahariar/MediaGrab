@@ -169,6 +169,19 @@ def test_build_command_maps_only_av_streams_from_single_input():
     assert "0" not in maps
 
 
+def test_build_command_uses_sanitized_source_page_referer():
+    from mediagrab.media_stream import build_ffmpeg_command
+
+    command = build_ffmpeg_command(
+        "/fake/ffmpeg", "https://cdn.example/video.m3u8?sig=private", "/tmp/out.mkv",
+        source_page_url="https://atlantic.bz/watch/672?session=private#player",
+    )
+    referer_index = command.index("-referer")
+    assert command[referer_index + 1] == "https://atlantic.bz/watch/672"
+    assert command[referer_index] < command.index("-i")
+    assert "session=private" not in " ".join(command)
+
+
 def test_build_command_rejects_credentials_in_selected_tracks():
     from mediagrab.media_stream import build_ffmpeg_command
 
