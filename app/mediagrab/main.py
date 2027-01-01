@@ -5311,11 +5311,7 @@ class MediaGrabApplication(Adw.Application):
 def main() -> int:
     setup_translations()
     app = MediaGrabApplication()
-    try:
-        return app.run(sys.argv)
-    except BaseException:
-        _LOG.exception("application_run_failed", extra={"event": "application_run_failed", "fields": {"pid": os.getpid()}})
-        raise
+    return app.run(sys.argv)
 
 if __name__ == "__main__":
     raise SystemExit(main())
