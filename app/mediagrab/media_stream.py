@@ -45,6 +45,28 @@ def _validate_http_url(url: str, label: str = "URL") -> None:
         raise ValueError(f"{label}s with embedded credentials are not accepted")
 
 
+def _safe_source_referer(source_page_url: str | None, target_url: str) -> str | None:
+    """Sanitize the originating page URL before using it as an HTTP Referer."""
+    if not source_page_url:
+        return None
+    try:
+        from urllib.parse import urlunsplit
+        source = urlparse(source_page_url)
+        target = urlparse(target_url)
+        if (
+            source.scheme not in {"http", "https"} or not source.hostname
+            or source.username is not None or source.password is not None
+            or target.scheme not in {"http", "https"} or not target.hostname
+            or target.username is not None or target.password is not None
+            or (source.scheme == "https" and target.scheme == "http")
+            or (source.scheme == target.scheme and source.netloc == target.netloc and source.path == target.path)
+        ):
+            return None
+        return urlunsplit((source.scheme, source.netloc, source.path or "/", "", ""))
+    except (TypeError, ValueError):
+        return None
+
+
 def build_ffmpeg_command(
     ffmpeg_path: str,
     video_url: str,
@@ -56,6 +78,7 @@ def build_ffmpeg_command(
     dash_video_stream_index: int | None = None,
     audio_only: bool = False,
     proxy_url: str | None = None,
+    source_page_url: str | None = None,
 ) -> list[str]:
     """Build a stream-copy command for a supported output container."""
     if output_format not in _OUTPUT_FORMATS:
@@ -91,6 +114,9 @@ def build_ffmpeg_command(
         ])
         if proxy_url:
             command.extend(["-http_proxy", proxy_url])
+        referer = _safe_source_referer(source_page_url, url)
+        if referer:
+            command.extend(["-referer", referer])
         command.extend(["-i", url])
 
     add_http_input(video_url)
@@ -154,6 +180,7 @@ class MediaStreamTask:
         filename: str | None = None,
         proxy_url: str | None = None,
         audio_only: bool = False,
+        source_page_url: str | None = None,
     ) -> None:
         _validate_http_url(url)
         if output_format not in _OUTPUT_FORMATS:
@@ -174,6 +201,7 @@ class MediaStreamTask:
         self.output_format = output_format
         self.filename = safe_output_filename(filename) if filename else None
         self.proxy_url = proxy_url or None
+        self.source_page_url = source_page_url or None
         self.audio_only = audio_only
         self.dash_video_stream_index = dash_video_stream_index
         self.ffmpeg_path = ffmpeg_path or shutil.which("ffmpeg")
@@ -270,6 +298,7 @@ class MediaStreamTask:
             dash_video_stream_index=self.dash_video_stream_index,
             audio_only=self.audio_only,
             proxy_url=self.proxy_url,
+            source_page_url=self.source_page_url,
         )
         self._set_state("downloading")
         if on_progress:
