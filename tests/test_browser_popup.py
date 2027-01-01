@@ -660,3 +660,29 @@ def test_recheck_keeps_existing_candidate_tiles_visible_until_results_are_ready(
         assert "resetCandidateListForReplacement();" in scan
         assert 'Refresh failed; showing previous results.' in scan
         assert "function resetCandidateListForReplacement()" in source
+
+
+
+def test_persistent_hidden_file_type_preferences_are_available_in_both_extensions() -> None:
+    for browser in ("chromium", "firefox"):
+        directory = EXT / browser
+        manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
+        popup = (directory / "popup.js").read_text(encoding="utf-8")
+        popup_html = (directory / "popup.html").read_text(encoding="utf-8")
+        sidebar_html = (directory / "sidebar.html").read_text(encoding="utf-8")
+        options_html = (directory / "options.html").read_text(encoding="utf-8")
+        options_js = (directory / "options.js").read_text(encoding="utf-8")
+        assert manifest["options_ui"]["page"] == "options.html"
+        assert 'id="extension-settings"' in popup_html
+        assert 'id="extension-settings"' in sidebar_html
+        assert 'data-hidden-type="documents"' in options_html
+        assert 'data-hidden-type="png"' in options_html
+        assert 'data-hidden-type="archives"' in options_html
+        assert 'data-hidden-type="fonts"' in options_html
+        assert 'data-hidden-type="other"' in options_html
+        assert 'const DEFAULT_HIDDEN_FILE_TYPES = ["documents", "png"]' in popup
+        assert 'api.storage.local.get(HIDDEN_FILE_TYPES_KEY)' in popup
+        assert 'api.storage.local.set({[KEY]:values})' in options_js
+        assert "candidateIsHiddenByPreference(node._mediagrabItem)" in popup
+        assert "api.storage.onChanged.addListener" in popup
+        assert "runtime.openOptionsPage()" in popup
