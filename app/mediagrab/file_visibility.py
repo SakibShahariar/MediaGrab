@@ -6,13 +6,12 @@ from pathlib import Path
 
 HIDDEN_FILE_TYPE_KEYS = (
     "documents",
-    "png",
-    "other_images",
+    "images",
     "archives",
     "fonts",
     "other",
 )
-DEFAULT_HIDDEN_FILE_TYPES = ("documents", "png")
+DEFAULT_HIDDEN_FILE_TYPES = ("documents",)
 
 _DOCUMENT_EXTENSIONS = {
     "pdf", "epub", "mobi", "azw", "azw3", "doc", "docx", "xls", "xlsx",
@@ -34,6 +33,11 @@ def validate_hidden_file_types(value: object) -> list[str]:
     if not isinstance(value, (list, tuple, set)) or any(not isinstance(item, str) for item in value):
         raise ValueError("hidden_file_types must be a list of supported names")
     selected = set(value)
+    # Migrate legacy split image preferences to one unified image category.
+    if "png" in selected or "other_images" in selected:
+        selected.discard("png")
+        selected.discard("other_images")
+        selected.add("images")
     unknown = selected.difference(HIDDEN_FILE_TYPE_KEYS)
     if unknown:
         raise ValueError("unknown hidden file types: " + ", ".join(sorted(unknown)))
@@ -41,7 +45,7 @@ def validate_hidden_file_types(value: object) -> list[str]:
 
 
 def load_hidden_file_types(value: object) -> list[str]:
-    """Load a saved preference safely, falling back to document and PNG hiding."""
+    """Load a saved preference safely, falling back to document-only hiding."""
     try:
         return validate_hidden_file_types(value)
     except ValueError:
@@ -70,9 +74,7 @@ def is_hidden_download(
         suffix = Path(source_path).suffix.lower().lstrip(".")
     if "documents" in hidden_types and suffix in _DOCUMENT_EXTENSIONS:
         return True
-    if "png" in hidden_types and suffix == "png":
-        return True
-    if "other_images" in hidden_types and suffix in _OTHER_IMAGE_EXTENSIONS:
+    if "images" in hidden_types and suffix in (_OTHER_IMAGE_EXTENSIONS | {"png"}):
         return True
     if "archives" in hidden_types and suffix in _ARCHIVE_EXTENSIONS:
         return True
