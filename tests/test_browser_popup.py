@@ -676,11 +676,11 @@ def test_persistent_hidden_file_type_preferences_are_available_in_both_extension
         assert 'id="extension-settings"' in popup_html
         assert 'id="extension-settings"' in sidebar_html
         assert 'data-hidden-type="documents"' in options_html
-        assert 'data-hidden-type="png"' in options_html
+        assert 'data-hidden-type="images"' in options_html
         assert 'data-hidden-type="archives"' in options_html
         assert 'data-hidden-type="fonts"' in options_html
         assert 'data-hidden-type="other"' in options_html
-        assert 'const DEFAULT_HIDDEN_FILE_TYPES = ["documents", "png"]' in popup
+        assert 'const DEFAULT_HIDDEN_FILE_TYPES = ["documents"]' in popup
         assert 'api.storage.local.get(HIDDEN_FILE_TYPES_KEY)' in popup
         assert 'api.storage.local.set({[KEY]:values})' in options_js
         assert "candidateIsHiddenByPreference(node._mediagrabItem)" in popup
@@ -701,3 +701,13 @@ def test_hls_segment_response_sizes_reach_the_browser_estimator_without_becoming
         assert 'kind:"Media segment"' in popup
         assert 'if (kind && kind !== "Media segment") upsertCandidate(found' in popup
         assert 'observedHlsPlaylistSize(playlist, observed)' in popup
+
+
+def test_browser_options_unify_image_formats_and_migrate_legacy_preferences() -> None:
+    for browser in ("chromium", "firefox"):
+        options = (ROOT / "browser-extension" / browser / "options.html").read_text(encoding="utf-8")
+        script = (ROOT / "browser-extension" / browser / "options.js").read_text(encoding="utf-8")
+        assert 'data-hidden-type="images"' in options
+        assert 'data-hidden-type="png"' not in options
+        assert 'const DEFAULTS = ["documents"]' in script
+        assert 'value==="png"||value==="other_images"?"images":value' in script
