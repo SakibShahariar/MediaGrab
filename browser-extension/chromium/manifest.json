@@ -14,7 +14,10 @@
     "storage",
     "sidePanel"
   ],
-  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
   "background": {
     "service_worker": "background.js"
   },
@@ -37,5 +40,18 @@
   },
   "host_permissions": [
     "*://*/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "media-observer.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
+    }
   ]
 }
