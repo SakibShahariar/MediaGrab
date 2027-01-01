@@ -394,7 +394,7 @@ function displayTitle(url, kind, serverFilename = "", language = "") {
 
 function scanTab(tabId) {
   return api.scripting.executeScript({
-    target: {tabId},
+    target: {tabId, allFrames: true},
     func: () => {
       const resources = performance.getEntriesByType("resource").slice(-1000).map((entry) => ({url: entry.name, hint: ""}));
       const candidates = [];
