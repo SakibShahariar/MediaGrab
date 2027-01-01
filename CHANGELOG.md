@@ -1,3 +1,7 @@
+## 0.1.58
+
+- Estimate separate HLS audio renditions from their own completed media playlists and include the selected audio track in the combined video-download size; leave the total unknown when either selected component cannot be estimated.
+
 ## 0.1.57
 
 - Restrict duration-based DASH estimates to single-period static MPDs; avoid applying the full presentation duration independently to each representation in a multi-period manifest.
