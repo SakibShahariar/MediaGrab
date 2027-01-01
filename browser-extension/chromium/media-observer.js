@@ -7,7 +7,6 @@
   const MAX_SCRIPT_CHARS = 512 * 1024;
   const sent = new Set();
   let scheduled = false;
-  let lastScanAt = 0;
 
   function normalize(raw) {
     if (typeof raw !== "string" || !raw.trim() || raw.length > MAX_URL_LENGTH) return "";
@@ -113,9 +112,6 @@
     scheduled = true;
     setTimeout(() => {
       scheduled = false;
-      const now = Date.now();
-      if (now - lastScanAt < 250) return;
-      lastScanAt = now;
       scanDom();
       scanPerformance();
       flush();
