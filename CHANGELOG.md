@@ -2,6 +2,8 @@
 
 - Add a persistent browser-extension settings page to hide document files, PNG images, archives, fonts, and other downloadable resources from detected results; document and PNG hiding are enabled by default, with immediate updates in open popups and sidebars.
 
+- Include observed HLS `EXT-X-MAP` initialization objects in exact and sampled VOD size totals, and reject map byte-range totals unless the selected range can be measured safely.
+
 - Preserve peak HLS `BANDWIDTH` separately from `AVERAGE-BANDWIDTH`; use average bitrate for duration-based size fallback when segment probes cannot provide a reliable estimate, while retaining per-quality segment sampling as the higher-confidence source.
 
 - Recognize standalone HLS audio playlists when their segment or initialization-object suffix unambiguously identifies an audio container; expose them as audio-only downloads and estimate their segment totals without misclassifying multiplexed `.ts` playlists as audio-only or ambiguous `.m4s`/`.mp4` CMAF playlists as video; retain bounded VOD size summaries when a CMAF stream type is unknown. Inspect explicitly exposed hls.js instances for alternate quality playlists and external audio/subtitle tracks, preserving bitrate, codecs, frame rate, representation IDs, track-group IDs, language, default/autoselect, channel and codec metadata without patching page APIs or collecting request headers. When no usable master is exposed, synthesize an in-memory HLS master from player level and track-group metadata so compatible quality/audio/subtitle choices remain linked; a fetched master remains authoritative. Expose every compatible external audio language as a per-quality selector and keep the selected rendition attached to the video download handoff.
