@@ -185,7 +185,7 @@ function formatChip(url, kind) {
   if (match) return match[1].toUpperCase();
   if (kind.includes("HLS")) return "M3U8";
   if (kind.includes("DASH")) return "MPD";
-  if (kind.includes("Subtitle")) return "SRT";
+  if (kind.includes("Subtitle")) return "VTT";
   return kind.split(" ")[0].toUpperCase();
 }
 
