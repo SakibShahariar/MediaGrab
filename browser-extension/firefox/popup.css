@@ -430,3 +430,6 @@ body.sidebar-page .candidate .thumb { flex-basis: 92px; width: 92px; height: 60p
 
 /* Do not reserve vertical space for inactive live-status messages. */
 #status:empty, #crawl-status:empty { display: none; }
+
+.settings-link { justify-self: start; min-height: 30px; padding: 5px 10px; border: 1px solid var(--mg-line, var(--border)); border-radius: 8px; background: var(--mg-panel, var(--surface-raised)); color: var(--browser-popup-text, CanvasText); font: inherit; font-size: 10px; font-weight: 650; cursor: pointer; }
+.settings-link:hover { border-color: var(--accent); }
