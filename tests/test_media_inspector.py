@@ -76,9 +76,9 @@ def manifest_server():
             elif self.path == "/sampled/index.m3u8":
                 body, content_type = (
                     b"#EXTM3U\n" + b"".join(
-                        f"#EXTINF:6.0,\\nseg{index}.ts\\n".encode()
+                        f"#EXTINF:6.0,\nseg{index}.ts\n".encode()
                         for index in range(1, 7)
-                    ) + b"#EXT-X-ENDLIST\\n",
+                    ) + b"#EXT-X-ENDLIST\n",
                     "application/vnd.apple.mpegurl",
                 )
             elif self.path == "/nested":
