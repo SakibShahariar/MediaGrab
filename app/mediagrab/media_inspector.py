@@ -355,18 +355,35 @@ def _expand_hls_variants(
                 _hls_exact_size(final_url, playlist, timeout=timeout, source_page_url=source_page_url)
                 if complete else None
             )
-            estimate = (
-                round(variant.bandwidth * duration / 8)
-                if exact_size is None and variant.bandwidth and duration is not None and complete
-                else exact_size
+            sampled_size = None
+            sampled_exact = False
+            segment_count = sum(
+                1 for line in playlist.splitlines()
+                if line.strip().startswith("#EXTINF:")
             )
+            if complete and exact_size is None:
+                # A variant must be estimated from its own media segments,
+                # not only from the master playlist's peak BANDWIDTH value.
+                # This mirrors Clint's bounded segment sampling and keeps 4K
+                # and 1080p estimates distinct when their actual rates differ.
+                (
+                    sampled_count, sampled_duration, sampled_size, sampled_exact,
+                ) = _summarize_hls_media_playlist(
+                    final_url, playlist, timeout=timeout,
+                    source_page_url=source_page_url,
+                )
+                segment_count = sampled_count or segment_count
+                duration = sampled_duration or duration
+            estimate = exact_size if exact_size is not None else sampled_size
+            if estimate is None and variant.bandwidth and duration is not None and complete:
+                estimate = round(variant.bandwidth * duration / 8)
             output.append(dataclass_replace(
                 variant,
                 duration_seconds=duration,
                 estimated_size_bytes=estimate,
                 duration_is_complete=complete,
-                size_is_exact=exact_size is not None,
-                segment_count=sum(1 for line in playlist.splitlines() if line.strip().startswith("#EXTINF:")),
+                size_is_exact=exact_size is not None or sampled_exact,
+                segment_count=segment_count,
             ))
     return output
 
