@@ -384,6 +384,8 @@ for (const browserName of EXTENSIONS) {
     assert.ok(source.includes("source_page_url: extra.sourcePage || pageMeta.pageUrl || undefined,"));
     assert.ok(source.includes("sourcePage: liveItem.sourcePage"));
     assert.ok(source.includes("sourcePage: item.sourcePage"));
+    assert.ok(source.includes('sourcePage: typeof item.sourcePage === "string" ? item.sourcePage : ""'));
+    assert.ok(source.includes("const sourcePage = (() => { try { return location.href; } catch { return \"\"; } })();"));
   });
 
   test(browserName + ": handles failed pages and stops promptly on cancellation", async () => {
