@@ -2826,6 +2826,8 @@ async function scanActiveTab(options = {}) {
         const flattened = await expandHlsVariantTree(group.variants, sourceItem, state);
         if (flattened.length) group.variants = flattened;
         const variantKeys = new Set(group.variants.map(variant => candidateDedupKey(variant.url)));
+        hiddenHlsChildren.add(candidateDedupKey(playerItem.url));
+        for (const key of variantKeys) hiddenHlsChildren.add(key);
         for (const [key, candidate] of expanded.entries()) {
           if (candidateDedupKey(candidate.url) === candidateDedupKey(playerItem.url) ||
               variantKeys.has(candidateDedupKey(candidate.url))) expanded.delete(key);
