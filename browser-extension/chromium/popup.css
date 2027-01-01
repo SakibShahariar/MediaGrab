@@ -46,6 +46,8 @@ button.secondary { flex: 0 0 auto; }
 .quality-chip { background: color-mix(in srgb, CanvasText 9%, Canvas); color: var(--muted); }
 .candidate .url { margin-top: 3px; overflow-wrap: anywhere; color: var(--muted); font-size: 9px; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 5px; }
+.audio-track-select-wrap { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 10px; }
+.audio-track-select { max-width: 142px; min-height: 26px; padding: 3px 6px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-raised); color: inherit; font: inherit; }
 .candidate button { min-height: 26px; padding: 4px 8px; font-size: 10px; }
 .candidate button.download { border-color: transparent; background: var(--accent); color: var(--accent-text); font-weight: 750; }
 .candidate button.review { background: transparent; }
