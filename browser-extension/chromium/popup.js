@@ -128,6 +128,17 @@ function sendNativeMessage(message) {
   });
 }
 
+function safeSourcePageUrl(value) {
+  if (typeof value !== "string" || !value.trim()) return null;
+  try {
+    const parsed = new URL(value);
+    if (!/^https?:$/.test(parsed.protocol) || parsed.username || parsed.password) return null;
+    parsed.search = "";
+    parsed.hash = "";
+    return parsed.href;
+  } catch { return null; }
+}
+
 function sendNative(url, type = "add-candidate", extra = {}) {
   const expectedSize = Number.isSafeInteger(extra.size) && extra.size >= 0
     && !extra.estimatedSize && !extra.audio_url
@@ -145,7 +156,8 @@ function sendNative(url, type = "add-candidate", extra = {}) {
   });
   return sendNativeMessage({
     version: 1, type, url,
-    source_page_url: extra.sourcePage || pageMeta.pageUrl || undefined,
+    source_page_url: safeSourcePageUrl(extra.sourcePage) ||
+      safeSourcePageUrl(pageMeta.pageUrl) || undefined,
     title: safeFilenamePart(extra.filename || extra.title || pageMeta.title) || undefined,
     format: extra.format || undefined,
     media_kind: extra.media_kind || (extra.kind === "HLS playlist" ? "hls" : extra.kind === "DASH manifest" ? "dash" : undefined),
