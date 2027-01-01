@@ -154,7 +154,6 @@ def _recovered_completed_output(task: dict[str, Any]) -> tuple[str, int] | None:
         if (
             not stat.S_ISREG(metadata.st_mode)
             or metadata.st_uid != os.getuid()
-            or metadata.st_size <= 0
         ):
             return None
         expected_bytes = task.get("expected_bytes")
