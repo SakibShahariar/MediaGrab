@@ -1,3 +1,8 @@
+## 0.1.55
+
+- Keep HLS byte-range estimates scoped to the bytes selected by the playlist; do not replace a selected-range total with the larger Content-Length of its shared backing object.
+- Add a maintained ClintGecko implementation study covering HLS/DASH estimation, stream recovery, authentication context, retries, and lifecycle differences, with explicit MediaGrab implementation priorities.
+
 ## 0.1.54
 
 - Use HLS AVERAGE-BANDWIDTH directly for browser-side size estimates instead of discounting it as though it were peak BANDWIDTH.
