@@ -11,6 +11,18 @@ These instructions apply to the entire repository. Follow any more specific `AGE
 - Preserve existing architecture, public interfaces, user data, compatibility, and project conventions unless a change is necessary and justified.
 - Do not assume a language, framework, package manager, build system, or test command. Discover and use what this repository actually provides.
 
+## UI/UX Skill Routing
+
+Reusable design skills are vendored under `.agents/skills/`. Load the relevant `SKILL.md` before substantial UI design, implementation, or review:
+
+- **GTK4/libadwaita (primary MediaGrab frontend):** `.agents/skills/gtk-ui-ux-engineer/SKILL.md`.
+- **Qt visual design:** `.agents/skills/qt-ui-design/SKILL.md`.
+- **QML implementation:** `.agents/skills/qt-qml/SKILL.md`.
+- **Screenshot reconstruction:** `.agents/skills/screenshot-to-qml/SKILL.md` when converting a screenshot/mockup/HTML into Qt Quick.
+- **PySide6/PyQt design:** `.agents/skills/py-side6-gui-design/SKILL.md` only for Python Qt Widgets/PySide6 work or a deliberate port.
+
+Do not apply Qt/PySide6 implementation advice to the GTK application, and do not migrate frameworks merely because a skill is available. Preserve the current toolkit, architecture, product behavior, accessibility, performance, and user requirements. The vendored copies include each upstream `SKILL.md` and licence; companion references/scripts remain upstream and should be fetched only when a task needs them. See `.agents/skills/README.md`.
+
 ## Issue Triage and Implementation
 
 - Prioritize existing, actionable open issues over speculative features or cosmetic churn.
