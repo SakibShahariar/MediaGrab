@@ -248,21 +248,31 @@ for (const browserName of ["firefox", "chromium"]) {
         {url: "https://cdn-a.example.test/master.m3u8?quality=1080", kind: "hls"},
         {url: "https://cdn-b.example.test/audio/en.m4a", kind: "audio", language: "en"},
         {url: "https://cdn-b.example.test/captions/en.vtt", kind: "subtitle", language: "en"},
+        {url: "https://cdn-b.example.test/captions/pt.srt", kind: "subtitle", language: "pt"},
+        {url: "https://cdn-b.example.test/captions/pt/index.m3u8", kind: "subtitle", language: "pt"},
         {url: "javascript:alert(1)", kind: "video"},
         {url: "https://user:pass@cdn.example.test/private.mp4", kind: "video"}
       ]
     }, {tab: {id: 73}, frameId: 4, url: "https://embed.example.test/player/42"}, value => { response = value; });
     assert.ok(handled.includes(true), "the background keeps the async response channel open");
     await settle();
-    assert.equal(JSON.stringify(response), JSON.stringify({ok: true, accepted: 3}));
+    assert.equal(JSON.stringify(response), JSON.stringify({ok: true, accepted: 5}));
     const candidates = h.session[STORAGE_KEY] || [];
     assert.equal(candidates.length, 3);
     const manifest = candidates.find(item => item.url.includes("master.m3u8"));
     const audio = candidates.find(item => item.url.endsWith("/en.m4a"));
     const subtitle = candidates.find(item => item.url.endsWith("/en.vtt"));
+    const subtitleSrt = candidates.find(item => item.url.endsWith("/pt.srt"));
+    const subtitlePlaylist = candidates.find(item => item.url.endsWith("/pt/index.m3u8"));
     assert.equal(manifest.kind, "HLS playlist");
     assert.equal(audio.kind, "Audio resource");
     assert.equal(subtitle.kind, "Subtitle resource");
+    assert.equal(subtitle.mimeType, "text/vtt");
+    assert.equal(subtitleSrt.kind, "Subtitle resource");
+    assert.equal(subtitleSrt.mimeType, "application/x-subrip");
+    assert.equal(subtitlePlaylist.kind, "Subtitle resource",
+      "an HLS subtitle rendition must not be misclassified as a video master playlist");
+    assert.equal(subtitlePlaylist.mimeType, "application/vnd.apple.mpegurl");
     assert.ok(candidates.every(item => item.tabId === 73 && item.frameId === 4));
     assert.ok(candidates.every(item => item.sourcePage === "https://embed.example.test/player/42"));
     assert.ok(candidates.every(item => !("requestHeaders" in item)));
