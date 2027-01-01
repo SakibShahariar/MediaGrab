@@ -136,7 +136,7 @@ def test_fatal_signal_traceback_file_is_private_and_included_in_diagnostics(tmp_
         with crash_path.open("a", encoding="utf-8") as stream:
             stream.write("Fatal Python error: Segmentation fault\n  File \"/home/example/app.py\", line 42\n")
         exported = read_diagnostics(path)
-        assert "Native crash tracebacks" in exported
+        assert "UI native crash tracebacks" in exported
         assert "Segmentation fault" in exported
         assert str(Path.home()) not in exported
     finally:
