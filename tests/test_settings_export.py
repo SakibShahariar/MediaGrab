@@ -104,7 +104,7 @@ def test_invalid_exports_are_rejected_without_changing_existing_settings(
         "reduced_motion": False,
         "mini_window": False,
         "monitor_clipboard": False,
-        "hidden_file_types": ["documents", "png"],
+        "hidden_file_types": ["documents"],
         "routing_rules": [],
         "key_bindings": {
             "add-download": "<Control>n",
