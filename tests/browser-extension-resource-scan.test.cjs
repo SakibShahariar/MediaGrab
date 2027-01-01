@@ -445,6 +445,16 @@ for (const browserName of EXTENSIONS) {
       identityContext.candidateDedupKey("https://cdn.example.org/download?id=beta&token=2"),
       "stable resource IDs must remain distinct even when the endpoint path is shared"
     );
+    assert.notEqual(
+      identityContext.candidateDedupKey("https://cdn.example.org/stream.m3u8?server=one&token=old"),
+      identityContext.candidateDedupKey("https://cdn.example.org/stream.m3u8?server=two&token=new"),
+      "switching server IDs on a shared endpoint must produce a distinct candidate"
+    );
+    assert.equal(
+      identityContext.candidateDedupKey("https://cdn.example.org/stream.m3u8?server=one&token=old"),
+      identityContext.candidateDedupKey("https://cdn.example.org/stream.m3u8?server=one&token=rotated"),
+      "rotating a signed token on the same server must not create a duplicate"
+    );
   });
 
 
