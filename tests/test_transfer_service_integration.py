@@ -128,7 +128,7 @@ class _SlowPayloadHandler(BaseHTTPRequestHandler):
         for offset in range(0, len(self.payload), 1024):
             self.wfile.write(self.payload[offset:offset + 1024])
             self.wfile.flush()
-            time.sleep(0.004)
+            time.sleep(0.02)
 
     def log_message(self, *_args: object) -> None:
         pass
@@ -195,8 +195,12 @@ def test_bridge_process_can_exit_and_reconnect_while_service_finishes(
         ])
         ui_exit = subprocess.run(
             [sys.executable, "-c", gui_process_script],
-            check=True, capture_output=True, text=True,
+            check=False, capture_output=True, text=True,
             env=env, timeout=8,
+        )
+        assert ui_exit.returncode == 0, (
+            f"UI bridge process failed: stdout={ui_exit.stdout!r} "
+            f"stderr={ui_exit.stderr!r}"
         )
         assert json.loads(ui_exit.stdout)["state"] == "Running"
 
