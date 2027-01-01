@@ -585,7 +585,7 @@ The independent service is now connected to the GTK queue for new and retried tr
 #### Next gates
 
 1. Run a real HTTP download, terminate the GTK process (not just hide its window), relaunch GTK, and verify that the same task continues and reconnects without duplicate submission. The bridge-only process lifecycle is now covered, but the actual GTK window lifecycle still needs a GNOME-session test.
-2. Exercise pause, resume, cancel, mirror failover, completed-file history, and partial-data deletion through the service-backed UI.
+2. Pause/resume/cancel are now covered through service IPC. Still exercise mirror failover, completed-file history, and partial-data deletion through the service-backed GTK UI.
 3. Run a full FFmpeg service-crash test: kill the service while FFmpeg is active, restart it, and verify child termination plus temporary-output cleanup; extend to descendant tracking only if FFmpeg actually spawns relevant child processes.
 4. Verify the complete workflow in a real GNOME session and confirm the Fedora package installs/starts the service correctly.
 5. Only after those gates pass, consider the service architecture release-ready and make a release-level version decision.
