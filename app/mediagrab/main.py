@@ -23,10 +23,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
 from mediagrab import __version__
 from mediagrab.downloader import (
-    DownloadError,
-    DownloadPaused,
     DownloadProgress,
-    DownloadSourceError,
     DownloadTask,
     filename_from_url,
     safe_output_filename,
@@ -820,7 +817,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         self._next_repeat: str | None = None
         self._pending_downloads: list[DownloadRow] = []
         self._active_downloads: set[DownloadRow] = set()
-        self._download_threads: dict[DownloadRow, threading.Thread] = {}
         self._service_bridge: TransferBridge | None = None
         self._service_connected = False
         self._service_rows: set[str] = set()
@@ -4788,36 +4784,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
         message = "Download added to queue." if was_detected else "Retry added to queue."
         self.toast_overlay.add_toast(Adw.Toast.new(message))
 
-    def _run_download(self, task: DownloadTask, row: DownloadRow) -> None:
-        log_event(_LOG, "download_started", url=row.url)
-        log_event(_LOG, "download_worker_entered", pid=os.getpid(), ppid=os.getppid(), thread_id=threading.get_ident(), thread_name=threading.current_thread().name, task_kind="media_stream" if isinstance(task, MediaStreamTask) else "direct_http", url=row.url)
-        try:
-            target = task.run(
-                lambda progress: GLib.idle_add(row.update_progress, progress)
-            )
-            log_event(_LOG, "download_completed", url=row.url, destination=str(target))
-            GLib.idle_add(self._download_finished, row, "Completed", str(target))
-        except DownloadPaused as exc:
-            log_event(_LOG, "download_paused", url=row.url)
-            GLib.idle_add(self._download_finished, row, "Paused", str(exc))
-        except DownloadSourceError as exc:
-            log_event(_LOG, "download_source_failed", level=40, url=row.url, error=str(exc))
-            GLib.idle_add(self._download_finished, row, "Failed", str(exc), True)
-        except DownloadError as exc:
-            state = "Cancelled" if task.state == "cancelled" else "Failed"
-            log_event(_LOG, "download_failed" if state == "Failed" else "download_cancelled", level=40 if state == "Failed" else 20, url=row.url, error=str(exc))
-            GLib.idle_add(self._download_finished, row, state, str(exc))
-        except Exception as exc:  # Keep an unexpected worker error from silently losing the queue row.
-            log_event(_LOG, "download_unexpected_error", level=40, url=row.url, error=str(exc), error_type=type(exc).__name__)
-            GLib.idle_add(
-                self._download_finished,
-                row,
-                "Failed",
-                f"Unexpected error ({type(exc).__name__}): {exc}",
-            )
-        finally:
-            log_event(_LOG, "download_worker_returned", pid=os.getpid(), thread_id=threading.get_ident(), task_kind="media_stream" if isinstance(task, MediaStreamTask) else "direct_http", url=row.url)
-
     def _send_download_notification(self, row: DownloadRow, state: str, detail: str) -> None:
         if not self.notifications_enabled or state not in {"Completed", "Failed", "Paused"}:
             return
@@ -4873,7 +4839,6 @@ class MediaGrabWindow(Adw.ApplicationWindow):
             return True
         row.is_active = False
         self._active_downloads.discard(row)
-        self._download_threads.pop(row, None)
         if state == "Completed" and row.replacement_target and row.replacement_signature:
             try:
                 replace_completed_download(detail, row.replacement_target, row.replacement_signature)
