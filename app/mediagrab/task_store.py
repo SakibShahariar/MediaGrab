@@ -359,7 +359,7 @@ class TaskStore:
         unknown = set(changes) - _MUTABLE_FIELDS
         if unknown:
             raise ValueError(f"unsupported task fields: {', '.join(sorted(unknown))}")
-        for key in ("bytes_received", "expected_bytes", "process_pid"):
+        for key in ("bytes_received", "expected_bytes", "process_pid", "child_process_pid"):
             value = changes.get(key)
             if value is not None and (
                 not isinstance(value, int) or isinstance(value, bool) or value < 0
