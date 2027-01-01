@@ -2985,11 +2985,16 @@ function observedHlsPlaylistSize(playlist, observedCandidates) {
   if (!playlist || typeof playlist.text !== "string" || typeof playlist.url !== "string") return null;
   const lines = playlist.text.split(/\r?\n/).map(line => line.trim());
   const segments = [];
+  const initialization = [];
   let pendingDuration = null;
   let hasByteRanges = false;
   for (const line of lines) {
     if (line.startsWith("#EXT-X-BYTERANGE")) hasByteRanges = true;
-    else if (line.startsWith("#EXTINF:")) {
+    else if (line.startsWith("#EXT-X-MAP:")) {
+      if (/\\bBYTERANGE=/.test(line)) hasByteRanges = true;
+      const mapUri = line.match(/(?:^|,)URI="([^"]+)"/);
+      if (mapUri) initialization.push(new URL(mapUri[1], playlist.url).href);
+    } else if (line.startsWith("#EXTINF:")) {
       const duration = Number.parseFloat(line.slice(8).split(",")[0]);
       pendingDuration = Number.isFinite(duration) && duration > 0 ? duration : null;
     } else if (line && !line.startsWith("#")) {
@@ -3020,6 +3025,13 @@ function observedHlsPlaylistSize(playlist, observedCandidates) {
       if (key) sizes.set(key, item.size);
     }
   }
+  let initializationTotal = 0;
+  for (const url of initialization) {
+    const size = sizes.get(segmentKey(url));
+    if (!Number.isSafeInteger(size)) return null;
+    initializationTotal += size;
+    if (!Number.isSafeInteger(initializationTotal)) return null;
+  }
   let knownTotal = 0;
   let observedDuration = 0;
   let observedBytes = 0;
@@ -3036,7 +3048,7 @@ function observedHlsPlaylistSize(playlist, observedCandidates) {
       validSamples++;
     }
   }
-  if (allKnown) return {size:knownTotal, segmentCount:segments.length, estimated:false};
+  if (allKnown) return {size:knownTotal + initializationTotal, segmentCount:segments.length, estimated:false};
   const totalDuration = segments.reduce((sum, segment) =>
     sum + (Number.isFinite(segment.duration) ? segment.duration : 0), 0);
   // Require at least three observed segments and 18 seconds of sample
@@ -3044,7 +3056,7 @@ function observedHlsPlaylistSize(playlist, observedCandidates) {
   // differ dramatically from the rest of a variable-bitrate video.
   if (validSamples < 3 || observedDuration < 18 || totalDuration <= observedDuration ||
       observedBytes <= 0) return null;
-  const estimate = Math.round((observedBytes / observedDuration) * totalDuration);
+  const estimate = Math.round((observedBytes / observedDuration) * totalDuration) + initializationTotal;
   if (!Number.isSafeInteger(estimate) || estimate <= 0) return null;
   return {size:estimate, segmentCount:segments.length, estimated:true,
     observedSegmentCount:validSamples, observedDuration, totalDuration};
