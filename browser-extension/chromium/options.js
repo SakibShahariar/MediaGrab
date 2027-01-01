@@ -1,7 +1,7 @@
 const api = typeof browser !== "undefined" ? browser : chrome;
 const KEY = "mediagrabHiddenFileTypes";
-const DEFAULTS = ["documents", "png"];
-const ALLOWED = new Set(["documents", "png", "archives", "fonts", "other"]);
+const DEFAULTS = ["documents"];
+const ALLOWED = new Set(["documents", "images", "archives", "fonts", "other"]);
 const controls = [...document.querySelectorAll("[data-hidden-type]")];
 const status = document.getElementById("status");
 let saveTimer = null;
