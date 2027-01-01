@@ -285,7 +285,8 @@ def _hls_exact_size(playlist_url: str, playlist: str, *, timeout: float, source_
     than reporting a partial or misleading total.
     """
     lines = [line.strip() for line in playlist.splitlines()]
-    if "#EXT-X-BYTERANGE" in playlist:
+    if "#EXT-X-BYTERANGE" in playlist or "BYTERANGE=" in playlist:
+        # A map-level BYTERANGE selects only part of its backing object too.
         return None
     urls: list[str] = []
     for line in lines:
@@ -480,6 +481,7 @@ def _summarize_hls_media_playlist(
     byte_range_lengths: list[int | None] = []
     init_url: str | None = None
     init_range_length: int | None = None
+    init_range_declared = False
     pending_range_length: int | None = None
     previous_range_end = 0
 
@@ -504,6 +506,7 @@ def _summarize_hls_media_playlist(
             if raw_uri:
                 init_url = urljoin(playlist_url, raw_uri)
             if attrs.get("BYTERANGE"):
+                init_range_declared = True
                 init_range_length, previous_range_end = parse_range(attrs["BYTERANGE"], 0)
         elif line.startswith("#EXT-X-BYTERANGE:"):
             pending_range_length, previous_range_end = parse_range(
@@ -519,9 +522,15 @@ def _summarize_hls_media_playlist(
     if not complete or not segment_urls:
         return segment_count or None, None, None, False
 
-    all_ranges_known = all(length is not None for length in byte_range_lengths)
-    if init_url and init_range_length is None:
-        all_ranges_known = False
+    segment_ranges_present = (
+        any(length is not None for length in byte_range_lengths)
+        or "#EXT-X-BYTERANGE:" in playlist
+    )
+    all_ranges_known = (
+        bool(byte_range_lengths)
+        and all(length is not None for length in byte_range_lengths)
+        and (not init_url or init_range_length is not None)
+    )
     range_total = (
         sum(length for length in byte_range_lengths if length is not None)
         + (init_range_length or 0)
@@ -537,11 +546,9 @@ def _summarize_hls_media_playlist(
         # resource may include unrelated media, other renditions, or metadata;
         # never replace the declared selected-range total with that value.
         return segment_count, duration, range_total, True
-    if any(length is not None for length in byte_range_lengths) or (
-        "#EXT-X-BYTERANGE:" in playlist or "BYTERANGE=" in playlist
-    ):
-        # A partially understood byte-range playlist cannot safely fall back
-        # to HEAD on its backing URLs: that would count the entire resource.
+    if segment_ranges_present or (init_range_declared and init_range_length is None):
+        # A partially understood segment range cannot safely fall back to
+        # probing the backing object: that would count unrelated media bytes.
         return segment_count, duration, None, False
 
     # Sample up to twelve segment objects spread evenly over the complete
@@ -598,13 +605,17 @@ def _summarize_hls_media_playlist(
 
     # fMP4 initialization data is outside EXTINF and must be counted separately.
     if init_url:
-        init_size = _hls_segment_size(
-            init_url, timeout=min(timeout, 1.5),
-            source_page_url=source_page_url,
-        )
-        if init_size is None:
-            return segment_count, duration, None, False
-        estimate += init_size
+        if init_range_declared:
+            # The map's declared range is already the exact selected init-data size.
+            estimate += init_range_length or 0
+        else:
+            init_size = _hls_segment_size(
+                init_url, timeout=min(timeout, 1.5),
+                source_page_url=source_page_url,
+            )
+            if init_size is None:
+                return segment_count, duration, None, False
+            estimate += init_size
     if estimate > 0:
         return segment_count, duration, estimate, False
 

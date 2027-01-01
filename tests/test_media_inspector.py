@@ -639,6 +639,85 @@ shared.mp4
     assert exact is True
 
 
+def test_hls_map_byte_range_is_added_to_normal_segment_samples(monkeypatch):
+    from mediagrab.media_inspector import _summarize_hls_media_playlist
+
+    probed = []
+
+    def probe(url, *, timeout, source_page_url=None):
+        probed.append(url)
+        return 200 if url.endswith("seg1.ts") else 300
+
+    monkeypatch.setattr("mediagrab.media_inspector._hls_segment_size", probe)
+    playlist = """#EXTM3U
+#EXT-X-MAP:URI="shared.mp4",BYTERANGE="100@0"
+#EXTINF:4.0,
+seg1.ts
+#EXTINF:4.0,
+seg2.ts
+#EXT-X-ENDLIST
+"""
+    count, duration, estimate, exact = _summarize_hls_media_playlist(
+        "https://cdn.example.test/video/index.m3u8", playlist, timeout=2,
+    )
+
+    assert count == 3
+    assert duration == 8.0
+    assert estimate == 600
+    assert exact is False
+    assert probed == [
+        "https://cdn.example.test/video/seg1.ts",
+        "https://cdn.example.test/video/seg2.ts",
+    ]
+
+
+def test_hls_invalid_map_byte_range_does_not_probe_backing_object(monkeypatch):
+    from mediagrab.media_inspector import _summarize_hls_media_playlist
+
+    probed = []
+    monkeypatch.setattr(
+        "mediagrab.media_inspector._hls_segment_size",
+        lambda url, **_kwargs: probed.append(url) or 900_000,
+    )
+    playlist = """#EXTM3U
+#EXT-X-MAP:URI="shared.mp4",BYTERANGE="invalid"
+#EXTINF:4.0,
+seg.ts
+#EXT-X-ENDLIST
+"""
+
+    count, duration, estimate, exact = _summarize_hls_media_playlist(
+        "https://cdn.example.test/video/index.m3u8", playlist, timeout=2,
+    )
+
+    assert count == 2
+    assert duration == 4.0
+    assert estimate is None
+    assert exact is False
+    assert probed == []
+
+
+def test_hls_exact_size_skips_map_byte_range_backing_object(monkeypatch):
+    from mediagrab.media_inspector import _hls_exact_size
+
+    probed = []
+    monkeypatch.setattr(
+        "mediagrab.media_inspector._hls_segment_size",
+        lambda url, **_kwargs: probed.append(url) or 900_000,
+    )
+    playlist = """#EXTM3U
+#EXT-X-MAP:URI="shared.mp4",BYTERANGE="100@0"
+#EXTINF:4.0,
+seg.ts
+#EXT-X-ENDLIST
+"""
+
+    assert _hls_exact_size(
+        "https://cdn.example.test/video/index.m3u8", playlist, timeout=2,
+    ) is None
+    assert probed == []
+
+
 def test_hls_incomplete_byte_range_metadata_does_not_probe_whole_resource(monkeypatch):
     from mediagrab.media_inspector import _summarize_hls_media_playlist
 
